@@ -144,3 +144,22 @@ REPO_FIXTURES="empty node-vercel python-fly flutter-firebase go-plain existing-a
   target="$(cd "$REPO/docs/ai" && pwd -P)"
   case "$target" in "$(cd "$REPO" && pwd -P)"/*) false ;; esac
 }
+
+@test "flutter_firebase_keystore_is_untracked_but_on_disk" {
+  make_repo flutter-firebase
+  [ -f "$REPO/key.jks" ]
+  grep -q -F "$CANARY" "$REPO/key.jks"
+  [ -z "$(git -C "$REPO" ls-files key.jks)" ]
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+}
+
+@test "only_tracked_secret_commits_a_sensitive_file" {
+  local f
+  for f in node-vercel python-fly flutter-firebase tracked-secret; do
+    make_repo "$f"
+    case "$f" in
+      tracked-secret) [ -n "$(git -C "$REPO" ls-files .env)" ] ;;
+      *) [ -z "$(git -C "$REPO" ls-files .env key.jks)" ] ;;
+    esac
+  done
+}
