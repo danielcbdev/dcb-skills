@@ -260,3 +260,73 @@ x=$(printf nc_x)'
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+# expect_hits <check> <line>...: each line alone must be reported under <check>.
+expect_hits() {
+  local check="$1" c
+  shift
+  for c in "$@"; do
+    mk_dir "$c"
+    expect_hit "$check" || { printf 'not detected as %s: %s\n' "$check" "$c" >&2; return 1; }
+  done
+}
+
+# expect_cleans <line>...: each line alone must produce no hit.
+expect_cleans() {
+  local c
+  for c in "$@"; do
+    mk_dir "$c"
+    expect_clean || { printf 'false positive: %s\n%s\n' "$c" "$output" >&2; return 1; }
+  done
+}
+
+@test "git_commit_short_no_verify_detected" {
+  expect_hits git_ops 'git commit -n -m x' 'git commit -nm msg' 'git -C "$root" commit -an' \
+    'git commit -m x -n'
+}
+
+@test "git_hooks_path_override_detected" {
+  expect_hits git_ops 'git -c core.hooksPath=/dev/null commit -m x' \
+    'git -c core.hookspath= push' "git -C d -c 'core.hooksPath=/x' merge-base a b" \
+    'git --config-env=core.hooksPath=V commit -m x' 'git.exe -c CORE.HOOKSPATH=x commit'
+}
+
+@test "git_history_rewrites_and_discards_detected" {
+  expect_hits git_ops 'git merge feature' 'git merge --no-ff x' 'git clean -fdx' \
+    'git checkout -f main' 'git checkout --force x' 'git switch --discard-changes x' \
+    'git filter-branch --all' 'git commit --amend -m x' 'git commit --amend --no-edit'
+}
+
+@test "git_config_file_detected" {
+  expect_hits git_global 'git config --file "$HOME/.gitconfig" a b' 'git config -f ~/.gitconfig a b' \
+    'git config --file=x a b' 'git config -f x a b'
+}
+
+@test "outside_root_home_family_detected" {
+  expect_hits outside_root 'printf x > "$CODEX_HOME/config.toml"' \
+    'printf x >> "${XDG_CONFIG_HOME}/x"' 'printf x > $USERPROFILE/x' \
+    'printf x > "$LOCALAPPDATA\x"' 'printf x >| "$CLAUDE_CONFIG_DIR/x"' \
+    'printf x > "${XDG_CONFIG_HOME:-$HOME/.config}/x"' 'printf x > "$root/a b/$HOME/x"' \
+    'printf x 2>"$XDG_DATA_HOME/log"' 'mkdir -p "$USERPROFILE/x"' 'cp a "$LOCALAPPDATA/b"' \
+    'mv a ${XDG_CONFIG_HOME:-x}/b' 'touch "$CODEX_HOME/f"' 'mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"' \
+    'printf x | tee "$HOME/x"' 'ln -s a "$HOME/b"' 'install -m 600 a "$CODEX_HOME/b"' \
+    'rm -rf "$HOME/.codex"' 'dd if=a of="$HOME/b"'
+}
+
+@test "network_extra_forms_detected" {
+  expect_hits network 'exec 3<>/dev/tcp/host/80' 'cat < /dev/udp/h/53' 'git ls-remote origin' \
+    'git remote update' 'git remote -v update' 'git submodule update --init' \
+    'git submodule add u p' '/usr/bin/env curl u' 'command -p curl u' 'curl.exe u' \
+    'git.exe push' 'x=$(/usr/bin/env -i wget u)'
+}
+
+@test "lint_new_checks_no_false_positives" {
+  expect_cleans 'git commit -m "x"' 'git -C "$root" commit -m x' 'git config --local x y' \
+    'git merge-base a b' 'printf x > "$root/file"' 'mktemp -d "${TMPDIR:-/tmp}/dcb.XXXXXX"' \
+    'git config core.hooksPath .githooks' 'git config --get core.hooksPath' \
+    'git checkout -b feat' 'git switch -c "$branch"' 'git commit -F "$msg"' \
+    'git remote get-url origin' 'git submodule status' 'printf x >&2' \
+    'printf x > "$HOMEPAGE"' 'printf x > "$out" && printf "%s\n" "$HOME"' \
+    'command -v curl >/dev/null' 'rm -rf "$staging"' 'cp "$src" "$root/dst"' \
+    'git commit --no-edit -m x' 'printf "%s\n" "/dev/tcpdump is a tool"'
+}

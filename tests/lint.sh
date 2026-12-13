@@ -13,10 +13,20 @@
 #
 # Accepted heuristic limits (this is a text lint, not a shell parser):
 #   - False positives: prose inside strings that follows if/then/do/while and a tool name
-#     (e.g. "then curl ..." inside a message) can be flagged.
+#     (e.g. "then curl ..." inside a message) can be flagged; so can a commit message that
+#     contains a word starting with "-" and an "n" (git commit -m "x -n y").
 #   - False negatives: indirect forms (c=curl; "$c" ...), find -exec <tool>, assignments with a
-#     quoted space (FOO="a b" curl), line continuations.
-#   - outside_root covers > >> mkdir cp mv touch only; tee, ln, install and dd are not covered.
+#     quoted space (FOO="a b" curl), line continuations, upper-case Windows names (CURL.EXE),
+#     git network forms other than clone/fetch/pull/push/ls-remote/remote update/submodule
+#     update|add (e.g. git archive --remote, git submodule foreach), destructive git forms
+#     other than those checked (e.g. git restore, git checkout -- <path>, git branch -D,
+#     git update-ref, git reflog expire, git gc --prune), hook bypass through the environment
+#     (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT/KEY_n/VALUE_n) or through the value written by
+#     git config core.hooksPath.
+#   - outside_root covers redirections (> >> >|) and mkdir cp mv touch tee ln install rm rmdir dd
+#     whose target names a home-family variable ($HOME $CODEX_HOME $CLAUDE_CONFIG_DIR
+#     $XDG_*_HOME $USERPROFILE $APPDATA $LOCALAPPDATA) or starts with ~/; other writers (awk,
+#     printf -v, chmod...) and absolute paths (/etc/...) are not covered.
 set -eu
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/dcb-lint.XXXXXX")" || exit 3
@@ -67,15 +77,23 @@ fi
 
 # Command position: line start, after ; | & ( ) ` { ! (case arm, negation), or after a shell
 # keyword (then do else if elif while until); then optional VAR=val assignments, wrapper words
-# (time nohup command exec; env sudo xargs nice timeout N, which may take options), and a path
-# prefix. 'command' takes no options here, so 'command -v curl' (existence check) stays clean.
-P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|time|nohup|command|exec|(env|sudo|xargs|nice)([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*|timeout([[:space:]]+-[^[:space:]]+([[:space:]]+[A-Z]+)?)*[[:space:]]+[0-9]+[a-z]?)[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
-# git invocation (optionally with a path prefix) with global options (-C dir, -c k=v, --opt[=v]).
-GIT='(^|[^A-Za-z0-9_.-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
-# Targets outside the repository (regex text: the $ must stay literal).
+# (time nohup command [-p] exec; env sudo xargs nice timeout N, which may take options; each
+# with an optional path prefix such as /usr/bin/env), and a path prefix. 'command' takes only
+# -p here, so 'command -v curl' (existence check) stays clean.
+P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([A-Za-z0-9_./~-]*/)?(time|nohup|command([[:space:]]+-p)?|exec|(env|sudo|xargs|nice)([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*|timeout([[:space:]]+-[^[:space:]]+([[:space:]]+[A-Z]+)?)*[[:space:]]+[0-9]+[a-z]?))[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
+# git invocation (optionally with a path prefix or .exe) with global options (-C dir, -c k=v,
+# --opt[=v]).
+GIT='(^|[^A-Za-z0-9_.-])git(\.exe)?([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
+# Any git invocation, followed by anything up to a whitespace (for options anywhere).
+GITANY='(^|[^A-Za-z0-9_.-])git(\.exe)?[[:space:]]([^;|&]*[[:space:]])?'
+# core.hooksPath in any case (git config keys are case-insensitive).
+HOOKSPATH='[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]'
+# Home-family variables: targets outside the repository wherever they appear in a target word
+# (regex text: the $ must stay literal). The trailing boundary keeps $HOMEPAGE clean.
 # shellcheck disable=SC2016
-OUT='(\$HOME|\$\{HOME|~/|\$APPDATA|\$\{APPDATA)'
-QUOTE="[\"']?"
+OUTVAR='\$\{?(HOME|CODEX_HOME|CLAUDE_CONFIG_DIR|XDG_[A-Z]+_HOME|USERPROFILE|APPDATA|LOCALAPPDATA)([^A-Za-z0-9_]|$)'
+# Redirection operator (> >> >|) and optional blanks before the target word.
+REDIR='>[>|]?[[:space:]]*'
 
 FOUND=0
 
@@ -109,12 +127,20 @@ check_file() {
   grep -Ev '^[0-9]+:[[:space:]]*#' "$ALL" > "$NUM" || rc=$?
   [ "$rc" -le 1 ] || exit 3
 
-  report network "${P}(curl|wget|nc|ncat|ssh|scp|rsync)([^A-Za-z0-9_./:-]|\$)" "$f"
-  report network "${GIT}(clone|fetch|pull|push)([^A-Za-z0-9_-]|\$)" "$f"
+  report network "${P}(curl|wget|nc|ncat|ssh|scp|rsync)(\.exe)?([^A-Za-z0-9_./:-]|\$)" "$f"
+  report network "${GIT}(clone|fetch|pull|push|ls-remote)([^A-Za-z0-9_-]|\$)" "$f"
+  report network "${GIT}remote([[:space:]]+-[^[:space:]]+)*[[:space:]]+update([^A-Za-z0-9_-]|\$)" "$f"
+  report network "${GIT}submodule([[:space:]]+-[^[:space:]]+)*[[:space:]]+(update|add)([^A-Za-z0-9_-]|\$)" "$f"
+  report network '/dev/(tcp|udp)/' "$f"
   report eval '(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)' "$f"
-  report git_ops "${GIT}(stash|reset|rebase)([^A-Za-z0-9_-]|\$)" "$f"
+  report git_ops "${GIT}(stash|reset|rebase|merge|clean|filter-branch)([^A-Za-z0-9_-]|\$)" "$f"
   report git_ops '--no-verify' "$f"
-  report git_global "${GIT}config[[:space:]]+([^;|&]*[[:space:]])?--(global|system)([^A-Za-z0-9_-]|\$)" "$f"
+  # -n is --no-verify for commit (also bundled: -nm, -an); --amend rewrites history.
+  report git_ops "${GIT}commit([[:space:]]+[^;|&]*)?[[:space:]](-[A-Za-z]*n[A-Za-z]*|--amend)([[:space:]=]|\$)" "$f"
+  report git_ops "${GIT}(checkout|switch)([[:space:]]+[^;|&]*)?[[:space:]](-[A-Za-z]*f[A-Za-z]*|--force|--discard-changes)([[:space:]=]|\$)" "$f"
+  # A per-command hooks path override disables the project's hooks.
+  report git_ops "${GITANY}(-c[[:space:]]+|--config-env[[:space:]=]+)[\"']?${HOOKSPATH}=" "$f"
+  report git_global "${GIT}config[[:space:]]+([^;|&]*[[:space:]])?(--(global|system|file)|-f)([^A-Za-z0-9_-]|\$)" "$f"
   report nonportable '(^|[^A-Za-z0-9_])sed[[:space:]]+([^;|&]*[[:space:]])?(-[A-Za-z]*i[A-Za-z]*|--in-place)([^A-Za-z0-9_-]|$)' "$f"
   report nonportable '(^|[^A-Za-z0-9_])readlink[[:space:]]+-[A-Za-z]*f' "$f"
   report nonportable '(^|[^A-Za-z0-9_])realpath([^A-Za-z0-9_]|$)' "$f"
@@ -126,8 +152,12 @@ check_file() {
   report nonportable '<<<' "$f"
   report nonportable '(^[0-9]+:|[[:space:]=(;|&<>])\$'"'" "$f"
   report nonportable '(^|[^A-Za-z0-9_])find[[:space:]].*-print0' "$f"
-  report outside_root ">>?[[:space:]]*${QUOTE}${OUT}" "$f"
-  report outside_root "${P}(mkdir|cp|mv|touch)([[:space:]]+[^;|&]*)?[[:space:]\"']${OUT}" "$f"
+  # Redirection target word: a home-family variable anywhere in it, unquoted or inside a
+  # double-quoted part (which may hold spaces), or a leading ~/.
+  report outside_root "${REDIR}[^[:space:];|&<>]*${OUTVAR}" "$f"
+  report outside_root "${REDIR}[^[:space:];|&<>\"]*\"[^\"]*${OUTVAR}" "$f"
+  report outside_root "${REDIR}[\"']?~/" "$f"
+  report outside_root "${P}(mkdir|cp|mv|touch|tee|ln|install|rm|rmdir|dd)([[:space:]][^;|&]*)?(${OUTVAR}|[[:space:]\"'=]~/)" "$f"
 }
 
 sort -u "$LIST" > "$TMP/sorted"
