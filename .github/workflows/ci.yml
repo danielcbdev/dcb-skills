@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Assert LF line endings in the index
+        run: |
+          bad=$(git ls-files --eol '*.sh' '*.bash' '*.bats' | grep -v '^i/lf' || true)
+          if [ -n "$bad" ]; then
+            echo "Files not stored with LF line endings:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+
+      - name: Shellcheck
+        run: |
+          files=$(git ls-files '*.sh' 'templates/common/githooks/*')
+          if [ -z "$files" ]; then
+            echo "No shell files tracked; skipping shellcheck."
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          shellcheck -s sh -e SC3043 $files
+
+      - name: Repository lint
+        run: sh tests/lint.sh
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.sh }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sh: dash
+          - os: ubuntu-latest
+            sh: bash
+          - os: macos-latest
+            sh: sh
+          - os: windows-latest
+            sh: bash
+    env:
+      DCB_SH: ${{ matrix.sh }}
+    steps:
+      - name: Keep LF in the working tree (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install bats-core 1.11.0
+        run: |
+          git clone --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
+          echo "$RUNNER_TEMP/bats/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          "$DCB_SH" --version 2>/dev/null || true
+          bats --version
+
+      - name: Run bats
+        run: bats tests/unit
