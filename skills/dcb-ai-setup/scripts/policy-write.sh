@@ -37,6 +37,10 @@ if [ "$#" -ne 1 ] || [ -z "$1" ]; then
   exit 1
 fi
 out="$1"
+# A leading "-" must never reach mktemp, mv or rm as an option.
+case "$out" in
+  -*) out="./$out" ;;
+esac
 
 if [ -L "$out" ]; then
   dcb_die "refusing to write through a symlink: $out"
@@ -58,10 +62,19 @@ version=$(LC_ALL=C tr -d ' \t\r\n' < "$version_file")
 tmp=""
 cleanup() {
   if [ -n "$tmp" ]; then
-    rm -rf "$tmp"
+    rm -rf -- "$tmp"
   fi
 }
-trap cleanup EXIT
+# Every failure exits exactly 1 (also unexpected failures under set -e); the temp dir is always
+# removed.
+on_exit() {
+  _rc=$?
+  cleanup
+  if [ "$_rc" -ne 0 ]; then
+    exit 1
+  fi
+}
+trap on_exit EXIT
 trap 'exit 1' HUP INT TERM
 tmp=$(mktemp -d "$outdir/.dcb-policy.XXXXXX") || dcb_die "cannot create a temporary directory in $outdir"
 
@@ -194,4 +207,12 @@ if ! dcb_policy_validate "$tmp/policy.conf"; then
   exit 1
 fi
 
-mv -f "$tmp/policy.conf" "$out"
+# stdin may have blocked for a long time: OUT could have become a symlink or directory since the
+# early checks.
+if [ -L "$out" ]; then
+  dcb_die "refusing to write through a symlink: $out"
+fi
+if [ -d "$out" ]; then
+  dcb_die "refusing to overwrite a directory: $out"
+fi
+mv -f -- "$tmp/policy.conf" "$out"

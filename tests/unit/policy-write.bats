@@ -53,7 +53,7 @@ leftovers() {
     [ -n "$item" ] || continue
     grep -Fxq -- "secret_path = $item" "$OUT"
   done < "$SKILL_DIR/scripts/data/base-secret-paths.txt"
-  grep -Fxq 'generator = dcb-ai-setup@0.1.0-dev' "$OUT"
+  grep -Fxq "generator = dcb-ai-setup@$(cat "$SKILL_DIR/VERSION")" "$OUT"
   grep -Fxq 'version = 1' "$OUT"
 }
 
@@ -197,7 +197,7 @@ leftovers() {
   pw "$OUT"
   [ "$status" -eq 1 ]
   case "$output" in
-    *"answers:"*"control character"* | *"answers:0: NUL byte"*) ;;
+    *"answers:2: control character"*) ;;
     *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
   esac
   [ ! -e "$OUT" ]
@@ -242,7 +242,7 @@ leftovers() {
   OUT="$BATS_TEST_TMPDIR/policy.conf"
   pw "$OUT"
   [ "$status" -eq 0 ]
-  grep -Fxq 'generator = dcb-ai-setup@0.1.0-dev' "$OUT"
+  grep -Fxq "generator = dcb-ai-setup@$(cat "$SKILL_DIR/VERSION")" "$OUT"
   grep -Fxq 'version = 1' "$OUT"
   [ "$(grep -c '^generator' "$OUT")" -eq 1 ]
   [ "$(grep -c '^version' "$OUT")" -eq 1 ]
@@ -286,4 +286,45 @@ leftovers() {
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/policy.conf" ]
   [ -z "$(leftovers "$BATS_TEST_TMPDIR")" ]
+}
+
+@test "policy_write_handles_leading_dash_out" {
+  min_answers
+  mkdir "$BATS_TEST_TMPDIR/w"
+  cd "$BATS_TEST_TMPDIR/w"
+  pw "-x"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/w/-x" ]
+  [ -z "$(leftovers "$BATS_TEST_TMPDIR/w")" ]
+  mkdir -- "-d"
+  pw "-d/policy.conf"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/w/-d/policy.conf" ]
+  [ -z "$(leftovers "$BATS_TEST_TMPDIR/w/-d")" ]
+}
+
+@test "policy_write_rechecks_symlink_out_before_rename" {
+  min_answers
+  mkdir "$BATS_TEST_TMPDIR/r"
+  OUT="$BATS_TEST_TMPDIR/r/policy.conf"
+  printf 'victim\n' > "$BATS_TEST_TMPDIR/r/victim"
+  mkfifo "$BATS_TEST_TMPDIR/fifo"
+  "$DCB_SH" "$SKILL_DIR/scripts/policy-write.sh" "$OUT" < "$BATS_TEST_TMPDIR/fifo" > "$BATS_TEST_TMPDIR/log" 2>&1 &
+  pid=$!
+  exec 9> "$BATS_TEST_TMPDIR/fifo"
+  # The temp dir exists before the script reads stdin: wait for it, then swap OUT for a symlink.
+  n=0
+  while [ -z "$(leftovers "$BATS_TEST_TMPDIR/r")" ] && [ "$n" -lt 100 ]; do
+    sleep 0.1
+    n=$((n + 1))
+  done
+  ln -s victim "$OUT"
+  cat "$ANS" >&9
+  exec 9>&-
+  rc=0
+  wait "$pid" || rc=$?
+  [ "$rc" -eq 1 ]
+  [ -L "$OUT" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/r/victim")" = "victim" ]
+  [ -z "$(leftovers "$BATS_TEST_TMPDIR/r")" ]
 }
