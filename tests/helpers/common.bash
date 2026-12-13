@@ -105,6 +105,19 @@ assert_no_canary() {
     done <<EOF
 $(grep -r -l -F -- "$CANARY" "$target" 2>/dev/null)
 EOF
+    # Git objects are compressed, so grep cannot see committed or staged content:
+    # search history and index through git itself.
+    if [ -d "$target" ] && [ -e "$target/.git" ]; then
+      dcb_test_env
+      if git -C "$target" log --all -p --no-color 2>/dev/null | grep -q -F -- "$CANARY"; then
+        found="$found history"
+        echo "canary found in: $target: git history" >&2
+      fi
+      if git -C "$target" diff --cached --no-color 2>/dev/null | grep -q -F -- "$CANARY"; then
+        found="$found index"
+        echo "canary found in: $target: git index (staged)" >&2
+      fi
+    fi
     [ -z "$found" ] || return 1
   else
     case "$target" in
