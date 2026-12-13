@@ -11,6 +11,11 @@ call() {
   run "$DCB_SH" -c '. "$1"; shift; "$@"' sh "$LIB" "$@"
 }
 
+# link_target: TARGET = a small dedicated directory to point test symlinks at (never /tmp).
+link_target() {
+  TARGET="$(mktemp -d "$BATS_TEST_TMPDIR/link target.XXXXXX")"
+}
+
 @test "json_escape_quotes_and_backslash" {
   call dcb_json_escape 'a"b\c'
   [ "$status" -eq 0 ]
@@ -50,6 +55,11 @@ b'
   call dcb_json_escape 'ção'
   [ "$status" -eq 0 ]
   [ "$output" = 'ção' ]
+}
+
+@test "json_escape_passes_high_bytes" {
+  "$DCB_SH" -c '. "$1"; dcb_json_escape "$2"' sh "$LIB" "$(printf 'a\200b\377c')" > "$BATS_TEST_TMPDIR/out"
+  [ "$(od -An -tx1 < "$BATS_TEST_TMPDIR/out" | tr -d ' \n')" = '618062ff63' ]
 }
 
 @test "json_escape_no_trailing_newline" {
@@ -122,14 +132,30 @@ b'
 
 @test "safe_path_rejects_symlink_component" {
   make_repo empty
-  ln -s /tmp "$REPO/docs" || skip "ln -s not permitted on this system"
+  link_target
+  ln -s "$TARGET" "$REPO/docs" || skip "ln -s not permitted on this system"
+  [ -L "$REPO/docs" ] || skip "symlinks not supported"
   call dcb_is_safe_path "$REPO" 'docs/ai/x'
   [ "$status" -eq 1 ]
 }
 
+@test "safe_path_rejects_symlink_below_real_dir" {
+  make_repo empty
+  link_target
+  mkdir "$REPO/docs"
+  ln -s "$TARGET" "$REPO/docs/ai" || skip "ln -s not permitted on this system"
+  [ -L "$REPO/docs/ai" ] || skip "symlinks not supported"
+  call dcb_is_safe_path "$REPO" 'docs/ai/x'
+  [ "$status" -eq 1 ]
+  call dcb_is_safe_path "$REPO" 'docs/other/x'
+  [ "$status" -eq 0 ]
+}
+
 @test "safe_path_rejects_symlink_final" {
   make_repo empty
-  ln -s /tmp "$REPO/link" || skip "ln -s not permitted on this system"
+  link_target
+  ln -s "$TARGET" "$REPO/link" || skip "ln -s not permitted on this system"
+  [ -L "$REPO/link" ] || skip "symlinks not supported"
   call dcb_is_safe_path "$REPO" 'link'
   [ "$status" -eq 1 ]
 }
@@ -137,8 +163,46 @@ b'
 @test "safe_path_allows_symlinked_root" {
   make_repo empty
   ln -s "$REPO" "$BATS_TEST_TMPDIR/rootlink" || skip "ln -s not permitted on this system"
+  [ -L "$BATS_TEST_TMPDIR/rootlink" ] || skip "symlinks not supported"
   call dcb_is_safe_path "$BATS_TEST_TMPDIR/rootlink" 'docs/ai/x'
   [ "$status" -eq 0 ]
+}
+
+@test "safe_path_rejects_empty_root" {
+  make_repo empty
+  call dcb_is_safe_path '' 'docs/x'
+  [ "$status" -eq 1 ]
+  call dcb_is_safe_path '' 'tmp'
+  [ "$status" -eq 1 ]
+}
+
+@test "safe_path_rejects_dotgit" {
+  make_repo empty
+  for rel in '.git' '.git/hooks/x' '.git/config' 'sub/.GIT/config' 'GIT~1/x' 'git~1/x' \
+    'new/dir/.Git/x' '.git./hooks/x' '.git /x' '.git::$INDEX_ALLOCATION/x'; do
+    call dcb_is_safe_path "$REPO" "$rel"
+    [ "$status" -eq 1 ] || { printf 'accepted: %s\n' "$rel" >&2; false; }
+  done
+  for rel in '.github/workflows/ci.yml' '.gitignore' 'docs/.gitkeep' 'git/x' 'my.git/x'; do
+    call dcb_is_safe_path "$REPO" "$rel"
+    [ "$status" -eq 0 ] || { printf 'rejected: %s\n' "$rel" >&2; false; }
+  done
+}
+
+@test "safe_path_rejects_dot_only" {
+  make_repo empty
+  for rel in '.' './' './/' './.' '...' 'docs/. /x' 'docs/.. /x'; do
+    call dcb_is_safe_path "$REPO" "$rel"
+    [ "$status" -eq 1 ] || { printf 'accepted: %s\n' "$rel" >&2; false; }
+  done
+}
+
+@test "safe_path_accepts_dot_prefix_trailing_slash_and_double_slash" {
+  make_repo empty
+  for rel in './x' 'docs/' 'a//b' 'docs/./x'; do
+    call dcb_is_safe_path "$REPO" "$rel"
+    [ "$status" -eq 0 ] || { printf 'rejected: %s\n' "$rel" >&2; false; }
+  done
 }
 
 @test "safe_path_accepts_nested_new_dirs" {
@@ -156,6 +220,13 @@ b'
 @test "slug_keeps_allowed_chars" {
   call dcb_slug 'rel/v1.2_x-y'
   [ "$output" = 'rel--v1.2_x-y' ]
+}
+
+@test "slug_non_ascii_is_bytewise" {
+  # One "-" per non-ASCII byte: c and a with diacritics are two UTF-8 bytes each.
+  call dcb_slug 'feat/ção'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'feat------o' ]
 }
 
 @test "os_detects_windows_from_uname" {

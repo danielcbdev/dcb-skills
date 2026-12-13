@@ -3,7 +3,13 @@
 #
 # Sourcing only defines functions: no options are set and nothing is executed.
 # The escaping and path-safety functions are security controls (format injection,
-# symlink and dotdot writes): do not weaken them without updating the spec and tests.
+# symlink, dotdot and .git writes): do not weaken them without updating the spec and tests.
+#
+# Failure inside command substitution: $(...) runs in a subshell, so dcb_die (and every
+# function that calls it, such as dcb_repo_root) only exits that subshell. Always propagate:
+#   root="$(dcb_repo_root "$dir")" || exit 1
+# Never write: local root="$(dcb_repo_root "$dir")"  (local returns 0 and hides the failure).
+# Declare first instead: local root; root="$(dcb_repo_root "$dir")" || exit 1
 
 # dcb_log LEVEL MSG...: print "dcb: LEVEL: MSG" to stderr.
 dcb_log() {
@@ -14,6 +20,8 @@ dcb_log() {
 
 # dcb_die MSG [CODE]: log MSG as an error and EXIT the calling script with CODE (default 1).
 # It terminates the calling shell on purpose: use it in scripts, never interactively.
+# Inside $(...) it only exits the subshell: the caller must check the status, e.g.
+# x="$(f_that_may_die)" || exit 1 (never local x="$(...)", see the top of this file).
 dcb_die() {
   dcb_log error "$1"
   exit "${2:-1}"
@@ -39,6 +47,8 @@ dcb_has_cmd() {
 }
 
 # dcb_repo_root [DIR]: print the git toplevel of DIR (default .); die if not a repository.
+# Normally called as root="$(dcb_repo_root "$dir")" || exit 1: the die only ends the
+# $(...) subshell, so the "|| exit 1" is required (never local root="$(dcb_repo_root)").
 dcb_repo_root() {
   _dcb_root="$(git -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
   printf '%s\n' "$_dcb_root"
@@ -82,12 +92,16 @@ dcb_md_escape() {
   printf '%s' "$_dcb_md"
 }
 
-# dcb_is_safe_path ROOT REL: status 0 only if REL is a safe relative path below ROOT:
-# non-empty, not absolute (/... or X:...), no backslash, no ".." component, and no
-# existing component below ROOT (including REL itself) is a symlink. ROOT itself may
+# dcb_is_safe_path ROOT REL: status 0 only if ROOT is non-empty and REL is a safe relative
+# path below ROOT: at least one real component (not only "." or "/"), not absolute (/... or
+# X:...), no backslash, no ".." component, no component that Windows would read as "..",
+# "." or ".git" (trailing dots and spaces are ignored there, so "... " and ".git." count),
+# no ".git" component in any case (".GIT", ".git:stream") nor its 8.3 short name "GIT~1",
+# and no existing component below ROOT (including REL itself) is a symlink. ROOT itself may
 # be a symlink (e.g. /var -> /private/var).
 dcb_is_safe_path() {
-  local root="$1" rest="$2" cur comp
+  local root="$1" rest="$2" cur comp name real=0 exists=1
+  [ -n "$root" ] || return 1
   [ -n "$rest" ] || return 1
   case "$rest" in
     /* | [A-Za-z]:*) return 1 ;;
@@ -111,12 +125,29 @@ dcb_is_safe_path() {
     case "$comp" in
       '' | .) continue ;;
     esac
-    cur="$cur/$comp"
-    [ -L "$cur" ] && return 1
-    # A missing prefix cannot be a symlink, and neither can anything below it.
-    [ -e "$cur" ] || break
+    real=1
+    # Windows drops trailing dots and spaces from a name: ".git. " opens ".git".
+    name="$comp"
+    while :; do
+      case "$name" in
+        *[.\ ]) name="${name%?}" ;;
+        *) break ;;
+      esac
+    done
+    # Only dots and spaces (e.g. "...", ". ", ".. "): "." or ".." on Windows.
+    [ -n "$name" ] || return 1
+    case "$name" in
+      [.][Gg][Ii][Tt] | [.][Gg][Ii][Tt]:* | [Gg][Ii][Tt]'~1' | [Gg][Ii][Tt]'~1':*) return 1 ;;
+    esac
+    # Symlinks: check every existing prefix; a missing one cannot be a symlink, and neither
+    # can anything below it (the names above are still checked for every component).
+    if [ "$exists" -eq 1 ]; then
+      cur="$cur/$comp"
+      [ -L "$cur" ] && return 1
+      [ -e "$cur" ] || exists=0
+    fi
   done
-  return 0
+  [ "$real" -eq 1 ]
 }
 
 # dcb_slug BRANCH: "/" -> "--", every char outside [A-Za-z0-9._-] -> "-".
