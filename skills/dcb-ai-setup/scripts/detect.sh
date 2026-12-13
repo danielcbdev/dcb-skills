@@ -95,9 +95,15 @@
 #              when more exist. Files such as android/app/google-services.json match no base
 #              pattern and are not listed.
 #   mode       migrate when any agent.file exists or dcb.policy=yes, else create.
+# PATH: the prologue below uses shell builtins only, so no external command runs before
+# lib/common.sh sanitizes PATH (dcb_safe_path); never add one before the source line.
 set -eu
 
-script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+case $0 in
+  */*) _d=${0%/*} ;;
+  *) _d=. ;;
+esac
+script_dir=$(cd -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh

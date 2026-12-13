@@ -790,3 +790,11 @@ EOF
   [ ! -e "$sentinel" ]
   printf '%s\n' "$output" | grep -q -E '^repo\.root='
 }
+
+@test "detect_prologue_never_runs_cwd_dirname" {
+  make_repo node-vercel
+  run_with_dirname_trap "$REPO" detect.sh
+  [ "$status" -eq 0 ]
+  [ ! -e "$DIRNAME_SENTINEL" ]
+  printf '%s\n' "$output" | grep -q -E '^repo\.root='
+}

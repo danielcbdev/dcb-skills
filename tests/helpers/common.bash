@@ -267,3 +267,22 @@ EOF
   esac
   return 0
 }
+
+# run_with_dirname_trap <cwd> <script> [args...]: run a skill script from <cwd> (an existing
+# directory the test just created) with a planted executable "dirname" in <cwd> that touches
+# $DIRNAME_SENTINEL, and a PATH that lists empty and "." entries first. Stdin comes from
+# $TRAP_STDIN when set. Leaves the result in $status/$output; the caller asserts the sentinel
+# does not exist.
+run_with_dirname_trap() {
+  local cwd="$1" script="$2" sh_abs gitdir shdir
+  shift 2
+  sh_abs="$(command -v "$DCB_SH")"
+  gitdir="$(dirname "$(command -v git)")"
+  shdir="$(dirname "$sh_abs")"
+  DIRNAME_SENTINEL="$cwd/dirname-ran"
+  export DIRNAME_SENTINEL
+  printf '#!/bin/sh\n: > "%s"\nexit 1\n' "$DIRNAME_SENTINEL" > "$cwd/dirname"
+  chmod +x "$cwd/dirname"
+  cd "$cwd" || return 1
+  PATH=":.:$gitdir:$shdir:/usr/bin:/bin:" run "$sh_abs" "$SKILL_DIR/scripts/$script" "$@" < "${TRAP_STDIN:-/dev/null}"
+}

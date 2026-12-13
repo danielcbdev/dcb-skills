@@ -8,7 +8,10 @@
 # PATH hardening: sourcing this library calls dcb_safe_path, which rebuilds PATH from its absolute
 # entries only. An empty entry, ".", or a relative entry would make the shell find a program
 # planted in the current directory (for example an executable ./git in a hostile repository), so
-# every script that sources this file is covered. Do not reorder PATH after sourcing.
+# every script that sources this file is covered. If no absolute entry is left, PATH becomes
+# /usr/bin:/bin (an empty PATH means the current directory in some shells). Scripts run only
+# shell builtins before sourcing this file (the script directory comes from ${0%/*}, never from
+# dirname), so nothing external runs before PATH is sanitized. Do not reorder PATH after it.
 #
 # Failure inside command substitution: $(...) runs in a subshell, so dcb_die (and every
 # function that calls it, such as dcb_repo_root) only exits that subshell. Always propagate:
@@ -181,7 +184,7 @@ dcb_kv() {
 
 # dcb_safe_path: rebuild PATH keeping only absolute entries (starting with /), in order. Drops
 # empty, "." and relative entries (a trailing or leading ":" and "::" are empty entries), then
-# exports PATH. Restores IFS and the glob setting. Called when this library is sourced.
+# exports PATH (/usr/bin:/bin when nothing absolute is left). Restores IFS and the glob setting. Called when this library is sourced.
 dcb_safe_path() {
   _dcb_new=""
   _dcb_oldifs="$IFS"
@@ -195,7 +198,7 @@ dcb_safe_path() {
   done
   IFS="$_dcb_oldifs"
   if [ "$_dcb_noglob" -eq 0 ]; then set +f; fi
-  PATH="$_dcb_new"
+  PATH="${_dcb_new:-/usr/bin:/bin}"
   export PATH
 }
 

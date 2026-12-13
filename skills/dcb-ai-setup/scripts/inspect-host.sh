@@ -38,9 +38,15 @@
 #     risk: there is no portable timeout utility, so a binary that hangs on --version hangs
 #     this script. The first line is kept, filtered to printable ASCII, at most 80 characters.
 #   - Nothing is written anywhere.
+# PATH: the prologue below uses shell builtins only, so no external command runs before
+# lib/common.sh sanitizes PATH (dcb_safe_path); never add one before the source line.
 set -eu
 
-script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+case $0 in
+  */*) _d=${0%/*} ;;
+  *) _d=. ;;
+esac
+script_dir=$(cd -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh

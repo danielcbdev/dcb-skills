@@ -308,3 +308,11 @@ y'
   [ "$status" -eq 0 ]
   [ "$output" = "/usr/bin:/bin" ]
 }
+
+@test "common_safe_path_empty_falls_back" {
+  local sh_abs
+  sh_abs="$(command -v "$DCB_SH")"
+  PATH="rel:." run "$sh_abs" -c '. "$1"; printf "%s" "$PATH"' sh "$LIB"
+  [ "$status" -eq 0 ]
+  [ "$output" = "/usr/bin:/bin" ]
+}
