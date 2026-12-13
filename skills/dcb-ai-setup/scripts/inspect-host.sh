@@ -16,8 +16,14 @@
 #                           claude.bypassPermissions=present, cursor.approvalMode=V
 #   warning*                "<high|medium> <id> <one-line message>"
 #
-# Exit: 0 always, even with no agent or credential. Environment: HOME (required), APPDATA,
-# CODEX_HOME, DCB_UNAME (tests), PATH.
+# Exit: 0 even with no agent or credential; 1 with "dcb: error: ..." on stderr when HOME is unset
+# or the data file is missing. Environment: HOME (required), APPDATA, CODEX_HOME, DCB_UNAME
+# (tests), PATH (reduced to its absolute entries by lib/common.sh).
+#
+# Known limits: the top-level Codex "profile" key is not followed (spec limit); multi-line
+# strings and arrays in config.toml are not parsed; `cursor --version` may report the IDE
+# launcher rather than the agent CLI; a posture file that cannot be read gives
+# "warning=info config-unreadable <file>".
 #
 # Security properties (spec 07 T2: secret leak; no network; no writes):
 #   - Credential files are checked by existence only ([ -e ] or [ -L ]) and are never opened.
@@ -47,7 +53,7 @@ data_file="$script_dir/data/host-credentials.txt"
 
 # clean TEXT: keep printable ASCII only (this also drops every newline).
 clean() {
-  printf '%s' "$1" | tr -cd '\040-\176'
+  printf '%s' "$1" | LC_ALL=C tr -cd '\040-\176'
 }
 
 # emit KEY VALUE: print one fact line, value filtered.
@@ -57,7 +63,7 @@ emit() {
 
 # json_value FILE KEY: print the [A-Za-z-] value of "KEY": "value" (first match), or nothing.
 json_value() {
-  [ -f "$1" ] || return 0
+  [ -f "$1" ] && [ -r "$1" ] || return 0
   grep -o -E "\"$2\"[[:space:]]*:[[:space:]]*\"[A-Za-z-]+\"" < "$1" | sed -n 1p |
     sed -e 's/^.*:[[:space:]]*"//' -e 's/"$//' || true
 }
@@ -66,22 +72,33 @@ json_value() {
 # Only lines before the first line whose first non-blank character is "[" are considered, and
 # only a value made of [A-Za-z-] (optionally quoted, optional trailing comment) is accepted.
 codex_value() {
-  [ -f "$1" ] || return 0
+  [ -f "$1" ] && [ -r "$1" ] || return 0
   awk -v want="$2" -v sq="'" '
-    BEGIN { q = "[\"" sq "]?" }
+    BEGIN {
+      q = "[\"" sq "]?"
+      perm = (want == "approval_policy") ? "never" : "danger-full-access"
+    }
     /^[[:space:]]*\[/ { exit }
     {
-      re = "^[[:space:]]*(approval_policy|sandbox_mode)[[:space:]]*=[[:space:]]*" q "[A-Za-z-]+" q "[[:space:]]*(#.*)?$"
+      re = "^[[:space:]]*" q "(approval_policy|sandbox_mode)" q "[[:space:]]*=[[:space:]]*" q "[A-Za-z-]+" q "[[:space:]]*(#.*)?$"
       if (match($0, re)) {
         key = $0
         sub(/^[[:space:]]*/, "", key)
         sub(/[[:space:]]*=.*$/, "", key)
+        gsub(q, "", key)
         val = $0
         sub(/^[^=]*=[[:space:]]*/, "", val)
         sub(/[[:space:]]*(#.*)?$/, "", val)
         gsub(q, "", val)
-        if (key == want) { print val; exit }
+        if (key == want) {
+          if (first == "") first = val
+          if (val == perm) found = val
+        }
       }
+    }
+    END {
+      if (found != "") print found
+      else if (first != "") print first
     }' < "$1" || true
 }
 
@@ -100,7 +117,7 @@ if [ -e "$HOME/.cursor" ]; then emit host.agent cursor; fi
 
 for bin in claude codex cursor; do
   if dcb_has_cmd "$bin"; then
-    ver="$("$bin" --version < /dev/null 2> /dev/null | sed -n 1p)" || ver=""
+    ver="$(cd / && "$bin" --version < /dev/null 2> /dev/null | sed -n 1p)" || ver=""
     ver="$(clean "$ver" | cut -c1-80)"
     if [ -n "$ver" ]; then emit host.agent_version "$bin $ver"; fi
   fi
@@ -141,7 +158,7 @@ cx_sandbox="$(codex_value "$codex_config" sandbox_mode)"
 cl_mode="$(json_value "$claude_settings" defaultMode)"
 cu_mode="$(json_value "$cursor_config" approvalMode)"
 cl_bypass=0
-if [ -f "$claude_settings" ]; then
+if [ -f "$claude_settings" ] && [ -r "$claude_settings" ]; then
   cnt="$(grep -c -F '"bypassPermissions"' < "$claude_settings")" || cnt=0
   if [ "${cnt:-0}" -gt 0 ] 2> /dev/null; then cl_bypass=1; fi
 fi
@@ -180,4 +197,13 @@ fi
 if [ "$cl_bypass" -eq 1 ]; then
   emit warning "high claude-bypass Claude settings use bypassPermissions: permission prompts and deny rules may be skipped, so only you can remove it from your global settings"
 fi
+
+# --- Posture files that exist but cannot be read: say so, never with content.
+for f in "$codex_config" "$claude_settings" "$cursor_config"; do
+  if [ -f "$f" ] && [ ! -r "$f" ]; then
+    rel="${f#"$HOME"/}"
+    if [ "$rel" = "$f" ]; then rel="${f##*/}"; fi
+    emit warning "info config-unreadable $rel"
+  fi
+done
 exit 0

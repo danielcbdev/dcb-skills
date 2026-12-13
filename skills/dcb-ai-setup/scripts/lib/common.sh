@@ -5,6 +5,11 @@
 # The escaping and path-safety functions are security controls (format injection,
 # symlink, dotdot and .git writes): do not weaken them without updating the spec and tests.
 #
+# PATH hardening: sourcing this library calls dcb_safe_path, which rebuilds PATH from its absolute
+# entries only. An empty entry, ".", or a relative entry would make the shell find a program
+# planted in the current directory (for example an executable ./git in a hostile repository), so
+# every script that sources this file is covered. Do not reorder PATH after sourcing.
+#
 # Failure inside command substitution: $(...) runs in a subshell, so dcb_die (and every
 # function that calls it, such as dcb_repo_root) only exits that subshell. Always propagate:
 #   root="$(dcb_repo_root "$dir")" || exit 1
@@ -173,3 +178,25 @@ dcb_kv() {
   _dcb_val="$(printf '%s' "$2" | LC_ALL=C tr '\r\n' '??')"
   printf '%s=%s\n' "$1" "$_dcb_val"
 }
+
+# dcb_safe_path: rebuild PATH keeping only absolute entries (starting with /), in order. Drops
+# empty, "." and relative entries (a trailing or leading ":" and "::" are empty entries), then
+# exports PATH. Restores IFS and the glob setting. Called when this library is sourced.
+dcb_safe_path() {
+  _dcb_new=""
+  _dcb_oldifs="$IFS"
+  case "$-" in *f*) _dcb_noglob=1 ;; *) _dcb_noglob=0 ;; esac
+  set -f
+  IFS=:
+  for _dcb_p in ${PATH:-}; do
+    case "$_dcb_p" in
+      /*) _dcb_new="${_dcb_new:+$_dcb_new:}$_dcb_p" ;;
+    esac
+  done
+  IFS="$_dcb_oldifs"
+  if [ "$_dcb_noglob" -eq 0 ]; then set +f; fi
+  PATH="$_dcb_new"
+  export PATH
+}
+
+dcb_safe_path

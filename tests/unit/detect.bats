@@ -776,3 +776,17 @@ EOF
   detect "$REPO"
   need "repo.dirty=yes"
 }
+
+@test "detect_never_runs_cwd_git" {
+  make_repo node-vercel
+  local sentinel="$BATS_TEST_TMPDIR/git-sentinel" sh_abs gitdir
+  sh_abs="$(command -v "$DCB_SH")"
+  gitdir="$(dirname "$(command -v git)")"
+  printf '#!/bin/sh\n: > "%s"\nexit 1\n' "$sentinel" > "$REPO/git"
+  chmod +x "$REPO/git"
+  cd "$REPO"
+  PATH=":$gitdir:/usr/bin:/bin:." run "$sh_abs" "$SKILL_DIR/scripts/detect.sh"
+  [ "$status" -eq 0 ]
+  [ ! -e "$sentinel" ]
+  printf '%s\n' "$output" | grep -q -E '^repo\.root='
+}

@@ -32,14 +32,19 @@ lack_re() {
   return 0
 }
 
-# stub_bin <name> <script-body>: create an executable stub in a new dir and prepend it to PATH.
-stub_bin() {
+# Hermetic PATH: a dir for stubs first, then the directory of the shell under test and the system
+# directories, so the real claude, codex and cursor are never run.
+setup() {
   STUB_DIR="$BATS_TEST_TMPDIR/stub bin"
   mkdir -p "$STUB_DIR"
+  PATH="$STUB_DIR:$(dirname "$(command -v "$DCB_SH")"):/usr/bin:/bin"
+  export PATH
+}
+
+# stub_bin <name> <script-body>: create an executable stub in $STUB_DIR (first on PATH).
+stub_bin() {
   printf '#!/bin/sh\n%s\n' "$2" > "$STUB_DIR/$1"
   chmod +x "$STUB_DIR/$1"
-  PATH="$STUB_DIR:$PATH"
-  export PATH
 }
 
 @test "host_reports_credentials_by_existence" {
@@ -197,4 +202,74 @@ stub_bin() {
   host
   [ "$status" -eq 0 ]
   assert_no_canary_text "$output"
+}
+
+@test "host_never_runs_cwd_binary" {
+  make_fake_home
+  local cwd="$BATS_TEST_TMPDIR/cwd dir" sentinel
+  sentinel="$BATS_TEST_TMPDIR/sentinel"
+  mkdir -p "$cwd"
+  printf '#!/bin/sh\n: > "%s"\necho 0.0.0\n' "$sentinel" > "$cwd/claude"
+  chmod +x "$cwd/claude"
+  cd "$cwd"
+  PATH=":$STUB_DIR:.:/usr/bin:/bin:" host
+  [ "$status" -eq 0 ]
+  [ ! -e "$sentinel" ]
+  lack_re '^host\.agent_version=claude'
+}
+
+@test "host_canary_in_key_form_never_printed" {
+  make_fake_home fake-home
+  printf '%s\n' 'approval_policy = "Zqxcanary"' >> "$HOME/.codex/config.toml"
+  printf '%s\n' '{ "defaultMode": "Zqxcanary", "approvalMode": "Zqxcanary" }' > "$HOME/.aws/credentials"
+  printf '%s\n' '{ "defaultMode": "Zqxcanary" }' > "$HOME/.config/gcloud/application_default_credentials.json"
+  host
+  [ "$status" -eq 0 ]
+  case "$output" in *Zqxcanary*) echo "$output" >&2; return 1 ;; esac
+}
+
+@test "host_codex_quoted_keys" {
+  make_fake_home
+  mkdir -p "$HOME/.codex"
+  printf '%s\n' '"approval_policy" = "never"' "'sandbox_mode' = 'danger-full-access'" > "$HOME/.codex/config.toml"
+  host
+  need "host.posture=codex.approval_policy=never"
+  need "host.posture=codex.sandbox_mode=danger-full-access"
+  printf '%s\n' "$output" | grep -q -E '^warning=high codex-unrestricted '
+}
+
+@test "host_codex_repeated_key_permissive_wins" {
+  make_fake_home
+  mkdir -p "$HOME/.codex"
+  printf '%s\n' 'approval_policy = "never"' 'approval_policy = "on-request"' > "$HOME/.codex/config.toml"
+  host
+  need "host.posture=codex.approval_policy=never"
+  printf '%s\n' 'approval_policy = "on-request"' 'approval_policy = "never"' > "$HOME/.codex/config.toml"
+  host
+  need "host.posture=codex.approval_policy=never"
+}
+
+@test "host_azure_needs_token_cache" {
+  make_fake_home
+  mkdir -p "$HOME/.azure"
+  host
+  lack_re '^host\.credential=azure$'
+  printf '%s\n' x > "$HOME/.azure/msal_token_cache.json"
+  host
+  need "host.credential=azure"
+  printf '%s\n' "$output" | grep -q -E '^warning=high credential-azure '
+}
+
+@test "host_unreadable_config_warns_without_content" {
+  skip_on_windows 'file modes are not enforced on NTFS'
+  [ "$(id -u)" -ne 0 ] || skip "root can read mode-000 files"
+  make_fake_home
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{ "defaultMode": "bypassPermissions" }' > "$HOME/.claude/settings.json"
+  chmod 000 "$HOME/.claude/settings.json"
+  host
+  chmod 600 "$HOME/.claude/settings.json"
+  [ "$status" -eq 0 ]
+  need "warning=info config-unreadable .claude/settings.json"
+  lack_re 'bypassPermissions'
 }

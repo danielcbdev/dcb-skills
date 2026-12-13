@@ -300,3 +300,11 @@ y'
   call dcb_kv KEY 'plain value'
   [ "$output" = 'KEY=plain value' ]
 }
+
+@test "common_safe_path_drops_relative_entries" {
+  local sh_abs
+  sh_abs="$(command -v "$DCB_SH")"
+  PATH=":.:rel/dir:/usr/bin::/bin:" run "$sh_abs" -c '. "$1"; printf "%s" "$PATH"' sh "$LIB"
+  [ "$status" -eq 0 ]
+  [ "$output" = "/usr/bin:/bin" ]
+}
