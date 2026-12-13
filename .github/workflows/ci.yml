@@ -158,7 +158,7 @@ jobs:
 
       - name: Tool versions
         run: |
-          busybox | head -1
+          busybox | sed -n 1p
           bats --version
 
       - name: Run bats
