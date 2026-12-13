@@ -20,7 +20,6 @@ Manual probes that confirm, on the installed agent versions, the behaviors `dcb-
 | `lib.sh` | `probe_repo`, `probe_result CAP RESULT DETAIL`, `probe_version AGENT`, `probe_cleanup DIR` |
 | `probe-claude.sh` | Claude Code probes (`claude -p`) |
 | `probe-codex.sh` | Codex probes (`codex exec`) |
-| `probe-cursor.sh` | Cursor CLI agent probes (if a Cursor CLI agent is installed) |
 | `probe-cursor.md` | Cursor IDE checklist, done by hand |
 | `results/<agent>-<version>.txt` | Recorded results: `CAP=yes|no # detail`, first line is the agent version |
 
@@ -29,7 +28,7 @@ Manual probes that confirm, on the installed agent versions, the behaviors `dcb-
 ```sh
 sh tests/compat/probe-claude.sh   # writes tests/compat/results/claude-<version>.txt
 sh tests/compat/probe-codex.sh    # writes tests/compat/results/codex-<version>.txt
-sh tests/compat/probe-cursor.sh   # CLI part; then walk through probe-cursor.md in the IDE
+# Cursor: walk through probe-cursor.md in the IDE
 ```
 
 Compare the new results file with the previous one. Any capability that changed must be reflected in `capabilities.sh`, `references/agents.md` and spec 06 in the same change.
