@@ -37,6 +37,7 @@ agent = cursor
 5. UTF-8, LF line endings. CR (`\r`) on any line ⇒ error suggesting conversion to LF.
 6. Line longer than 512 bytes ⇒ error.
 7. Control characters (except TAB, which becomes a space) ⇒ error.
+8. A leading UTF-8 byte-order mark (BOM) ⇒ error `UTF-8 BOM; remove it` on line 1.
 
 ## Keys
 
@@ -109,6 +110,14 @@ Default read exceptions: `.env.example`, `.env.sample`, `.env.template` (secret-
 ## Validation (`dcb_policy_validate`)
 
 Errors go to stderr as `policy.conf:<line>: <message>`. Scanning does not stop at the first error (all are listed). Exit code 1 if there is any error. Validates: syntax, known keys, cardinality, required keys, enums, charsets, `integration_branch ∉ protected_branch`, and presence of the fixed base (missing without `allow_missing_base` ⇒ error `base forbid_command missing: <item>` or `base secret_path missing: <item>`).
+
+### Readers (`dcb_policy_get`, `dcb_policy_list`)
+
+Readers assume a file that already passed validation. For such a file they return exactly the values the validator checked: TAB becomes a space, values are trimmed, command values (`verify`, `forbid_command`, `allow_missing_base`) have runs of spaces collapsed to one, and list values are deduplicated in first-occurrence order. A missing or unreadable file ⇒ a message on stderr and status 1.
+
+### Writer (`policy-write.sh`)
+
+The only writer of the policy. It reads interview answers (`key=value`, one per line), sets `generator` and `version` itself, adds the fixed base (minus `allow_missing_base`), writes the keys in the order of the table above, validates the result and replaces the output atomically; on any error nothing is written. Answers with an unknown key, a control character or a leading BOM are refused. An empty answer for an optional key (`verify`, `production`, `forbid_rule`, `allow_missing_base`) is dropped; an empty required key is an error. The output path must be a staging path: the per-component symlink check belongs to the apply step.
 
 ## Escaping per output format
 
