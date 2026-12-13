@@ -15,8 +15,8 @@ Everything `dcb-ai-setup` may write into a project. Nothing outside this list. P
 | `docs/ai/hooks/session-start.sh` | static template | always |
 | `docs/specs/README.md`, `docs/plans/README.md` | template | `mode = build` |
 | `.claude/settings.json` | `gen-claude.sh` | `agent = claude` |
-| `.codex/config.toml`, `.codex/rules/dcb.rules`, `.codex/hooks.json` | `gen-codex.sh` | `agent = codex` (each file only if the feature is supported at project level, spec 06) |
-| `.cursor/hooks.json`, `.cursor/cli.json`, `.cursorignore` | `gen-cursor.sh` | `agent = cursor` (same) |
+| `.codex/config.toml`, `.codex/rules/dcb.rules` | `gen-codex.sh` | `agent = codex` (each file only if the feature is supported at project level, spec 06; no `.codex/hooks.json`: project hooks need the user's hook trust) |
+| `.cursor/hooks.json`, `.cursorignore` | `gen-cursor.sh` | `agent = cursor` (same; no `.cursor/cli.json`: the IDE agent ignores it) |
 | `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/dcb-protected-branches`, `.githooks/dcb-secret-paths`, `.githooks/dcb-secret-exceptions` | `gen-githooks.sh` | `git_hooks = yes` |
 | `.gitattributes` (block) | template | always (enforces LF for generated scripts) |
 
@@ -177,6 +177,7 @@ Static script (independent of the policy and of `dcb-skills` being installed). B
 4. Prints one line pointing to "Every session" in `AGENTS.md`.
 5. Output truncated at 4096 bytes. Always exits 0 (never prevents a session from starting).
 6. Reads only files inside `docs/ai/`. No network, no writes, never runs project code.
+7. With `--json` (used by the Cursor `sessionStart` hook) it prints the same text, after truncation, as one JSON object on a single line: `{"additional_context": "<text>"}`, escaping `\`, `"` and control characters (newline as `\n`). Outside a repository it prints `{}`. Without the flag the output is plain text (Claude Code).
 
 ## `.gitattributes` (block)
 
