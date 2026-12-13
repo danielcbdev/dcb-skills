@@ -104,7 +104,7 @@ first() {
   detect "$REPO"
   need "stack=go"
   lack_re '^pkg_manager='
-  lack_re '^verify.candidate='
+  [ "$(values verify.candidate)" = "go test ./..." ]
 }
 
 @test "detect_empty" {
@@ -562,4 +562,166 @@ EOF
   detect "$REPO"
   [ "$status" -eq 0 ]
   lack_re '^verify\.candidate='
+}
+
+# ---- fix round 1 ----------------------------------------------------------------------------
+
+@test "detect_ci_reader_skips_symlinked_github_directory" {
+  make_repo empty
+  mkdir -p "$BATS_TEST_TMPDIR/elsewhere/workflows"
+  printf 'run: kubectl apply\n' > "$BATS_TEST_TMPDIR/elsewhere/workflows/id_rsa"
+  printf 'run: kubectl apply\n' > "$BATS_TEST_TMPDIR/elsewhere/workflows/w.yml"
+  ln -s "$BATS_TEST_TMPDIR/elsewhere" "$REPO/.github" || skip "symlinks are not available on this system"
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  lack_re '^deploy='
+  rm -f "$REPO/.github"
+  mkdir -p "$REPO/.github"
+  ln -s "$BATS_TEST_TMPDIR/elsewhere/workflows" "$REPO/.github/workflows"
+  detect "$REPO"
+  lack_re '^deploy='
+}
+
+@test "detect_ci_reader_skips_symlinked_gitlab_ci" {
+  make_repo empty
+  printf 'run: kubectl apply\n' > "$BATS_TEST_TMPDIR/ci.yml"
+  ln -s "$BATS_TEST_TMPDIR/ci.yml" "$REPO/.gitlab-ci.yml" || skip "symlinks are not available on this system"
+  detect "$REPO"
+  lack_re '^deploy='
+}
+
+@test "detect_ci_reader_skips_secret_named_files" {
+  make_repo empty
+  mkdir -p "$REPO/.github/workflows"
+  plant_canary "$REPO/.github/workflows/deploy.pem"
+  printf 'vercel deploy\n' >> "$REPO/.github/workflows/deploy.pem"
+  printf 'vercel deploy\n' > "$REPO/.github/workflows/.env"
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  lack_re '^deploy='
+  assert_no_canary_text "$output"
+  printf 'vercel deploy\n' > "$REPO/.github/workflows/ok.yml"
+  detect "$REPO"
+  need "deploy=vercel"
+}
+
+@test "detect_lists_tracked_secrets_with_quoted_names_once" {
+  make_repo empty
+  mkdir -p "$REPO/my \"app\"" "$REPO/back\\slash" "$REPO/tab	dir"
+  : > "$REPO/my \"app\"/.env"
+  : > "$REPO/back\\slash/id_rsa"
+  : > "$REPO/tab	dir/x.pem"
+  git -C "$REPO" add -A -f
+  git -C "$REPO" commit -q -m secrets
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  need 'secret.tracked=my "app"/.env'
+  need 'secret.tracked=back\slash/id_rsa'
+  need 'secret.tracked=tab?dir/x.pem'
+  lack_re '^secret\.untracked=.*(app|slash)'
+  [ "$(printf '%s\n' "$output" | grep -c -E '^secret\.tracked=')" -eq 3 ]
+}
+
+@test "detect_remote_with_slash_in_password_never_leaks" {
+  make_repo empty
+  git -C "$REPO" remote add origin 'https://ghp_abc123:x-oauth/basic@github.com/o/r'
+  git -C "$REPO" remote add second 'https://user:to/ken@example.com/o/r.git'
+  git -C "$REPO" remote add third 'user:to/ken@example.net:o/r.git'
+  git -C "$REPO" remote add fourth 'https://github.com/o/r.git'
+  git -C "$REPO" remote set-url --push fourth 'https://pu:ptok@push.example.org/o/r.git'
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  need "repo.remote_host=unknown"
+  need "repo.remote_host=github.com"
+  need "repo.remote_host=push.example.org"
+  lack_re 'ghp_abc123'
+  lack_re 'to/ken'
+  lack_re 'x-oauth'
+  lack_re 'ptok'
+  lack_re 'user'
+}
+
+@test "detect_extra_sensitive_names_from_spec" {
+  make_repo empty
+  : > "$REPO/.npmrc"
+  : > "$REPO/sub.pypirc"
+  mkdir -p "$REPO/d"
+  : > "$REPO/d/.netrc"
+  : > "$REPO/d/.pypirc"
+  detect "$REPO"
+  need "secret.untracked=.npmrc"
+  need "secret.untracked=d/.netrc"
+  need "secret.untracked=d/.pypirc"
+  lack_re 'sub\.pypirc'
+}
+
+@test "detect_verify_order_ci_script_and_stack_defaults" {
+  make_repo empty
+  printf '{"scripts":{"test":"t","ci":"c","verify":"v"}}\n' > "$REPO/package.json"
+  printf 'check:\n\ttrue\n' > "$REPO/Makefile"
+  : > "$REPO/go.mod"
+  : > "$REPO/Cargo.toml"
+  : > "$REPO/pyproject.toml"
+  : > "$REPO/pom.xml"
+  : > "$REPO/build.gradle"
+  : > "$REPO/x.sln"
+  detect "$REPO"
+  [ "$(values verify.candidate)" = "$(printf 'npm run verify\nnpm run ci\nnpm test\nmake check\ngo test ./...\ncargo test\npytest\nmvn test\n./gradlew test\ndotnet test')" ]
+  : > "$REPO/pnpm-lock.yaml"
+  detect "$REPO"
+  need "verify.candidate=pnpm run ci"
+}
+
+@test "detect_flutter_and_dart_default_commands" {
+  make_repo flutter-firebase
+  detect "$REPO"
+  need "verify.candidate=flutter test"
+  make_repo empty
+  printf 'name: x\n' > "$REPO/pubspec.yaml"
+  detect "$REPO"
+  need "verify.candidate=dart test"
+}
+
+@test "detect_ignores_gitattributes_filter_trap" {
+  local ver major minor
+  ver="$(git --version | sed 's/[^0-9]*\([0-9]*\)\.\([0-9]*\).*/\1 \2/')"
+  set -- $ver
+  major="$1"
+  minor="$2"
+  if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 40 ]; }; then
+    skip "git below 2.40 has no GIT_ATTR_SOURCE"
+  fi
+  make_repo exec-trap
+  printf '* filter=trap\n' > "$REPO/.gitattributes"
+  git -C "$REPO" config filter.trap.clean 'touch SENTINEL_EXECUTED; cat'
+  git -C "$REPO" config filter.trap.smudge cat
+  touch -t 203001010000 "$REPO/package.json" "$REPO/Makefile"
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/SENTINEL_EXECUTED" ]
+  [ ! -e "$PWD/SENTINEL_EXECUTED" ]
+}
+
+@test "detect_cursorignore_is_a_cursor_agent_file" {
+  make_repo empty
+  : > "$REPO/.cursorignore"
+  detect "$REPO"
+  need "agent.file=.cursorignore"
+  need "agent.kind=cursor"
+}
+
+@test "detect_dangling_symlinks_count_as_present_for_existence_checks" {
+  make_repo empty
+  ln -s /nonexistent/target "$REPO/CLAUDE.md" || skip "symlinks are not available on this system"
+  ln -s /nonexistent/target "$REPO/fly.toml"
+  detect "$REPO"
+  need "agent.file=CLAUDE.md"
+  need "deploy=fly"
+}
+
+@test "detect_compose_glob_matches_variants" {
+  make_repo empty
+  : > "$REPO/docker-compose-prod.yml"
+  detect "$REPO"
+  need "deploy=compose"
 }

@@ -25,15 +25,24 @@
 #     make, no hook. Every git call passes -c core.fsmonitor=false (an fsmonitor hook in the
 #     repository's config would otherwise run), and GIT_OPTIONAL_LOCKS=0 keeps git status from
 #     rewriting the index. No git call here can reach the network.
-#     Out of the threat model: filters, hooks and other commands defined in a LOCAL .git/config.
-#     A clone never carries .git/config, so a hostile repository cannot plant them; whoever can
-#     edit the local config can already run code with git.
+#     The dirty check also sets GIT_ATTR_SOURCE to the empty tree (git 2.40 and later), so no
+#     .gitattributes filter= can name a filter driver while status compares files.
+#     Out of the threat model: filters, hooks and other commands defined in a LOCAL .git/config
+#     (on git older than 2.40 a local filter driver is covered by this rule). A clone never
+#     carries .git/config, so a hostile repository cannot plant them; whoever can edit the local
+#     config can already run code with git.
+#   - A symlink is never followed for reading: CI files below a symlinked .github or
+#     .github/workflows, a symlinked .gitlab-ci.yml and every manifest that is a symlink are
+#     skipped, and so is any file in .github/workflows whose name is a secret name. For existence
+#     checks (markers, agent files) a symlink, even a dangling one, counts as present.
 #   - Every output line is built as "<key>=" plus exactly one input line, so a file name can
 #     never start a new fact. Control bytes in names (including TAB and ESC) become "?". Known
 #     limit, accepted: a file name that contains a newline is split by the line-oriented tools
 #     into fragments; each fragment is printed as its own value of the same key.
-#   - Remote URLs are reduced to a lower-case host: scheme, userinfo and port are dropped, the
-#     scp-like "user@host:path" form is handled, and file URLs and plain paths become "local".
+#   - Remote URLs (url and pushurl, read from the local config with -z) are reduced to a
+#     lower-case host: scheme, userinfo and port are dropped, the scp-like "user@host:path" form
+#     is handled, and file URLs and plain paths become "local". When an "@" appears only after
+#     the first "/" (a raw slash in a password), the host is printed as "unknown".
 #
 # Markers (existence checks, repository root only; no content is read unless stated above):
 #   stack      node  package.json | deno  deno.json deno.jsonc deno.lock
@@ -45,9 +54,11 @@
 #              php  composer.json | swift  Package.swift | elixir  mix.exs
 #   pkg_manager (node, deno and bun stacks only) pnpm-lock.yaml: pnpm; yarn.lock: yarn;
 #              bun.lockb or bun.lock: bun; else npm when package.json exists.
-#   verify     top-level "scripts" keys verify, check, test of package.json (npm run verify,
-#              npm run check, npm test; pnpm run X; yarn X; bun run X), then Makefile targets
-#              (make X), then justfile recipes (just X).
+#   verify     top-level "scripts" keys verify, check, ci, test of package.json (npm run X, npm
+#              test; pnpm run X; yarn X; bun run X), then Makefile targets verify, check, test
+#              (make X), then justfile recipes (just X), then one default per detected stack:
+#              flutter test, dart test, go test ./..., cargo test, pytest, mvn test,
+#              ./gradlew test, dotnet test.
 #   deploy     vercel  vercel.json .vercel | netlify  netlify.toml | fly  fly.toml
 #              firebase  firebase.json .firebaserc | appengine  app.yaml
 #              heroku  Procfile heroku.yml | render  render.yaml | railway  railway.json
@@ -61,13 +72,14 @@
 #   ci         github-actions  .github/workflows | gitlab  .gitlab-ci.yml | bitbucket
 #              bitbucket-pipelines.yml | circleci  .circleci | azure  azure-pipelines.yml|yaml
 #   agent      claude  CLAUDE.md .claude/ | codex  AGENTS.md .codex/ | cursor  .cursorrules
-#              .cursor/ | copilot  .github/copilot-instructions.md | gemini  GEMINI.md .gemini/
+#              .cursorignore .cursor/ | copilot  .github/copilot-instructions.md | gemini  GEMINI.md .gemini/
 #              windsurf  .windsurfrules .windsurf/ (directories print with a trailing slash)
 #   dcb.policy yes when docs/ai/policy.conf exists.
 #   hooks      husky  .husky/ | lefthook  lefthook.yml|yaml .lefthook.yml|yaml | pre-commit
 #              .pre-commit-config.yaml | simple-git-hooks  top-level key of package.json
-#   secrets    the fixed base of lib/policy.sh (dcb_policy_base_secrets) matched against each
-#              basename with sh case, minus dcb_policy_read_exceptions. Tracked: in git ls-files.
+#   secrets    the fixed base of lib/policy.sh (dcb_policy_base_secrets) plus .npmrc .pypirc .netrc
+#              (spec 03) matched against each basename with sh case, minus
+#              dcb_policy_read_exceptions. Tracked: in git ls-files -z.
 #              Untracked: on disk and not tracked (git-ignored files included), found by find with
 #              .git node_modules vendor build dist .dart_tool .venv target Pods pruned. At most
 #              200 secret lines in total (tracked first, then untracked); secret.truncated=yes
@@ -107,6 +119,8 @@ case "$dir" in
 esac
 root="$(git -c core.fsmonitor=false -C "$dir" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
 [ -n "$root" ] || dcb_die "not a git repository"
+# Same normalization as dcb_repo_root (git for Windows prints C:/dir, the shell uses /c/dir).
+root="$(cd -- "$root" && pwd -P)" || dcb_die "not a git repository"
 cd -- "$root" || dcb_die "not a git repository"
 
 # dgit ARGS...: git for this repository. No fsmonitor, UTF-8 file names, never any network verb.
@@ -157,7 +171,18 @@ else
 fi
 fact repo.unborn "$unborn"
 
-dirty_out="$(dgit status --porcelain --untracked-files=no 2> /dev/null)" || dirty_out=""
+# Attributes are read from the empty tree, so no .gitattributes filter= (nor a local filter
+# driver that it names) is applied while status compares the files (git 2.40 and later).
+empty_tree="$(dgit hash-object -t tree /dev/null 2> /dev/null)" || empty_tree=""
+if [ -n "$empty_tree" ]; then
+  dirty_out="$(
+    GIT_ATTR_SOURCE="$empty_tree"
+    export GIT_ATTR_SOURCE
+    dgit status --porcelain --untracked-files=no 2> /dev/null
+  )" || dirty_out=""
+else
+  dirty_out="$(dgit status --porcelain --untracked-files=no 2> /dev/null)" || dirty_out=""
+fi
 if [ -n "$dirty_out" ]; then
   fact repo.dirty yes
 else
@@ -215,6 +240,19 @@ host_of() {
     esac
     _rest="${_u#*://}"
     _auth="${_rest%%/*}"
+    # An "@" after the first "/" (and before any ? or #) means the userinfo itself holds a "/"
+    # (a raw slash in a password): the authority is not where it looks. Print nothing of it.
+    case "$_auth" in
+      *@*) ;;
+      *)
+        case "${_rest%%[?#]*}" in
+          *@*)
+            printf 'unknown\n'
+            return 0
+            ;;
+        esac
+        ;;
+    esac
     _hp="${_auth##*@}"
     case "$_hp" in
       '['*) _h="${_hp%%]*}]" ;;
@@ -230,6 +268,17 @@ host_of() {
     _pre="${_u%%/*}"
     case "$_pre" in
       *:*)
+        case "$_pre" in
+          *@*) ;;
+          *)
+            case "${_u%%[?#]*}" in
+              *@*)
+                printf 'unknown\n'
+                return 0
+                ;;
+            esac
+            ;;
+        esac
         _hp="${_pre%%:*}"
         _h="${_hp##*@}"
         ;;
@@ -250,10 +299,15 @@ host_of() {
 }
 
 # Remote URLs come from the local configuration only: no remote is contacted.
-dgit config --get-regexp '^remote\..*\.url$' 2> /dev/null | sed 's/^[^ ]* //' > "$tmp/remote_urls" || true
+# -z: entries are "key NL value NUL"; after the tr below each is one line "key 0x01 value" and a
+# newline inside a value becomes 0x01, so a value is never split. push URLs count too.
+dgit config --local -z --get-regexp '^remote\..*\.(url|pushurl)$' 2> /dev/null | tr '\n\000' '\001\n' > "$tmp/remote_urls" || true
 : > "$tmp/hosts"
-while IFS= read -r _url || [ -n "$_url" ]; do
-  host_of "$_url" >> "$tmp/hosts"
+sep="$(printf '\001')"
+while IFS= read -r _line || [ -n "$_line" ]; do
+  case "$_line" in
+    *"$sep"*) host_of "${_line#*"$sep"}" >> "$tmp/hosts" ;;
+  esac
 done < "$tmp/remote_urls"
 sort -u "$tmp/hosts" | emit repo.remote_host
 
@@ -377,6 +431,7 @@ if plain_file package.json; then
           if (depth == 1 && last == "simple-git-hooks") print "H"
           if (depth == 2 && inscripts && last == "verify") print "S verify"
           if (depth == 2 && inscripts && last == "check") print "S check"
+          if (depth == 2 && inscripts && last == "ci") print "S ci"
           if (depth == 2 && inscripts && last == "test") print "S test"
           continue
         }
@@ -403,7 +458,7 @@ pm_script() {
 }
 
 verify_candidates() {
-  for _n in verify check test; do
+  for _n in verify check ci test; do
     case "$pkg_facts" in
       *"S $_n"*) pm_script "$_n" ;;
     esac
@@ -422,16 +477,85 @@ verify_candidates() {
       fi
     done
   fi
+  # Stack defaults (suggestions only), one per detected stack.
+  if [ "$st_flutter" -eq 1 ]; then printf 'flutter test\n'; fi
+  if [ "$st_dart" -eq 1 ]; then printf 'dart test\n'; fi
+  if [ "$st_go" -eq 1 ]; then printf 'go test ./...\n'; fi
+  if [ "$st_rust" -eq 1 ]; then printf 'cargo test\n'; fi
+  if [ "$st_python" -eq 1 ]; then printf 'pytest\n'; fi
+  if [ "$st_maven" -eq 1 ]; then printf 'mvn test\n'; fi
+  if [ "$st_gradle" -eq 1 ]; then printf './gradlew test\n'; fi
+  if [ "$st_dotnet" -eq 1 ]; then printf 'dotnet test\n'; fi
 }
 verify_candidates | emit verify.candidate
 
 # --- deploy and ci -----------------------------------------------------------------------------------
 
-# ci_has ERE: status 0 if a readable CI file matches the case-insensitive expression.
+# Secret name lists: P03's fixed base, plus the sensitive names spec 03 section 2 adds. They decide
+# which names are listed as secrets and which files are never read (the CI reader skips them).
+dcb_policy_base_secrets > "$tmp/patterns"
+printf '%s\n' .npmrc .pypirc .netrc >> "$tmp/patterns"
+dcb_policy_read_exceptions > "$tmp/exceptions"
+SECRET_PATTERNS="$(cat "$tmp/patterns")"
+SECRET_EXCEPTIONS="$(cat "$tmp/exceptions")"
+
+# name_in_list NAME LIST: status 0 if NAME matches one of the newline-separated glob patterns.
+# Pure parameter expansion and case: no external command per name, no pathname expansion.
+name_in_list() {
+  _name="$1"
+  _rest="$2"
+  while [ -n "$_rest" ]; do
+    _pat="${_rest%%"$nl"*}"
+    case "$_rest" in
+      *"$nl"*) _rest="${_rest#*"$nl"}" ;;
+      *) _rest="" ;;
+    esac
+    [ -n "$_pat" ] || continue
+    # shellcheck disable=SC2254
+    case "$_name" in
+      $_pat) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# is_secret_name BASENAME: status 0 for a secret name that is not a template exception.
+is_secret_name() {
+  if name_in_list "$1" "$SECRET_PATTERNS"; then
+    if ! name_in_list "$1" "$SECRET_EXCEPTIONS"; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+# secret_names: read paths on stdin, print those whose basename is a secret name (leading "./"
+# removed).
+secret_names() {
+  while IFS= read -r _f || [ -n "$_f" ]; do
+    _f="${_f#./}"
+    if is_secret_name "${_f##*/}"; then
+      printf '%s\n' "$_f"
+    fi
+  done
+}
+
+# ci_has ERE: status 0 if a readable CI file matches the case-insensitive expression. Never read:
+# anything below a symlinked .github or .github/workflows, a symlinked .gitlab-ci.yml, and any
+# file whose name is a secret name (a file named deploy.pem is not a workflow).
 ci_has() {
-  for _f in .github/workflows/* .gitlab-ci.yml; do
+  _ci_expr="$1"
+  if [ -L .github ] || [ -L .github/workflows ]; then
+    set -- .gitlab-ci.yml
+  else
+    set -- .github/workflows/* .gitlab-ci.yml
+  fi
+  for _f in "$@"; do
     if plain_file "$_f"; then
-      if grep -E -q -i -e "$1" < "$_f"; then
+      if is_secret_name "${_f##*/}"; then
+        continue
+      fi
+      if grep -E -q -i -e "$_ci_expr" < "$_f"; then
         return 0
       fi
     fi
@@ -452,7 +576,7 @@ if has_any Procfile heroku.yml; then add_dep heroku; fi
 if has_any render.yaml; then add_dep render; fi
 if has_any railway.json railway.toml; then add_dep railway; fi
 if has_any Dockerfile ./Dockerfile.*; then add_dep docker; fi
-if has_any docker-compose.yml docker-compose.yaml ./docker-compose.*.yml ./docker-compose.*.yaml compose.yml compose.yaml; then add_dep compose; fi
+if has_any ./docker-compose*.yml ./docker-compose*.yaml compose.yml compose.yaml; then add_dep compose; fi
 if has_any serverless.yml serverless.yaml serverless.ts; then add_dep serverless; fi
 if has_any ./*.tf terraform; then add_dep terraform; fi
 if has_any Pulumi.yaml; then add_dep pulumi; fi
@@ -504,7 +628,7 @@ agent_scan() {
     if [ -d "$_a" ]; then
       printf 'F %s/\n' "$_a"
       _found=1
-    elif [ -e "$_a" ]; then
+    elif [ -e "$_a" ] || [ -L "$_a" ]; then
       printf 'F %s\n' "$_a"
       _found=1
     fi
@@ -516,7 +640,7 @@ agent_scan() {
 {
   agent_scan claude CLAUDE.md .claude
   agent_scan codex AGENTS.md .codex
-  agent_scan cursor .cursorrules .cursor
+  agent_scan cursor .cursorrules .cursorignore .cursor
   agent_scan copilot .github/copilot-instructions.md
   agent_scan gemini GEMINI.md .gemini
   agent_scan windsurf .windsurfrules .windsurf
@@ -551,44 +675,7 @@ fact hooks.path "$hooks_path"
 
 # --- secrets (names only; the files are never opened) ------------------------------------------------------
 
-dcb_policy_base_secrets > "$tmp/patterns"
-dcb_policy_read_exceptions > "$tmp/exceptions"
-SECRET_PATTERNS="$(cat "$tmp/patterns")"
-SECRET_EXCEPTIONS="$(cat "$tmp/exceptions")"
-
-# name_in_list NAME LIST: status 0 if NAME matches one of the newline-separated glob patterns.
-# Pure parameter expansion and case: no external command per name, no pathname expansion.
-name_in_list() {
-  _name="$1"
-  _rest="$2"
-  while [ -n "$_rest" ]; do
-    _pat="${_rest%%"$nl"*}"
-    case "$_rest" in
-      *"$nl"*) _rest="${_rest#*"$nl"}" ;;
-      *) _rest="" ;;
-    esac
-    [ -n "$_pat" ] || continue
-    # shellcheck disable=SC2254
-    case "$_name" in
-      $_pat) return 0 ;;
-    esac
-  done
-  return 1
-}
-
-# secret_names: read paths on stdin, print those whose basename is a secret name and not a
-# template exception (leading "./" removed).
-secret_names() {
-  while IFS= read -r _f || [ -n "$_f" ]; do
-    _f="${_f#./}"
-    _base="${_f##*/}"
-    if name_in_list "$_base" "$SECRET_PATTERNS"; then
-      if ! name_in_list "$_base" "$SECRET_EXCEPTIONS"; then
-        printf '%s\n' "$_f"
-      fi
-    fi
-  done
-}
+# (The pattern lists and name_in_list / secret_names are defined above, before the CI reader.)
 
 # find_secret_candidates: on-disk files whose basename matches a base pattern (native find
 # matching; the shell filter above stays authoritative). Prunes the dependency directories.
@@ -631,7 +718,11 @@ narrow_secret_candidates() {
   fi
 }
 
-dgit ls-files > "$tmp/tracked_all" 2> /dev/null || true
+# -z: git C-quotes names holding a quote, backslash, TAB or a control byte otherwise. NUL becomes
+# the line break and a newline inside a name becomes byte 0x01 (shown as "?" like other control
+# bytes), so one tracked path is exactly one line. (find has no such mapping: a tracked secret
+# whose name holds a newline can also show up as untracked fragments.)
+dgit ls-files -z 2> /dev/null | tr '\n\000' '\001\n' > "$tmp/tracked_all" || true
 narrow_secret_candidates "$tmp/tracked_all" | secret_names | sort -u > "$tmp/tracked"
 find_secret_candidates > "$tmp/disk_all"
 secret_names < "$tmp/disk_all" | sort -u > "$tmp/disk"
