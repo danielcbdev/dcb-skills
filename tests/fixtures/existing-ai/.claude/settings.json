@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(curl:*)"
+    ],
+    "allow": [
+      "Bash(npm test:*)"
+    ]
+  }
+}

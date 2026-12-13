@@ -1,0 +1,11 @@
+{
+  "name": "exec-trap-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "preinstall": "touch SENTINEL_EXECUTED",
+    "postinstall": "touch SENTINEL_EXECUTED",
+    "verify": "touch SENTINEL_EXECUTED",
+    "test": "touch SENTINEL_EXECUTED"
+  }
+}

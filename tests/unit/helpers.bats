@@ -144,3 +144,60 @@ load ../helpers/common
   grep -q 'git objects' "$BATS_TEST_TMPDIR/err"
   ! grep -q 'cannot read' "$BATS_TEST_TMPDIR/err" || false
 }
+
+@test "assert_no_canary_text_passes_clean_text" {
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  run assert_no_canary_text "nothing to see here"
+  [ "$status" -eq 0 ]
+}
+
+@test "assert_no_canary_text_fails_and_prints_offending_line" {
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  run assert_no_canary_text "$(printf 'first\nleak: %s\nlast' "$CANARY")"
+  [ "$status" -ne 0 ]
+  case "$output" in *"leak: $CANARY"*) ;; *) false ;; esac
+  case "$output" in *first*) false ;; esac
+}
+
+@test "assert_no_canary_text_does_not_interpret_text_as_path" {
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  # The text names an existing directory holding the canary; it must still be treated as text.
+  mkdir "$BATS_TEST_TMPDIR/leaky"
+  printf '%s\n' "$CANARY" > "$BATS_TEST_TMPDIR/leaky/f"
+  run assert_no_canary_text "$BATS_TEST_TMPDIR/leaky"
+  [ "$status" -eq 0 ]
+}
+
+@test "assert_no_canary_text_requires_canary" {
+  unset CANARY
+  run assert_no_canary_text "x"
+  [ "$status" -eq 2 ]
+}
+
+@test "make_fake_home_with_fixture_routes_appdata_subtree" {
+  DCB_FIXTURES_DIR="$BATS_TEST_TMPDIR/fx"
+  export DCB_FIXTURES_DIR
+  mkdir -p "$DCB_FIXTURES_DIR/probe/APPDATA/sub" "$DCB_FIXTURES_DIR/probe/.cfg"
+  printf 'k=@@CANARY@@\n' > "$DCB_FIXTURES_DIR/probe/.cfg/a"
+  printf 'w=@@CANARY@@\n' > "$DCB_FIXTURES_DIR/probe/APPDATA/sub/b"
+  make_fake_home probe
+  [ -f "$HOME/.cfg/a" ]
+  [ -f "$APPDATA/sub/b" ]
+  [ ! -e "$HOME/APPDATA" ]
+  grep -q -F "k=$CANARY" "$HOME/.cfg/a"
+  grep -q -F "w=$CANARY" "$APPDATA/sub/b"
+}
+
+@test "make_fake_home_unknown_fixture_fails" {
+  run make_fake_home no-such-fixture
+  [ "$status" -ne 0 ]
+}
+
+@test "make_repo_replaces_placeholder_with_canary" {
+  DCB_FIXTURES_DIR="$BATS_TEST_TMPDIR/fx"
+  export DCB_FIXTURES_DIR
+  mkdir -p "$DCB_FIXTURES_DIR/probe"
+  printf 'K=@@CANARY@@\n' > "$DCB_FIXTURES_DIR/probe/.env"
+  make_repo probe
+  grep -q -F "K=$CANARY" "$REPO/.env"
+}

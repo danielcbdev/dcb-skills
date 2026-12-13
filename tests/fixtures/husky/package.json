@@ -1,0 +1,12 @@
+{
+  "name": "husky-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "prepare": "husky",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "husky": "^9.0.0"
+  }
+}
