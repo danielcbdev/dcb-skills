@@ -1,0 +1,2 @@
+git push origin @BRANCH@
+git push origin HEAD:@BRANCH@
