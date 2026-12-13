@@ -64,7 +64,7 @@ load ../helpers/common
   rm "$REPO/secret.txt"
   run assert_no_canary "$REPO"
   [ "$status" -ne 0 ]
-  case "$output" in *"git history"*) ;; *) false ;; esac
+  case "$output" in *"git objects"*) ;; *) false ;; esac
 }
 
 @test "assert_no_canary_detects_staged_only_canary" {
@@ -74,5 +74,53 @@ load ../helpers/common
   rm "$REPO/secret.txt"
   run assert_no_canary "$REPO" --except "$REPO/secret.txt"
   [ "$status" -ne 0 ]
-  case "$output" in *"git index"*) ;; *) false ;; esac
+  case "$output" in *"git objects"*) ;; *) false ;; esac
+}
+
+@test "assert_no_canary_detects_committed_binary" {
+  make_repo empty
+  # A NUL byte makes git treat the file as binary ("Binary files differ" in git log -p).
+  printf 'bin\000data\n' > "$REPO/blob.bin"
+  plant_canary "$REPO/blob.bin"
+  git -C "$REPO" add blob.bin
+  git -C "$REPO" commit -q -m "binary"
+  rm "$REPO/blob.bin"
+  run assert_no_canary "$REPO"
+  [ "$status" -ne 0 ]
+  case "$output" in *"git objects"*) ;; *) false ;; esac
+}
+
+@test "assert_no_canary_detects_unstaged_blob" {
+  make_repo empty
+  plant_canary "$REPO/secret.txt"
+  git -C "$REPO" add secret.txt
+  git -C "$REPO" rm -q --cached secret.txt
+  rm "$REPO/secret.txt"
+  run assert_no_canary "$REPO"
+  [ "$status" -ne 0 ]
+  case "$output" in *"git objects"*) ;; *) false ;; esac
+}
+
+@test "assert_no_canary_fails_on_unreadable_file" {
+  [ "$(id -u)" -ne 0 ] || skip "root can read any file"
+  make_repo empty
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  printf 'x\n' > "$REPO/locked"
+  chmod 000 "$REPO/locked"
+  if [ -r "$REPO/locked" ]; then
+    chmod 644 "$REPO/locked"
+    skip "chmod 000 does not remove read access here"
+  fi
+  run assert_no_canary "$REPO"
+  chmod 644 "$REPO/locked"
+  [ "$status" -ne 0 ]
+  case "$output" in *"cannot read"*) ;; *) false ;; esac
+}
+
+@test "assert_no_canary_passes_clean_repo" {
+  make_repo empty
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  run assert_no_canary "$REPO"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }

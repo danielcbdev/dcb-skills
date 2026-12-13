@@ -67,11 +67,14 @@ plant_canary() {
 
 # assert_no_canary <path-or-text> [--except <path>]...
 # Fails if $CANARY appears in the file/directory tree (including .git) or in the literal text.
+# For a git work tree it also searches every object in the object database (committed,
+# staged, unstaged-after-add, unreachable, binary), since git objects are compressed.
+# Anything that cannot be read is a failure ("cannot read ..."), never a silent pass.
 # --except names planted files that are expected to contain the canary.
 assert_no_canary() {
   local target="$1"
   shift
-  local excepts=() hit skip ex found=""
+  local excepts=() hit skip ex found="" rc hits res
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --except)
@@ -89,6 +92,14 @@ assert_no_canary() {
     return 2
   fi
   if [ -e "$target" ]; then
+    # grep exit status: 0 match, 1 no match, 2 error (e.g. unreadable file; its message
+    # goes to stderr). Matches found before an error are still listed.
+    rc=0
+    hits="$(grep -r -l -F -- "$CANARY" "$target")" || rc=$?
+    if [ "$rc" -gt 1 ]; then
+      found="$found unreadable"
+      echo "assert_no_canary: cannot read some files under: $target (grep exit $rc)" >&2
+    fi
     while IFS= read -r hit; do
       [ -n "$hit" ] || continue
       skip=0
@@ -103,19 +114,25 @@ assert_no_canary() {
         echo "canary found in: $hit" >&2
       fi
     done <<EOF
-$(grep -r -l -F -- "$CANARY" "$target" 2>/dev/null)
+$hits
 EOF
-    # Git objects are compressed, so grep cannot see committed or staged content:
-    # search history and index through git itself.
+    # Git objects are compressed (loose) or packed, so grep cannot see them: dump every
+    # object. grep -c reads all of its input (no early exit, so no SIGPIPE on git), and
+    # both exit statuses are checked.
     if [ -d "$target" ] && [ -e "$target/.git" ]; then
       dcb_test_env
-      if git -C "$target" log --all -p --no-color 2>/dev/null | grep -q -F -- "$CANARY"; then
-        found="$found history"
-        echo "canary found in: $target: git history" >&2
-      fi
-      if git -C "$target" diff --cached --no-color 2>/dev/null | grep -q -F -- "$CANARY"; then
-        found="$found index"
-        echo "canary found in: $target: git index (staged)" >&2
+      res=($(
+        set +o pipefail
+        git -C "$target" cat-file --batch-all-objects --batch | grep -a -c -F -- "$CANARY"
+        echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"
+      ))
+      # res: <count> <git status> <grep status>
+      if [ "${#res[@]}" -ne 3 ] || [ "${res[1]}" -ne 0 ] || [ "${res[2]}" -gt 1 ]; then
+        found="$found objects-unreadable"
+        echo "assert_no_canary: cannot read git objects of: $target (${res[*]})" >&2
+      elif [ "${res[2]}" -eq 0 ]; then
+        found="$found git-objects"
+        echo "canary found in: $target: git objects (history, index or dangling)" >&2
       fi
     fi
     [ -z "$found" ] || return 1
