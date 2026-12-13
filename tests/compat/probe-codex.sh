@@ -62,8 +62,9 @@ trap 'exit 3' HUP INT TERM
 
 new_repo() {
   _r="$(probe_repo)"
-  _r="$(cd "$_r" && pwd -P)"
+  # cleanup needs the path under TMPDIR; trust entries need the physical one
   printf '%s\n' "$_r" >> "$REPOS"
+  _r="$(cd "$_r" && pwd -P)"
   printf '%s' "$_r"
 }
 
