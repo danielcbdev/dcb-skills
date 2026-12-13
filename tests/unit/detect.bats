@@ -606,6 +606,7 @@ EOF
 }
 
 @test "detect_lists_tracked_secrets_with_quoted_names_once" {
+  skip_on_windows 'NTFS cannot hold " \ or TAB in names'
   make_repo empty
   mkdir -p "$REPO/my \"app\"" "$REPO/back\\slash" "$REPO/tab	dir"
   : > "$REPO/my \"app\"/.env"

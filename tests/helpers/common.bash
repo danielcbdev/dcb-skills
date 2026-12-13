@@ -114,6 +114,14 @@ make_symlink_escape() {
   export SYMLINK_OUTSIDE
 }
 
+# skip_on_windows <reason>: skips the test on Git Bash / MSYS / Cygwin (uname -s MINGW*, MSYS*,
+# CYGWIN*), where NTFS and the path mapping change some file names.
+skip_on_windows() {
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) skip "${1:-not supported on Windows}" ;;
+  esac
+}
+
 # make_fake_home [fixture]: HOME and APPDATA point at fresh temp dirs. With a fixture, its tree is
 # copied into HOME (a top-level APPDATA/ subtree goes into APPDATA instead) and @@CANARY@@ becomes
 # $CANARY.

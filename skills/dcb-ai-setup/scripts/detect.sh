@@ -42,7 +42,10 @@
 #   - Every output line is built as "<key>=" plus exactly one input line, so a file name can
 #     never start a new fact. Control bytes in names (including TAB and ESC) become "?". Known
 #     limit, accepted: a file name that contains a newline is split by the line-oriented tools
-#     into fragments; each fragment is printed as its own value of the same key.
+#     into fragments; each fragment is printed as its own value of the same key. On Windows
+#     (NTFS, Git Bash) names with a quote, backslash or TAB cannot exist, and the path mapping
+#     can make git and find disagree on them, so such a name may be listed as both tracked and
+#     untracked; this is fail-safe (names only).
 #   - Remote URLs (url and pushurl, read from the local config with -z) are reduced to a
 #     lower-case host: scheme, userinfo and port are dropped, the scp-like "user@host:path" form
 #     is handled, and file URLs and plain paths become "local". When an "@" appears only after
