@@ -46,11 +46,14 @@ dcb_has_cmd() {
   return 1
 }
 
-# dcb_repo_root [DIR]: print the git toplevel of DIR (default .); die if not a repository.
+# dcb_repo_root [DIR]: print the git toplevel of DIR (default .), in the shell's physical path
+# form (cd + pwd -P, so it matches $(pwd -P) on Windows Git Bash too); die if not a repository.
 # Normally called as root="$(dcb_repo_root "$dir")" || exit 1: the die only ends the
 # $(...) subshell, so the "|| exit 1" is required (never local root="$(dcb_repo_root)").
 dcb_repo_root() {
   _dcb_root="$(git -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
+  # git for Windows prints C:/dir while the shell uses /c/dir: print the shell's own physical form.
+  _dcb_root="$(cd -- "$_dcb_root" && pwd -P)" || dcb_die "not a git repository"
   printf '%s\n' "$_dcb_root"
 }
 

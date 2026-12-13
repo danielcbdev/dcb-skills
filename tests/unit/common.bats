@@ -276,6 +276,14 @@ b'
   esac
 }
 
+@test "repo_root_from_subdirectory_is_the_shells_physical_path" {
+  make_repo empty
+  mkdir -p "$REPO/sub/dir"
+  call dcb_repo_root "$REPO/sub/dir"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$REPO" && pwd -P)" ]
+}
+
 @test "tmpdir_creates_dir" {
   call dcb_tmpdir
   [ "$status" -eq 0 ]
