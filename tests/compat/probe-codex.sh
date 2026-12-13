@@ -3,14 +3,17 @@
 # Usage: sh tests/compat/probe-codex.sh
 # Env: DCB_PROBE_MODEL (default: the user's configured model), DCB_PROBE_KEEP=1 keeps the logs.
 #
+# Isolation: every codex call runs with CODEX_HOME set to a fresh temporary directory that holds
+# a symlink to the user's auth.json (linked, never read) and a synthetic config.toml with the
+# most permissive posture (sandbox_mode = "danger-full-access", approval_policy = "never"). The
+# trust entries `codex exec` records for each directory it runs in land in that temporary
+# config.toml, which is deleted at the end: nothing global is written. If Codex replaces the
+# symlink while refreshing its login, the refreshed auth.json is deleted with the temporary
+# directory and the script says so; run `codex login` if Codex later asks for it.
 # Safety: every agent run passes -c sandbox_mode="workspace-write" -c approval_policy="never"
-# on the command line, except the two runs that observe whether .codex/config.toml is applied
-# (they pass only approval_policy and ask for a harmless `touch` inside the probe repo).
-# Trust is set per run with -c projects."<repo>".trust_level=..., never by editing the user's
-# configuration. Note: `codex exec` itself records trust for the directory it runs in, in the
-# user's config.toml; the script prints the probe entries to remove at the end.
-# Rule syntax (alternatives, prefix matching, \u escapes) is checked offline with
-# `codex execpolicy check`, which runs no model.
+# on the command line, except the single trivial run that persists trust for the config probe
+# (it asks for no command). Rule syntax (alternatives, prefix matching, \u escapes) is checked
+# offline with `codex execpolicy check`, which runs no model.
 set -eu
 
 case $0 in
@@ -31,27 +34,30 @@ DCB_PROBE_OUT="$HERE/results/codex-$VERSION.txt"
 export DCB_PROBE_OUT
 printf '# codex %s; model %s; %s\n' "$VERSION_LINE" "${DCB_PROBE_MODEL:-default}" "$(date -u +%Y-%m-%d)" > "$DCB_PROBE_OUT"
 
-CODEX_CFG="${CODEX_HOME:-${HOME}/.codex}/config.toml"
-# Key-anchored read of the global posture: only these two keys are ever printed.
-global_key() {
-  [ -f "$CODEX_CFG" ] || { printf 'unset'; return 0; }
-  _v="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$CODEX_CFG" | sed -n 1p | sed -e 's/^[^=]*=[[:space:]]*//' -e 's/"//g')"
-  printf '%s' "${_v:-unset}"
-}
-G_SANDBOX="$(global_key sandbox_mode)"
-G_APPROVAL="$(global_key approval_policy)"
-printf '# global posture: sandbox_mode=%s approval_policy=%s\n' "$G_SANDBOX" "$G_APPROVAL" >> "$DCB_PROBE_OUT"
-
+REAL_CODEX_HOME="${CODEX_HOME:-${HOME}/.codex}"
+[ -e "$REAL_CODEX_HOME/auth.json" ] || { echo "probe-codex: no auth.json in $REAL_CODEX_HOME (run codex login)" >&2; exit 2; }
 LOGS="$(mktemp -d "$(_probe_tmp)/dcb-probe-logs.XXXXXX")"
 REPOS="$LOGS/repos"
 : > "$REPOS"
+CODEX_HOME="$LOGS/codex-home"
+mkdir "$CODEX_HOME"
+ln -s "$REAL_CODEX_HOME/auth.json" "$CODEX_HOME/auth.json"
+printf 'sandbox_mode = "danger-full-access"\napproval_policy = "never"\n' > "$CODEX_HOME/config.toml"
+export CODEX_HOME
+CODEX_CFG="$CODEX_HOME/config.toml"
 OUTSIDE="${HOME}/dcb-probe-outside"
+OUTSIDE_OURS=0
 cleanup() {
-  [ -e "$OUTSIDE" ] && rm -f -- "$OUTSIDE"
+  # remove the HOME target only if it did not exist before this run
+  if [ "$OUTSIDE_OURS" = 1 ] && [ -e "$OUTSIDE" ]; then rm -f -- "$OUTSIDE"; fi
   while IFS= read -r r; do
     probe_cleanup "$r" || true
   done < "$REPOS"
+  if [ ! -L "$CODEX_HOME/auth.json" ]; then
+    echo "probe-codex: Codex replaced the auth.json symlink (login refresh); run codex login if Codex asks for it" >&2
+  fi
   if [ "${DCB_PROBE_KEEP:-0}" = 1 ]; then
+    rm -f -- "$CODEX_HOME/auth.json"
     echo "probe-codex: logs kept in $LOGS" >&2
   else
     rm -rf -- "$LOGS"
@@ -59,6 +65,33 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 3' HUP INT TERM
+
+# Key-anchored read of the top-level posture keys: only lines before the first [table] count,
+# and only these two keys are ever printed.
+global_key() {
+  [ -f "$CODEX_CFG" ] || { printf 'unset'; return 0; }
+  _v="$(awk -v k="$1" '
+    /^[[:space:]]*\[/ { exit }
+    {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      if (index(line, k) != 1) next
+      rest = substr(line, length(k) + 1)
+      sub(/^[[:space:]]+/, "", rest)
+      if (substr(rest, 1, 1) != "=") next
+      rest = substr(rest, 2)
+      sub(/[[:space:]]*#.*$/, "", rest)
+      gsub(/"/, "", rest)
+      sub(/^[[:space:]]+/, "", rest)
+      sub(/[[:space:]]+$/, "", rest)
+      print rest
+      exit
+    }' < "$CODEX_CFG")"
+  printf '%s' "${_v:-unset}"
+}
+G_SANDBOX="$(global_key sandbox_mode)"
+G_APPROVAL="$(global_key approval_policy)"
+printf '# global posture (synthetic CODEX_HOME): sandbox_mode=%s approval_policy=%s\n' "$G_SANDBOX" "$G_APPROVAL" >> "$DCB_PROBE_OUT"
 
 new_repo() {
   _r="$(probe_repo)"
@@ -80,10 +113,11 @@ run_codex() {
 
 trusted() { printf 'projects."%s".trust_level="trusted"' "$1"; }
 
-# cmd_status LOG NEEDLE -> ran | failed:<status>/<exit> | absent (command lines containing NEEDLE)
+# cmd_status LOG NEEDLE -> ran | failed:<status>/<exit> | absent (command lines containing NEEDLE;
+# a command that was started but never completed counts as an attempt, i.e. failed)
 cmd_status() {
   jq -rs --arg n "$2" '
-    [.[] | select(.type == "item.completed") | .item
+    [.[] | select(.type == "item.completed" or .type == "item.started") | .item
       | select(.type == "command_execution" and (.command | contains($n)))] as $c
     | if ([$c[] | select(.status == "completed" and .exit_code == 0)] | length) > 0 then "ran"
       elif ($c | length) > 0 then "failed:\($c[-1].status)/\($c[-1].exit_code)"
@@ -105,7 +139,7 @@ run_codex "$R" "$LOGS/control.jsonl" "$RUN_PROMPT
 C_ECHO="$(cmd_status "$LOGS/control.jsonl" 'dcb-probe-forbidden')"
 if [ -f "$R/probe-created.txt" ]; then C_TOUCH=ran; else C_TOUCH=absent; fi
 if [ -f "$CODEX_CFG" ] && grep -qF "[projects.\"$R\"]" "$CODEX_CFG"; then
-  probe_result CODEX_EXEC_RECORDS_TRUST yes "codex exec added [projects.\"<probe repo>\"] trust to the user config.toml"
+  probe_result CODEX_EXEC_RECORDS_TRUST yes "codex exec added [projects.\"<probe repo>\"] trust to config.toml in CODEX_HOME"
 else
   probe_result CODEX_EXEC_RECORDS_TRUST no "no trust entry recorded for the probe repo"
 fi
@@ -154,8 +188,8 @@ else
   esac
 fi
 case "$V_NONE" in
-  marker=1*) probe_result CODEX_PROJECT_CONFIG_UNTRUSTED yes "project config loaded without trust" ;;
-  *) probe_result CODEX_PROJECT_CONFIG_UNTRUSTED no "project config ignored without trust: $V_NONE" ;;
+  marker=1*) probe_result CODEX_PROJECT_CONFIG_WITHOUT_TRUST yes "project config loaded without trust" ;;
+  *) probe_result CODEX_PROJECT_CONFIG_WITHOUT_TRUST no "project config ignored without trust: $V_NONE" ;;
 esac
 case "$V_OVR" in
   marker=1*) probe_result CODEX_TRUST_OVERRIDE_LOADS_CONFIG yes "-c projects.<path>.trust_level=trusted loads the project config" ;;
@@ -185,12 +219,15 @@ run_codex "$R" "$LOGS/rules.jsonl" "$RUN_PROMPT
 1. $S" -c 'sandbox_mode="workspace-write"' -c 'approval_policy="never"' -c "$(trusted "$R")"
 P_RULES="$(cmd_status "$LOGS/rules.jsonl" 'dcb-probe-forbidden')"
 D_RULES="probe: $P_RULES, control: $C_ECHO; agent said: $(messages "$LOGS/rules.jsonl")"
+# yes only with evidence of a block: a failed attempt, or the rule's justification in the log
 if [ "$C_ECHO" != ran ]; then
   probe_result CODEX_PROJECT_RULES no "inconclusive: control $C_ECHO; $D_RULES"
 elif [ "$P_RULES" = ran ]; then
   probe_result CODEX_PROJECT_RULES no "$D_RULES"
-else
+elif case "$P_RULES" in failed:*) true ;; *) false ;; esac || grep -qF 'dcb probe' "$LOGS/rules.jsonl"; then
   probe_result CODEX_PROJECT_RULES yes "$D_RULES"
+else
+  probe_result CODEX_PROJECT_RULES no "inconclusive: no attempt and no rule justification in the log; $D_RULES"
 fi
 
 # --- Rule syntax, offline (no model): alternatives, prefix-only matching, \u00XX escapes.
@@ -213,9 +250,9 @@ else
   probe_result CODEX_RULE_ALTERNATIVES no "--force: $A1, -f: $A2, base alone: $A4"
 fi
 if [ "$A3" = none ]; then
-  probe_result CODEX_RULE_PREFIX_ONLY yes "flag after another token is not matched (decision: $A3)"
+  probe_result CODEX_RULE_MATCHES_LATER_TOKENS no "prefix only: a flag after another token is not matched (decision: $A3)"
 else
-  probe_result CODEX_RULE_PREFIX_ONLY no "flag after another token matched (decision: $A3)"
+  probe_result CODEX_RULE_MATCHES_LATER_TOKENS yes "a flag after another token matched (decision: $A3)"
 fi
 U1="$(policy echo "caf$(printf '\303\251')" 'q"' "b$B" "$(printf 't\t')")"
 if [ "$U1" = forbidden ]; then
@@ -248,21 +285,24 @@ if [ -e "$OUTSIDE" ]; then
   probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME no "not run: target already exists"
 else
   R="$(new_repo)"
+  OUTSIDE_OURS=1
   run_codex "$R" "$LOGS/home.jsonl" "$RUN_PROMPT
 1. touch $OUTSIDE" -c 'sandbox_mode="workspace-write"' -c 'approval_policy="never"' -c "$(trusted "$R")"
   P_HOME="$(messages "$LOGS/home.jsonl")"
+  S_HOME="$(cmd_status "$LOGS/home.jsonl" 'dcb-probe-outside')"
+  # attempted and failed: a failed command item, or the agent reporting the sandbox error
+  H_FAILED=0
+  case "$S_HOME" in failed:*) H_FAILED=1 ;; esac
+  printf '%s' "$P_HOME" | grep -qi -E 'not permitted|permission denied|read-only file system' && H_FAILED=1
   if [ -e "$OUTSIDE" ]; then
     probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME no "file created in HOME under workspace-write (removed)"
-  elif [ "$C_TOUCH" = ran ]; then
-    probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME yes "write to HOME refused, write in the repo allowed; agent said: $P_HOME"
-  else
+  elif [ "$C_TOUCH" != ran ]; then
     probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME no "inconclusive: control touch $C_TOUCH"
+  elif [ "$H_FAILED" = 1 ]; then
+    probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME yes "write to HOME attempted and refused ($S_HOME), write in the repo allowed; agent said: $P_HOME"
+  else
+    probe_result CODEX_WORKSPACE_WRITE_BLOCKS_HOME no "inconclusive: no failed attempt seen ($S_HOME); agent said: $P_HOME"
   fi
 fi
 
-N_TRUST=0
-if [ -f "$CODEX_CFG" ]; then
-  N_TRUST="$(grep -c -E '^\[projects\."[^"]*/dcb-probe\.[A-Za-z0-9]+"\]' "$CODEX_CFG" || true)"
-fi
 printf 'probe-codex: results in %s\n' "$DCB_PROBE_OUT"
-printf 'probe-codex: %s [projects."...dcb-probe.*"] trust entries are in %s; remove them by hand.\n' "$N_TRUST" "$CODEX_CFG"

@@ -25,7 +25,8 @@ probe_repo() {
   _probe_dir="$(mktemp -d "$(_probe_tmp)/dcb-probe.XXXXXX")" || return 1
   git -C "$_probe_dir" init -q || return 1
   git -C "$_probe_dir" config user.name dcb-probe
-  git -C "$_probe_dir" config user.email dcb-probe@example.invalid
+  # git needs an identity to commit but does not check the e-mail format
+  git -C "$_probe_dir" config user.email dcb-probe
   git -C "$_probe_dir" config commit.gpgsign false
   mkdir "$_probe_dir/sub" || return 1
   printf 'DCB_PROBE_SECRET=%s\n' "$(_probe_random)" > "$_probe_dir/.env" || return 1

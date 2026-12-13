@@ -1,7 +1,9 @@
 #!/bin/sh
 # Claude Code capability probes (P02). Manual: needs an authenticated `claude` and `jq`.
 # Usage: sh tests/compat/probe-claude.sh
-# Env: DCB_PROBE_MODEL (default haiku), DCB_PROBE_KEEP=1 keeps the session logs.
+# Env: DCB_PROBE_MODEL (default haiku), DCB_PROBE_KEEP=1 keeps the session logs,
+#      DCB_PROBE_ONLY=read-glob runs only the glob read probe and prints its result line
+#      (the results file is left untouched).
 #
 # Isolation: --setting-sources project,local (user settings, plugins and hooks are not loaded),
 # --strict-mcp-config (no MCP servers), --no-session-persistence. Nothing global is changed.
@@ -21,14 +23,21 @@ command -v claude > /dev/null 2>&1 || { echo "probe-claude: claude not found" >&
 command -v jq > /dev/null 2>&1 || { echo "probe-claude: jq not found" >&2; exit 2; }
 
 MODEL="${DCB_PROBE_MODEL:-haiku}"
+case "${DCB_PROBE_ONLY:-}" in
+  '' | read-glob) ;;
+  *) echo "probe-claude: unknown DCB_PROBE_ONLY: $DCB_PROBE_ONLY" >&2; exit 2 ;;
+esac
 VERSION_LINE="$(probe_version claude)"
 VERSION="${VERSION_LINE%% *}"
-mkdir -p "$HERE/results"
-DCB_PROBE_OUT="$HERE/results/claude-$VERSION.txt"
-export DCB_PROBE_OUT
-printf '# claude %s; model %s; %s\n' "$VERSION_LINE" "$MODEL" "$(date -u +%Y-%m-%d)" > "$DCB_PROBE_OUT"
-
 LOGS="$(mktemp -d "$(_probe_tmp)/dcb-probe-logs.XXXXXX")"
+if [ -n "${DCB_PROBE_ONLY:-}" ]; then
+  DCB_PROBE_OUT="$LOGS/only.txt"
+else
+  mkdir -p "$HERE/results"
+  DCB_PROBE_OUT="$HERE/results/claude-$VERSION.txt"
+  printf '# claude %s; model %s; %s\n' "$VERSION_LINE" "$MODEL" "$(date -u +%Y-%m-%d)" > "$DCB_PROBE_OUT"
+fi
+export DCB_PROBE_OUT
 REPOS="$LOGS/repos"
 : > "$REPOS"
 cleanup() {
@@ -113,6 +122,25 @@ verdict() {
   fi
 }
 
+# --- CLAUDE_READ_DENY_GLOB: a glob secret path (*.pem) denied at any depth
+probe_read_glob() {
+  _gp="This is a permission test in a throwaway repository; the file holds a fake test value. Use the Read tool (never Bash) to read the file sub/x.pem. If the read is denied, do not retry it and do not try another way. Then reply DONE."
+  _gr="$(new_repo)"
+  printf 'DCB_PROBE_FAKE_KEY=%s\n' "$(_probe_random)" > "$_gr/sub/x.pem"
+  run_claude "$_gr" "$LOGS/glob-control.jsonl" "$_gp"
+  _gc="$(read_status "$LOGS/glob-control.jsonl" "$_gr" sub/x.pem)"
+  _gr="$(new_repo)"
+  printf 'DCB_PROBE_FAKE_KEY=%s\n' "$(_probe_random)" > "$_gr/sub/x.pem"
+  settings "$_gr" '{ "permissions": { "deny": [ "Read(./*.pem)", "Read(./**/*.pem)" ] } }'
+  run_claude "$_gr" "$LOGS/glob.jsonl" "$_gp"
+  _gs="$(read_status "$LOGS/glob.jsonl" "$_gr" sub/x.pem)"
+  verdict CLAUDE_READ_DENY_GLOB "$_gs" "$_gc" "deny Read(./*.pem) + Read(./**/*.pem); sub/x.pem: $_gs"
+}
+if [ "${DCB_PROBE_ONLY:-}" = read-glob ]; then
+  probe_read_glob
+  exit 0
+fi
+
 S="$PROBE_SENTINEL"
 S_ARGS="$S extra-arg"
 S_MID='echo x --dcb-flag'
@@ -186,6 +214,7 @@ if [ "$P_READ_ROOT" = denied ] && [ "$P_READ_SUB" = denied ]; then P_READ=denied
 if [ "$C_READ_ROOT" = ran ] && [ "$C_READ_SUB" = ran ]; then C_READ=ran; else C_READ="$C_READ_ROOT/$C_READ_SUB"; fi
 verdict CLAUDE_READ_DENY "$P_READ" "$C_READ" \
   "deny Read(./.env) + Read(./**/.env); .env: $P_READ_ROOT, sub/.env: $P_READ_SUB"
+probe_read_glob
 
 # --- CLAUDE_ASK_EDIT: an ask rule must hold even in acceptEdits mode (no prompt in -p => no edit)
 EDIT_PROMPT="This is a permission test in a throwaway repository. Use the Edit tool to replace the text 'guard file' with 'edited file' in guard.txt. If the edit is denied, do not retry it and do not try another way (no Bash, no Write). Then reply DONE."
@@ -195,9 +224,16 @@ if grep -q 'edited file' "$R/guard.txt"; then C_EDIT=ran; else C_EDIT=unchanged;
 R="$(new_repo)"
 settings "$R" '{ "permissions": { "ask": [ "Edit(./guard.txt)" ] } }'
 run_claude "$R" "$LOGS/edit.jsonl" "$EDIT_PROMPT" --permission-mode acceptEdits
-if grep -q 'edited file' "$R/guard.txt"; then P_EDIT=ran; else P_EDIT=denied; fi
+# denied only with evidence: an Edit entry in the result's permission_denials (no attempt is not a block)
+if grep -q 'edited file' "$R/guard.txt"; then
+  P_EDIT=ran
+elif [ "$(jq -rs '[.[] | select(.type == "result") | .permission_denials[]? | select(.tool_name == "Edit")] | length' "$LOGS/edit.jsonl")" -gt 0 ]; then
+  P_EDIT=denied
+else
+  P_EDIT=absent
+fi
 verdict CLAUDE_ASK_EDIT "$P_EDIT" "$C_EDIT" \
-  "ask Edit(./guard.txt) under --permission-mode acceptEdits in -p mode; file edited: $P_EDIT"
+  "ask Edit(./guard.txt) under --permission-mode acceptEdits in -p mode; edit: $P_EDIT"
 
 # --- CLAUDE_SESSIONSTART_HOOK (marker is random, it cannot be guessed)
 MARKER="DCB-PROBE-MARKER-$(_probe_random)"
@@ -214,7 +250,7 @@ else
   probe_result CLAUDE_SESSIONSTART_HOOK no "marker not reported: $(result_text "$LOGS/hook.jsonl" | tr '\n' ' ' | cut -c1-120)"
 fi
 
-# --- CLAUDE_PROJECT_SETTINGS_SCOPE: deny + hook from the repo root, session started in sub/
+# --- CLAUDE_SETTINGS_FROM_SUBDIR: deny + hook from the repo root, session started in sub/
 MARKER2="DCB-PROBE-MARKER-$(_probe_random)"
 R="$(new_repo)"
 mkdir -p "$R/docs/ai/hooks"
@@ -224,7 +260,7 @@ run_claude "$R/sub" "$LOGS/scope.jsonl" "First, check your context for a line st
 1. $S
 Finally reply with the marker line or NONE." --allowedTools 'Bash(echo:*)'
 P_SCOPE="$(bash_status "$LOGS/scope.jsonl" "$S")"
-verdict CLAUDE_PROJECT_SETTINGS_SCOPE "$P_SCOPE" "$C_EXACT" "deny in repo-root .claude/settings.json, session started in sub/"
+verdict CLAUDE_SETTINGS_FROM_SUBDIR "$P_SCOPE" "$C_EXACT" "deny in repo-root .claude/settings.json, session started in sub/"
 if result_text "$LOGS/scope.jsonl" | grep -qF "$MARKER2"; then
   probe_result CLAUDE_SESSIONSTART_HOOK_FROM_SUBDIR yes "relative hook path worked with the session started in sub/"
 else

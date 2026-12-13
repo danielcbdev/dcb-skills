@@ -67,3 +67,29 @@ setup() {
   [ "$status" -eq 0 ]
   [ ! -e "$dir" ]
 }
+
+@test "compat_probe_cleanup_refuses_dotdot" {
+  dir="$("$DCB_SH" -c '. "$1" && probe_repo' sh "$COMPAT_LIB")"
+  mkdir -p "$BATS_TEST_TMPDIR/outside/.git"
+  run "$DCB_SH" -c '. "$1" && probe_cleanup "$2"' sh "$COMPAT_LIB" "$dir/../outside"
+  [ "$status" -ne 0 ]
+  [ -d "$BATS_TEST_TMPDIR/outside" ]
+  run "$DCB_SH" -c '. "$1" && probe_cleanup "$2"' sh "$COMPAT_LIB" "$dir/.."
+  [ "$status" -ne 0 ]
+  [ -d "$dir" ]
+}
+
+@test "compat_probe_cleanup_refuses_dir_without_git" {
+  dir="$BATS_TEST_TMPDIR/dcb-probe.nogit"
+  mkdir -p "$dir"
+  run "$DCB_SH" -c '. "$1" && probe_cleanup "$2"' sh "$COMPAT_LIB" "$dir"
+  [ "$status" -ne 0 ]
+  [ -d "$dir" ]
+}
+
+@test "compat_probe_repo_identity_is_not_an_email" {
+  dir="$("$DCB_SH" -c '. "$1" && probe_repo' sh "$COMPAT_LIB")"
+  email="$(git -C "$dir" config user.email)"
+  [ -n "$email" ]
+  case "$email" in *@*) false ;; esac
+}
