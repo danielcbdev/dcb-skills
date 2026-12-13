@@ -179,7 +179,8 @@ b'
 @test "safe_path_rejects_dotgit" {
   make_repo empty
   for rel in '.git' '.git/hooks/x' '.git/config' 'sub/.GIT/config' 'GIT~1/x' 'git~1/x' \
-    'new/dir/.Git/x' '.git./hooks/x' '.git /x' '.git::$INDEX_ALLOCATION/x'; do
+    'new/dir/.Git/x' '.git./hooks/x' '.git /x' '.git::$INDEX_ALLOCATION/x' \
+    '.git .:stream/x' 'GIT~1 .:s/x'; do
     call dcb_is_safe_path "$REPO" "$rel"
     [ "$status" -eq 1 ] || { printf 'accepted: %s\n' "$rel" >&2; false; }
   done
@@ -191,7 +192,7 @@ b'
 
 @test "safe_path_rejects_dot_only" {
   make_repo empty
-  for rel in '.' './' './/' './.' '...' 'docs/. /x' 'docs/.. /x'; do
+  for rel in '.' './' './/' './.' '...' 'docs/. /x' 'docs/.. /x' 'docs/:x' ':x'; do
     call dcb_is_safe_path "$REPO" "$rel"
     [ "$status" -eq 1 ] || { printf 'accepted: %s\n' "$rel" >&2; false; }
   done

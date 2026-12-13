@@ -96,7 +96,8 @@ dcb_md_escape() {
 # path below ROOT: at least one real component (not only "." or "/"), not absolute (/... or
 # X:...), no backslash, no ".." component, no component that Windows would read as "..",
 # "." or ".git" (trailing dots and spaces are ignored there, so "... " and ".git." count),
-# no ".git" component in any case (".GIT", ".git:stream") nor its 8.3 short name "GIT~1",
+# no ".git" component in any case (".GIT", ".git:stream", ".git .:stream") nor its 8.3 short
+# name "GIT~1", a component starting with ":" (a bare NTFS stream),
 # and no existing component below ROOT (including REL itself) is a symlink. ROOT itself may
 # be a symlink (e.g. /var -> /private/var).
 dcb_is_safe_path() {
@@ -126,18 +127,20 @@ dcb_is_safe_path() {
       '' | .) continue ;;
     esac
     real=1
-    # Windows drops trailing dots and spaces from a name: ".git. " opens ".git".
-    name="$comp"
+    # Windows reads "name:stream" as an NTFS stream of "name", then drops trailing dots
+    # and spaces from the name: ".git. " and ".git .:x" open ".git". Cut at the first ":"
+    # first, then strip.
+    name="${comp%%:*}"
     while :; do
       case "$name" in
         *[.\ ]) name="${name%?}" ;;
         *) break ;;
       esac
     done
-    # Only dots and spaces (e.g. "...", ". ", ".. "): "." or ".." on Windows.
+    # Empty or only dots and spaces (e.g. ":x", "...", ". ", ".. "): "." or ".." on Windows.
     [ -n "$name" ] || return 1
     case "$name" in
-      [.][Gg][Ii][Tt] | [.][Gg][Ii][Tt]:* | [Gg][Ii][Tt]'~1' | [Gg][Ii][Tt]'~1':*) return 1 ;;
+      [.][Gg][Ii][Tt] | [Gg][Ii][Tt]'~1') return 1 ;;
     esac
     # Symlinks: check every existing prefix; a missing one cannot be a symlink, and neither
     # can anything below it (the names above are still checked for every component).

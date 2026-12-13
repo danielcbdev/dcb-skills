@@ -124,3 +124,23 @@ load ../helpers/common
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "assert_no_canary_direct_call_clean_repo" {
+  make_repo empty
+  plant_canary "$BATS_TEST_TMPDIR/planted-outside"
+  # Called directly (not through run), as later plans do: bats traps must not break it.
+  assert_no_canary "$REPO"
+}
+
+@test "assert_no_canary_direct_call_detects_leak" {
+  make_repo empty
+  plant_canary "$REPO/secret.txt"
+  git -C "$REPO" add secret.txt
+  git -C "$REPO" commit -q -m "oops"
+  rm "$REPO/secret.txt"
+  rc=0
+  assert_no_canary "$REPO" 2> "$BATS_TEST_TMPDIR/err" || rc=$?
+  [ "$rc" -eq 1 ]
+  grep -q 'git objects' "$BATS_TEST_TMPDIR/err"
+  ! grep -q 'cannot read' "$BATS_TEST_TMPDIR/err" || false
+}

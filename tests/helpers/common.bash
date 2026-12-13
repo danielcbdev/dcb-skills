@@ -74,7 +74,7 @@ plant_canary() {
 assert_no_canary() {
   local target="$1"
   shift
-  local excepts=() hit skip ex found="" rc hits res
+  local excepts=() hit skip ex found="" rc hits objs
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --except)
@@ -117,23 +117,30 @@ assert_no_canary() {
 $hits
 EOF
     # Git objects are compressed (loose) or packed, so grep cannot see them: dump every
-    # object. grep -c reads all of its input (no early exit, so no SIGPIPE on git), and
-    # both exit statuses are checked.
+    # object to a temp file (written after the tree scan above, removed before returning),
+    # then grep the file. No pipeline: each status is checked on its own, so this works
+    # under pipefail and when called directly in a test (bats' DEBUG trap clobbers
+    # PIPESTATUS), and grep reading a file can never SIGPIPE git.
     if [ -d "$target" ] && [ -e "$target/.git" ]; then
       dcb_test_env
-      res=($(
-        set +o pipefail
-        git -C "$target" cat-file --batch-all-objects --batch | grep -a -c -F -- "$CANARY"
-        echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"
-      ))
-      # res: <count> <git status> <grep status>
-      if [ "${#res[@]}" -ne 3 ] || [ "${res[1]}" -ne 0 ] || [ "${res[2]}" -gt 1 ]; then
+      objs="$(mktemp "${BATS_TEST_TMPDIR:-${TMPDIR:-/tmp}}/canary-objects.XXXXXX")" || return 2
+      rc=0
+      git -C "$target" cat-file --batch-all-objects --batch > "$objs" || rc=$?
+      if [ "$rc" -ne 0 ]; then
         found="$found objects-unreadable"
-        echo "assert_no_canary: cannot read git objects of: $target (${res[*]})" >&2
-      elif [ "${res[2]}" -eq 0 ]; then
-        found="$found git-objects"
-        echo "canary found in: $target: git objects (history, index or dangling)" >&2
+        echo "assert_no_canary: cannot read git objects of: $target (git exit $rc)" >&2
+      else
+        rc=0
+        grep -a -q -F -- "$CANARY" "$objs" || rc=$?
+        if [ "$rc" -eq 0 ]; then
+          found="$found git-objects"
+          echo "canary found in: $target: git objects (history, index or dangling)" >&2
+        elif [ "$rc" -gt 1 ]; then
+          found="$found objects-unreadable"
+          echo "assert_no_canary: cannot read git objects of: $target (grep exit $rc)" >&2
+        fi
       fi
+      rm -f "$objs"
     fi
     [ -z "$found" ] || return 1
   else
