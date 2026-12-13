@@ -455,6 +455,89 @@ has() {
   [ "$status" -eq 0 ]
 }
 
+# Injection-gate tables: every character of the spec 04 forbidden list (plus a non-ASCII byte).
+FORBIDDEN_CHARS=('"' '`' '$' ';' '|' '&' '<' '>' '\' '*' '?' '(' ')' '{' '}' '[' ']' '!' '#' "'" 'é')
+
+# reject_key <key> <value>: $CONF gets "<key> = <value>" appended (after dropping a scalar <key>);
+# fails, printing the value, when validation accepts it.
+reject_key() {
+  new_conf
+  case "$1" in
+    verify | integration_branch) conf_set "$1" "$1 = $2" ;;
+    *) conf_add "$1 = $2" ;;
+  esac
+  validate "$CONF"
+  if [ "$status" -eq 0 ]; then
+    printf 'ACCEPTED %s = %s\n' "$1" "$2" >&2
+    return 1
+  fi
+}
+
+@test "policy_command_charset_rejects_forbidden_chars" {
+  for c in "${FORBIDDEN_CHARS[@]}"; do
+    reject_key forbid_command "a${c}b"
+    reject_key verify "a${c}b"
+  done
+}
+
+@test "policy_command_charset_rejects_nul_cr_and_control_bytes" {
+  for key in forbid_command verify; do
+    new_conf
+    printf '%s = git\000;id\n' "$key" >> "$CONF"
+    validate "$CONF"
+    [ "$status" -eq 1 ]
+    has 'control character (NUL)'
+    new_conf
+    printf '%s = git\r;id\n' "$key" >> "$CONF"
+    validate "$CONF"
+    [ "$status" -eq 1 ]
+    has 'CR line ending'
+    new_conf
+    printf '%s = a\033b\n' "$key" >> "$CONF"
+    validate "$CONF"
+    [ "$status" -eq 1 ]
+    has 'control character'
+  done
+}
+
+@test "policy_nul_in_free_text_is_rejected_with_line_number" {
+  new_conf
+  printf 'owner2 = ok\n' >> "$CONF"
+  printf 'production = a\000b\n' >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has "policy.conf:$(($(wc -l < "$VALID_CONF") + 2)): control character (NUL)"
+}
+
+@test "policy_secret_path_charset_rejects_forbidden_chars" {
+  for c in "${FORBIDDEN_CHARS[@]}" ' '; do
+    case "$c" in '*') continue ;; esac
+    reject_key secret_path "a${c}b"
+  done
+  new_conf
+  printf 'secret_path = a\000b\n' >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+}
+
+@test "policy_branch_charset_rejects_forbidden_chars" {
+  for c in "${FORBIDDEN_CHARS[@]}" ' '; do
+    reject_key integration_branch "a${c}b"
+    reject_key protected_branch "a${c}b"
+  done
+  reject_key integration_branch '@'
+  reject_key protected_branch '@'
+  reject_key protected_branch 'x"$(id)`id`;|&<>'
+  has 'invalid branch name: '
+}
+
+@test "policy_branch_charset_accepts_slash_dot_dash" {
+  new_conf
+  conf_set integration_branch 'integration_branch = release/1.2_x-y'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
 @test "policy_accepts_tab_in_value" {
   new_conf
   printf 'production =\tTab\there\n' >> "$CONF"

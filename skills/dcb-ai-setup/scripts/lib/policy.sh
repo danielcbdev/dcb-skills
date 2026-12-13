@@ -119,7 +119,9 @@ dcb_policy_validate() {
     printf 'policy.conf:0: cannot read policy file\n' >&2
     return 1
   fi
-  _dcb_pv_out="$(LC_ALL=C awk \
+  # CR and NUL are mapped to the control bytes 034/035 before awk sees the file: awk may read in
+  # text mode (strips CR on Git for Windows) or truncate at NUL, so it must never see either.
+  _dcb_pv_out="$(LC_ALL=C tr '\015\000' '\034\035' < "$1" | LC_ALL=C awk \
     -v scalars="$DCB_POLICY_SCALARS" -v lists="$DCB_POLICY_LISTS" \
     -v req_s="generator version language owner team mode integration_branch git_hooks" \
     -v req_l="protected_branch forbid_command secret_path agent" \
@@ -163,7 +165,7 @@ dcb_policy_validate() {
         if (!lang_ok(v)) err(n, "invalid language (expected a BCP-47 tag such as pt-BR)")
       } else if (k == "owner") {
         t = v
-        gsub(/[\200-\277]/, "", t)
+        gsub(re_cont, "", t)
         if (length(t) > 80) err(n, "owner longer than 80 characters")
       } else if (k == "team") {
         if (v != "solo" && v != "team") err(n, "invalid team (expected solo or team)")
@@ -174,12 +176,22 @@ dcb_policy_validate() {
       } else if (k == "agent") {
         if (v != "claude" && v != "codex" && v != "cursor") err(n, "invalid agent (expected claude, codex or cursor)")
       } else if (k == "verify" || k == "forbid_command") {
-        if (v ~ /[^A-Za-z0-9 _.\/:=@+,%-]/) err(n, "invalid character in command")
+        if (v ~ re_cmd_bad) err(n, "invalid character in command")
       } else if (k == "secret_path") {
-        if (v !~ /^[A-Za-z0-9_.*\/-]+$/ || v ~ /^\// || index(v, "..") > 0 || index(v, "//") > 0) err(n, "invalid secret_path (letters, digits and - _ . / * only; relative; no .. or //)")
+        if (v !~ re_path || substr(v, 1, 1) == "/" || index(v, "..") > 0 || index(v, "//") > 0) err(n, "invalid secret_path (letters, digits and - _ . / * only; relative; no .. or //)")
       }
     }
+    function branch_ok(v) {
+      return (v ~ re_branch && v != "@" && substr(v, 1, 1) != "-")
+    }
     BEGIN {
+      # Charset regexes are fixed string constants with no backslash escapes inside brackets
+      # (busybox awk reads "\/" in a bracket as two literal characters).
+      re_cmd_bad = "[^A-Za-z0-9 _./:=@+,%-]"
+      re_path = "^[A-Za-z0-9_./*-]+$"
+      re_branch = "^[A-Za-z0-9._/-]+$"
+      re_cont = "[\200-\277]"
+      re_ctrl = "[\001-\010\013-\037\177]"
       q = "\047"
       n = split(scalars, a, " ")
       for (i = 1; i <= n; i++) kind[a[i]] = "s"
@@ -194,10 +206,11 @@ dcb_policy_validate() {
     }
     {
       line = $0
-      if (index(line, "\r") > 0) { err(NR, "CR line ending; convert to LF"); next }
+      if (index(line, "\034") > 0) { err(NR, "CR line ending; convert to LF"); next }
+      if (index(line, "\035") > 0) { err(NR, "control character (NUL)"); next }
       if (length(line) > 512) { err(NR, "line longer than 512 bytes"); next }
-      if (line ~ /[\001-\010\013-\037\177]/) { err(NR, "control character"); next }
-      gsub(/\t/, " ", line)
+      if (line ~ re_ctrl) { err(NR, "control character"); next }
+      gsub("\011", " ", line)
       sub(/^ +/, "", line)
       if (line == "" || substr(line, 1, 1) == "#") next
       i = index(line, "=")
@@ -220,8 +233,14 @@ dcb_policy_validate() {
         seen[k SUBSEP v] = 1
       }
       check(k, v, NR)
-      if (k == "integration_branch") { integ = v; print "B|" NR "|" k "|" v }
-      else if (k == "protected_branch") { pb[++npb] = v; print "B|" NR "|" k "|" v }
+      if (k == "integration_branch" || k == "protected_branch") {
+        if (!branch_ok(v)) err(NR, "invalid branch name: " v)
+        else {
+          if (k == "integration_branch") integ = v
+          else pb[++npb] = v
+          print "B|" NR "|" k "|" v
+        }
+      }
       else if (k == "forbid_command") hc[v] = 1
       else if (k == "secret_path") hs[v] = 1
       else if (k == "allow_missing_base") { al[++nal] = v; alline[nal] = NR }
@@ -247,7 +266,7 @@ dcb_policy_validate() {
       if ("secret_path" in have)
         for (i = 1; i <= nbs; i++) if (!(bsec[i] in hs) && !(bsec[i] in alw)) err(0, "base secret_path missing: " bsec[i])
     }
-  ' < "$1")" || return 1
+  ')" || return 1
   _dcb_pv_rc=0
   while IFS= read -r _dcb_pv_rec; do
     case "$_dcb_pv_rec" in
@@ -265,7 +284,7 @@ dcb_policy_validate() {
         _dcb_pv_k="${_dcb_pv_rest%%|*}"
         _dcb_pv_v="${_dcb_pv_rest#*|}"
         if ! _dcb_policy_branch_ok "$_dcb_pv_v"; then
-          printf 'policy.conf:%s: invalid branch name for %s\n' "$_dcb_pv_n" "$_dcb_pv_k" >&2
+          printf 'policy.conf:%s: invalid branch name: %s\n' "$_dcb_pv_n" "$_dcb_pv_v" >&2
           _dcb_pv_rc=1
         fi
         ;;

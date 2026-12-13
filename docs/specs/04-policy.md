@@ -49,8 +49,8 @@ agent = cursor
 | `team` | scalar | yes | `solo` \| `team` | Adjusts the protocol (review by another person) |
 | `mode` | scalar | yes | `maintenance` \| `build` | `build` enables specs/plans/stages |
 | `verify` | scalar | no | command charset | Definition of done |
-| `integration_branch` | scalar | yes | valid branch name (`git check-ref-format --branch`) | Where work is merged |
-| `protected_branch` | list | yes (≥1) | valid branch name, different from integration | Where agents never write |
+| `integration_branch` | scalar | yes | valid branch name (`git check-ref-format --branch`), characters `A-Za-z0-9._/-` only, not `@`, not starting with `-` | Where work is merged |
+| `protected_branch` | list | yes (≥1) | valid branch name (same rules), different from integration | Where agents never write |
 | `production` | list | no | free text | Describes production (documents only) |
 | `forbid_command` | list | yes (⊇ fixed base) | command charset | Generates native blocks |
 | `forbid_rule` | list | no | free text | Written rule only (no technical block) |
