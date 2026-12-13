@@ -25,10 +25,14 @@
 #     make, no hook. Every git call passes -c core.fsmonitor=false (an fsmonitor hook in the
 #     repository's config would otherwise run), and GIT_OPTIONAL_LOCKS=0 keeps git status from
 #     rewriting the index. No git call here can reach the network.
-#     The dirty check also sets GIT_ATTR_SOURCE to the empty tree (git 2.40 and later), so no
-#     .gitattributes filter= can name a filter driver while status compares files.
-#     Out of the threat model: filters, hooks and other commands defined in a LOCAL .git/config
-#     (on git older than 2.40 a local filter driver is covered by this rule). A clone never
+#     The dirty check (git status) covers filter drivers two ways: GIT_ATTR_SOURCE is the empty
+#     tree (git 2.40 and later), so no worktree or index .gitattributes can select a driver; and
+#     every filter driver named in the local config is emptied with -c filter.NAME.clean= (also
+#     smudge and process), which also covers $GIT_DIR/info/attributes on any git version. If a
+#     driver name has characters outside [A-Za-z0-9._-], git status is not run and repo.dirty is
+#     "unknown" (repo.dirty is yes, no or unknown).
+#     Not covered, out of the threat model: hooks and other commands defined in a LOCAL
+#     .git/config, and drivers defined in files the local config includes. A clone never
 #     carries .git/config, so a hostile repository cannot plant them; whoever can edit the local
 #     config can already run code with git.
 #   - A symlink is never followed for reading: CI files below a symlinked .github or
@@ -42,7 +46,9 @@
 #   - Remote URLs (url and pushurl, read from the local config with -z) are reduced to a
 #     lower-case host: scheme, userinfo and port are dropped, the scp-like "user@host:path" form
 #     is handled, and file URLs and plain paths become "local". When an "@" appears only after
-#     the first "/" (a raw slash in a password), the host is printed as "unknown".
+#     the first "/" (a raw slash in a password), the host is printed as "unknown", wherever a "?"
+#     or "#" falls (so https://host/p?x=a@b is "unknown" too). --local ignores include.path:
+#     remotes defined in included files are not reported.
 #
 # Markers (existence checks, repository root only; no content is read unless stated above):
 #   stack      node  package.json | deno  deno.json deno.jsonc deno.lock
@@ -117,10 +123,7 @@ case "$dir" in
   /* | ./* | ../* | . | ..) ;;
   *) dir="./$dir" ;;
 esac
-root="$(git -c core.fsmonitor=false -C "$dir" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
-[ -n "$root" ] || dcb_die "not a git repository"
-# Same normalization as dcb_repo_root (git for Windows prints C:/dir, the shell uses /c/dir).
-root="$(cd -- "$root" && pwd -P)" || dcb_die "not a git repository"
+root="$(dcb_repo_root "$dir")" || exit 1
 cd -- "$root" || dcb_die "not a git repository"
 
 # dgit ARGS...: git for this repository. No fsmonitor, UTF-8 file names, never any network verb.
@@ -174,20 +177,40 @@ fact repo.unborn "$unborn"
 # Attributes are read from the empty tree, so no .gitattributes filter= (nor a local filter
 # driver that it names) is applied while status compares the files (git 2.40 and later).
 empty_tree="$(dgit hash-object -t tree /dev/null 2> /dev/null)" || empty_tree=""
-if [ -n "$empty_tree" ]; then
-  dirty_out="$(
-    GIT_ATTR_SOURCE="$empty_tree"
-    export GIT_ATTR_SOURCE
-    dgit status --porcelain --untracked-files=no 2> /dev/null
-  )" || dirty_out=""
-else
-  dirty_out="$(dgit status --porcelain --untracked-files=no 2> /dev/null)" || dirty_out=""
-fi
-if [ -n "$dirty_out" ]; then
-  fact repo.dirty yes
-else
-  fact repo.dirty no
-fi
+
+# Attributes can also come from $GIT_DIR/info/attributes, which GIT_ATTR_SOURCE does not replace.
+# So every filter driver defined in the local config is emptied for the call (git skips an empty
+# driver): -c filter.<name>.clean= and .smudge= and .process=. A driver name outside
+# [A-Za-z0-9._-] is not passed on; the answer is then "unknown" and git status is not run.
+dgit config --local --name-only --get-regexp '^filter\..*\.(clean|smudge|process)$' 2> /dev/null | sed -e 's/^filter\.//' -e 's/\.[^.]*$//' | sort -u > "$tmp/filters" || true
+
+# dirty_state: print yes, no or unknown (tracked modifications only).
+dirty_state() {
+  set --
+  while IFS= read -r _fn || [ -n "$_fn" ]; do
+    [ -n "$_fn" ] || continue
+    case "$_fn" in
+      *[!A-Za-z0-9._-]*)
+        printf 'unknown\n'
+        return 0
+        ;;
+    esac
+    set -- "$@" -c "filter.$_fn.clean=" -c "filter.$_fn.smudge=" -c "filter.$_fn.process="
+  done < "$tmp/filters"
+  _dout="$(
+    if [ -n "$empty_tree" ]; then
+      GIT_ATTR_SOURCE="$empty_tree"
+      export GIT_ATTR_SOURCE
+    fi
+    dgit "$@" status --porcelain --untracked-files=no 2> /dev/null
+  )" || _dout=""
+  if [ -n "$_dout" ]; then
+    printf 'yes\n'
+  else
+    printf 'no\n'
+  fi
+}
+fact repo.dirty "$(dirty_state)"
 
 branch="$(dgit symbolic-ref --short -q HEAD 2> /dev/null)" || branch=""
 fact repo.branch "$branch"
@@ -245,7 +268,7 @@ host_of() {
     case "$_auth" in
       *@*) ;;
       *)
-        case "${_rest%%[?#]*}" in
+        case "$_rest" in
           *@*)
             printf 'unknown\n'
             return 0
@@ -271,7 +294,7 @@ host_of() {
         case "$_pre" in
           *@*) ;;
           *)
-            case "${_u%%[?#]*}" in
+            case "$_u" in
               *@*)
                 printf 'unknown\n'
                 return 0

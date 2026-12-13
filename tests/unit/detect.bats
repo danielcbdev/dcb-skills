@@ -725,3 +725,53 @@ EOF
   detect "$REPO"
   need "deploy=compose"
 }
+
+# ---- fix round 2 ----------------------------------------------------------------------------
+
+@test "detect_remote_userinfo_with_query_or_fragment_before_slash_never_leaks" {
+  make_repo empty
+  git -C "$REPO" remote add a 'https://ghp_tok:p?q/r@github.com/o/r'
+  git -C "$REPO" remote add b 'https://ghp_tok:p#q/r@x/o'
+  git -C "$REPO" remote add c 'ghp_tok:p?q/r@github.com:o/r'
+  git -C "$REPO" remote add d 'https://ghp_tok?/x@github.com/o'
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  need "repo.remote_host=unknown"
+  [ "$(values repo.remote_host)" = "unknown" ]
+  lack_re 'ghp_tok'
+  lack_re 'github'
+}
+
+@test "detect_ignores_info_attributes_filter_trap" {
+  make_repo exec-trap
+  mkdir -p "$REPO/.git/info"
+  printf '* filter=trap\n' >> "$REPO/.git/info/attributes"
+  git -C "$REPO" config filter.trap.clean 'touch SENTINEL_EXECUTED; cat'
+  git -C "$REPO" config filter.trap.process 'touch SENTINEL_EXECUTED'
+  git -C "$REPO" config filter.trap.smudge cat
+  touch -t 203001010000 "$REPO/package.json" "$REPO/Makefile"
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/SENTINEL_EXECUTED" ]
+  [ ! -e "$PWD/SENTINEL_EXECUTED" ]
+  need "repo.dirty=no"
+}
+
+@test "detect_dirty_is_unknown_for_an_unusual_filter_driver_name" {
+  make_repo exec-trap
+  printf '* filter=bad\n' >> "$REPO/.git/info/attributes"
+  git -C "$REPO" config 'filter.bad name.clean' 'touch SENTINEL_EXECUTED; cat'
+  touch -t 203001010000 "$REPO/package.json"
+  detect "$REPO"
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/SENTINEL_EXECUTED" ]
+  need "repo.dirty=unknown"
+}
+
+@test "detect_still_sees_real_modifications_with_filter_drivers_configured" {
+  make_repo node-vercel
+  git -C "$REPO" config filter.keep.clean cat
+  printf '\n' >> "$REPO/package.json"
+  detect "$REPO"
+  need "repo.dirty=yes"
+}
