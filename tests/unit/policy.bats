@@ -117,3 +117,347 @@ write_conf() {
   pol dcb_policy_list "$F" secret_path
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 13 ]
 }
+
+# ---- dcb_policy_validate (Task 2) ----
+
+VALID_CONF="$BATS_TEST_DIRNAME/../fixtures/policy/valid.conf"
+
+# new_conf: copy the valid fixture to $CONF.
+new_conf() {
+  CONF="$BATS_TEST_TMPDIR/policy.conf"
+  cp "$VALID_CONF" "$CONF"
+}
+
+# conf_drop <exact line>: remove that line from $CONF.
+conf_drop() {
+  grep -v -x -F -- "$1" "$CONF" > "$CONF.new" || true
+  mv "$CONF.new" "$CONF"
+}
+
+# conf_add <line>: append a line to $CONF.
+conf_add() {
+  printf '%s\n' "$1" >> "$CONF"
+}
+
+# conf_set <key> <line>: drop the lines of scalar <key> and append <line>.
+conf_set() {
+  grep -v -E -- "^$1 = " "$CONF" > "$CONF.new" || true
+  mv "$CONF.new" "$CONF"
+  printf '%s\n' "$2" >> "$CONF"
+}
+
+validate() {
+  pol dcb_policy_validate "$1"
+}
+
+# has <text>: $output contains the literal text.
+has() {
+  printf '%s\n' "$output" | grep -F -q -- "$1"
+}
+
+@test "policy_accepts_example" {
+  new_conf
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "policy_rejects_missing_file" {
+  validate "$BATS_TEST_TMPDIR/nope.conf"
+  [ "$status" -eq 1 ]
+  has 'policy.conf:0: cannot read policy file'
+}
+
+@test "policy_rejects_unknown_key" {
+  new_conf
+  conf_add 'colour = red'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has "unknown key 'colour'"
+}
+
+@test "policy_rejects_duplicate_scalar" {
+  new_conf
+  conf_add 'owner = Other'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has "duplicate scalar key 'owner'"
+}
+
+@test "policy_rejects_empty_value" {
+  new_conf
+  conf_set verify 'verify ='
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has "empty value for 'verify'"
+}
+
+@test "policy_rejects_cr" {
+  new_conf
+  printf 'owner2 = x\r\n' >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'CR line ending; convert to LF'
+}
+
+@test "policy_rejects_control_char" {
+  new_conf
+  printf 'production = a\001b\n' >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'control character'
+}
+
+@test "policy_rejects_long_line" {
+  new_conf
+  printf 'forbid_rule = %0499d\n' 0 >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'line longer than 512 bytes'
+}
+
+@test "policy_accepts_line_of_512_bytes" {
+  new_conf
+  printf 'forbid_rule = %0498d\n' 0 >> "$CONF"
+  [ "$(tail -n 1 "$CONF" | wc -c | tr -d ' ')" -eq 513 ]
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
+@test "policy_rejects_quote_in_command" {
+  new_conf
+  conf_add 'forbid_command = rm "x"'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid character in command'
+}
+
+@test "policy_rejects_dollar_in_command" {
+  new_conf
+  conf_set verify 'verify = echo $HOME'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid character in command'
+}
+
+@test "policy_rejects_dotdot_in_secret_path" {
+  new_conf
+  conf_add 'secret_path = ../x'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid secret_path'
+}
+
+@test "policy_rejects_absolute_secret_path" {
+  new_conf
+  conf_add 'secret_path = /etc/x'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid secret_path'
+}
+
+@test "policy_rejects_double_slash_in_secret_path" {
+  new_conf
+  conf_add 'secret_path = a//b'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid secret_path'
+}
+
+@test "policy_rejects_missing_base_command" {
+  new_conf
+  conf_drop 'forbid_command = git reset --hard'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'base forbid_command missing: git reset --hard'
+}
+
+@test "policy_rejects_missing_base_secret" {
+  new_conf
+  conf_drop 'secret_path = *.pem'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'base secret_path missing: *.pem'
+}
+
+@test "policy_rejects_missing_per_branch_push_rule" {
+  new_conf
+  conf_drop 'forbid_command = git push origin HEAD:main'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'base forbid_command missing: git push origin HEAD:main'
+}
+
+@test "policy_accepts_allow_missing_base" {
+  new_conf
+  conf_drop 'forbid_command = git reset --hard'
+  conf_add 'allow_missing_base = git reset --hard'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
+@test "policy_rejects_allow_missing_base_non_base" {
+  new_conf
+  conf_add 'allow_missing_base = fly deploy'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'allow_missing_base is not a base item: fly deploy'
+}
+
+@test "policy_rejects_integration_in_protected" {
+  new_conf
+  conf_set integration_branch 'integration_branch = main'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'integration_branch is also protected'
+}
+
+@test "policy_rejects_branch_starting_with_dash" {
+  new_conf
+  conf_set integration_branch 'integration_branch = -x'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid branch name'
+}
+
+@test "policy_rejects_invalid_branch_name" {
+  new_conf
+  conf_add 'protected_branch = a..b'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid branch name'
+}
+
+@test "policy_branch_check_ignores_caller_repo" {
+  new_conf
+  conf_add 'protected_branch = @{-1}'
+  make_repo policy
+  run "$DCB_SH" -c 'cd "$1" && DCB_LIB="$2/scripts/lib" && . "$DCB_LIB/common.sh" && . "$DCB_LIB/policy.sh" && dcb_policy_validate "$3"' sh "$REPO" "$SKILL_DIR" "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid branch name'
+}
+
+@test "policy_reports_all_errors_with_line_numbers" {
+  CONF="$BATS_TEST_TMPDIR/bad.conf"
+  printf '%s\n' '# header' 'version = 1' 'colour = red' 'language = pt-BR' 'team = nobody' 'mode = build' 'owner = x' 'verify = make' 'agent = vim' > "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'policy.conf:3:'
+  has 'policy.conf:5:'
+  has 'policy.conf:9:'
+}
+
+@test "policy_messages_use_literal_policy_conf_prefix" {
+  new_conf
+  conf_add 'colour = red'
+  validate "$CONF"
+  has 'policy.conf:'
+  ! printf '%s\n' "$output" | grep -F -q -- "$BATS_TEST_TMPDIR"
+}
+
+@test "policy_owner_length_in_chars" {
+  new_conf
+  _o=""
+  _i=0
+  while [ "$_i" -lt 80 ]; do
+    _o="$_o$(printf '\303\251')"
+    _i=$((_i + 1))
+  done
+  conf_set owner "owner = $_o"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_set owner "owner = ${_o}$(printf '\303\251')"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'owner longer than 80 characters'
+}
+
+@test "policy_rejects_bad_language" {
+  new_conf
+  conf_set language 'language = pt_BR'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid language'
+  conf_set language 'language = p'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  conf_set language 'language = pt-B'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  conf_set language 'language = en-123456789'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  conf_set language 'language = zh-Hant-TW'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
+@test "policy_rejects_bad_generator" {
+  new_conf
+  conf_set generator 'generator = dcb-ai-setup@1.0'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid generator'
+}
+
+@test "policy_accepts_prerelease_generator" {
+  new_conf
+  conf_set generator 'generator = dcb-ai-setup@1.2.3-rc.1'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
+@test "policy_rejects_unknown_agent" {
+  new_conf
+  conf_add 'agent = vim'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid agent'
+}
+
+@test "policy_rejects_bad_enums" {
+  new_conf
+  conf_set team 'team = group'
+  conf_set mode 'mode = fast'
+  conf_set git_hooks 'git_hooks = maybe'
+  conf_set version 'version = 2'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid team'
+  has 'invalid mode'
+  has 'invalid git_hooks'
+  has 'invalid version'
+}
+
+@test "policy_empty_file_reports_required" {
+  CONF="$BATS_TEST_TMPDIR/empty.conf"
+  printf '# only a comment\n' > "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | grep -c -F 'missing required key')" -eq 12 ]
+}
+
+@test "policy_duplicate_list_value_warns" {
+  new_conf
+  conf_add 'protected_branch = main'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  has 'warning'
+  has "protected_branch"
+  has "main"
+}
+
+@test "policy_normalizes_spaces_in_commands" {
+  new_conf
+  conf_drop 'forbid_command = git reset --hard'
+  conf_add 'forbid_command = git   reset  --hard'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
+
+@test "policy_accepts_tab_in_value" {
+  new_conf
+  printf 'production =\tTab\there\n' >> "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+}
