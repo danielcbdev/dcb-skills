@@ -117,5 +117,5 @@ Errors go to stderr as `policy.conf:<line>: <message>`. Scanning does not stop a
 | JSON string | `dcb_json_escape` | `\` → `\\`, `"` → `\"`, control → `\u00XX`. With the charsets above this should never trigger; escaping is the second layer. |
 | TOML basic string | `dcb_toml_escape` | Same rule as JSON. |
 | Codex rules (Starlark) | `dcb_starlark_escape` | Same rule, in a double-quoted string. |
-| Markdown | `dcb_md_escape` | Escapes `` ` `` `*` `_` `[` `]` `<` `>` `\|` with `\`. Line breaks are impossible (forbidden by the syntax). |
+| Markdown | `dcb_md_escape` | Escapes `\` itself first (`\` → `\\`), then `` ` `` `*` `_` `[` `]` `<` `>` `\|` each with a leading `\`. Line breaks are impossible (forbidden by the syntax). |
 | Shell (git hooks) | no interpolation | Generated hooks read patterns from a data file (`.githooks/dcb-secret-paths`) line by line; no policy value is pasted into shell code. |

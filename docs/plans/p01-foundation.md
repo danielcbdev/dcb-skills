@@ -36,7 +36,7 @@ See `docs/plans/00-roadmap.md` § Global constraints. In particular:
 
 **Interfaces:**
 - Produces: `skills/dcb-ai-setup/VERSION` containing `0.1.0-dev` (single line); later plans read it.
-- Produces: `make test` = `sh tests/lint.sh && bats tests/unit`; `make lint` = `shellcheck -s sh -e SC3043 $(git ls-files '*.sh' 'templates/common/githooks/*') && sh tests/lint.sh`.
+- Produces: `make test` = `sh tests/lint.sh && bats tests/unit`; `make lint` = `shellcheck -s sh -e SC3043 $(git ls-files '*.sh' '*/templates/common/githooks/*') && sh tests/lint.sh`.
 
 - [ ] **Step 1:** Write `LICENSE` (MIT, year 2026, holder as confirmed by the maintainer before this task; default `danielcbdev`).
 - [ ] **Step 2:** Write `.gitattributes`: `* text=auto eol=lf`, plus `*.png binary`, `*.jpg binary`.
@@ -114,7 +114,7 @@ See `docs/plans/00-roadmap.md` § Global constraints. In particular:
   - `dcb_repo_root [DIR]` → stdout toplevel; dies if not a repo.
   - `dcb_json_escape STR`, `dcb_toml_escape STR`, `dcb_starlark_escape STR` → stdout escaped body (no surrounding quotes): `\`→`\\`, `"`→`\"`, bytes 0x00–0x1f and 0x7f → `\u00XX`; other bytes unchanged.
   - `dcb_md_escape STR` → stdout with `` ` * _ [ ] < > | `` prefixed by `\`.
-  - `dcb_is_safe_path ROOT REL` → status 0 if REL is non-empty, not absolute (`/…`, `X:…`), contains no `\`, no `..` component, and no **existing** prefix of `ROOT/REL` (including `ROOT/REL` itself) is a symlink.
+  - `dcb_is_safe_path ROOT REL` → status 0 if ROOT is non-empty and REL has at least one real component (not only `.`), is not absolute (`/…`, `X:…`), contains no `\`, no `..` component, no `.git` component (any case; also `GIT~1` and Windows trailing-dot/space forms), and no **existing** prefix of `ROOT/REL` (including `ROOT/REL` itself) is a symlink.
   - `dcb_slug BRANCH` → stdout: `/` → `--`, every char outside `[A-Za-z0-9._-]` → `-`.
   - `dcb_tmpdir` → stdout new dir from `mktemp -d "${TMPDIR:-/tmp}/dcb.XXXXXX"`.
   - `dcb_kv KEY VALUE` → stdout `KEY=VALUE` with any CR/LF in VALUE replaced by `?`.
@@ -129,7 +129,7 @@ See `docs/plans/00-roadmap.md` § Global constraints. In particular:
 | `md_escape_specials` | `` a*b_[x]|`y` `` → `` a\*b\_\[x\]\|\`y\` `` |
 | `safe_path_rejects_dotdot` | `docs/../x` → status 1 |
 | `safe_path_rejects_absolute` | `/etc/x` and `C:/x` → status 1 |
-| `safe_path_rejects_symlink_component` | `ln -s /tmp "$REPO/docs"`; `docs/ai/x` → status 1 (skip on Windows when `ln -s` fails) |
+| `safe_path_rejects_symlink_component` | `ln -s` a dedicated temp dir under `BATS_TEST_TMPDIR` (never `/tmp`) to `"$REPO/docs"`, then `[ -L "$REPO/docs" ]` (skip when `ln -s` fails or copies instead of linking, as Git for Windows does by default); `docs/ai/x` → status 1 |
 | `safe_path_accepts_nested_new_dirs` | `docs/ai/hooks/x.sh` in empty repo → status 0 |
 | `slug_from_branch` | `fix/a b:c` → `fix--a-b-c` |
 | `os_detects_windows_from_uname` | `DCB_UNAME=MINGW64_NT-10.0` → `windows`; `Darwin` → `macos` |
