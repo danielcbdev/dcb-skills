@@ -10,7 +10,7 @@ Native configuration generated for each agent from `policy.conf` (DD-10). No **p
 |---|---|---|---|
 | Reads `AGENTS.md` | via `CLAUDE.md` with `@AGENTS.md` | native | native |
 | Block a command | `.claude/settings.json` → `permissions.deny` with `Bash(...)` | `.codex/rules/*.rules`, `prefix_rule(..., decision="forbidden")` (trusted project) | no project file: the IDE agent ignores `.cursor/cli.json`; the command list is set in Cursor's settings |
-| Block reading a file | `permissions.deny` with `Read(...)` | no native feature | `.cursorignore` (the agent's file tools, not its terminal) |
+| Block reading a file | `permissions.deny` with `Read(...)`, literal and glob paths | no native feature | `.cursorignore` (the agent's file tools, not its terminal; glob patterns not verified) |
 | Require confirmation to edit guard files | `permissions.ask` with `Edit(...)`/`Write(...)` | no native feature | no native feature |
 | Sandbox/approval posture | (user's mode) | `.codex/config.toml`: `sandbox_mode`, `approval_policy` (overrides the global config once the project is trusted) | UI |
 | Session-start hook | `hooks.SessionStart` in `.claude/settings.json` (sessions started in the project root) | none generated: project hooks run only after the user grants hook trust | `.cursor/hooks.json` → `sessionStart`, JSON output |
@@ -53,6 +53,7 @@ Native configuration generated for each agent from `policy.conf` (DD-10). No **p
 
 - Two `Bash` entries per command: exact, and with arguments (`Bash(cmd *)` also blocks the bare command; the exact entry is a second line of defense). Mid-pattern wildcards work, so the generator adds `Bash(<base> * <flag>*)` for the fixed-base flags (`--force`, `-f`, `--no-verify`, `-n`, `--hard`), e.g. `Bash(git push * --force*)`.
 - `ask` holds in `acceptEdits` mode too.
+- Glob secret paths behave like literal ones: `Read(./*.pem)` + `Read(./**/*.pem)` block `sub/x.pem` (verified).
 - `ask` instead of `deny` for guard files: re-running the skill stays possible, but every edit to them goes through the user.
 - Read exceptions (`.env.example`…): the generator does **not** create `allow` entries for them (that would be a new permission). The report warns that Claude will not read those templates if `.env.*` covers them.
 
@@ -77,7 +78,9 @@ One rule per `forbid_command`; space-separated tokens become list elements. `app
 
 No `.codex/hooks.json`: Codex runs project hooks only after the user grants hook trust in Codex, so session resumption for Codex relies on the "Every session" rule in `AGENTS.md`.
 
-**Gaps always reported:** `.codex/config.toml` and `.codex/rules/` load only once the project is trusted in Codex (a `codex exec` run in the project also records that trust); until then the user's global settings apply. Once trusted, the project config does override a global `danger-full-access`/`never`, so the permissive-global warning stays at its normal level and tells the user to trust the project. Rules match only by token **prefix** (`git push origin main --force` does not match `git push --force`); no native read blocking; no session-start hook.
+**Gaps always reported:** `.codex/config.toml` and `.codex/rules/` load only once the project is trusted in Codex (a `codex exec` run in the project also records that trust); until then the user's global settings apply. Rules match only by token **prefix** (`git push origin main --force` does not match `git push --force`); no native read blocking; no session-start hook. An existing `approval_policy = "untrusted"` is kept as it is and reported, because Codex refuses to start with it.
+
+**Permissive global posture.** Read by a key-anchored grep of the two top-level keys of the user's Codex configuration. Until the project is trusted, its config is ignored and the global posture applies, so: global `approval_policy = "never"` together with `sandbox_mode = "danger-full-access"` ⇒ warning `high`; either key alone ⇒ `medium`. The warning tells the user to trust the project so the generated configuration takes effect. Once trusted, the project config does override the global posture (verified).
 
 ## Cursor · `.cursor/hooks.json`, `.cursorignore`
 
@@ -90,7 +93,7 @@ No `.cursor/cli.json`: the IDE agent ignores it (verified), and the CLI agent co
 
 `.cursorignore`: one pattern per `secret_path`, plus a `!` line per exception (`!.env.example`…), inside the `# >>> dcb-ai-setup` / `# <<< dcb-ai-setup` block.
 
-**Gaps always reported:** no project file blocks commands for the IDE agent; the report tells the user to add the forbidden commands to the agent's command deny list in Cursor's settings. `.cursorignore` stops the agent's file tools, not its terminal (`cat .env` still works). A chat opened while the window is still loading may miss the session-start hook.
+**Gaps always reported:** no project file blocks commands for the IDE agent; the report tells the user to add the forbidden commands to the agent's command deny list in Cursor's settings. `.cursorignore` stops the agent's file tools, not its terminal (`cat .env` still works). A chat opened while the window is still loading may miss the session-start hook. Not verified, and reported as such: the Cursor terminal agent (`cursor-agent`, no command blocks are written for it) and glob patterns in `.cursorignore` (only a literal `.env` was probed).
 
 ## Unsupported agents
 

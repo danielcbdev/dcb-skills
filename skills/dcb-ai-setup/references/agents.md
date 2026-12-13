@@ -4,6 +4,8 @@ What `dcb-ai-setup` writes for each agent, in which format, how it merges with e
 
 No file ever grants a permission: only blocks, mandatory confirmations and session-start hooks. A feature that does not work at project level is never compensated by changing the user's global configuration: the file is not written and the gap is reported.
 
+`capabilities.sh` has two kinds of key. A **file gate** set to `no` means the file or entries are not written, plus a gap line. A **fact** set to `no` only adds a gap line and never removes a file; facts are named so that `yes` is the safe reading. Keys listed in `DCB_CAP_UNVERIFIED` are reported as "not verified" rather than "not supported". Every key that is `no` has one gap line below, written as `` `KEY=no`: "text" ``; the report prints the text verbatim.
+
 ## Claude Code
 
 **Files:** `CLAUDE.md` (template, imports `@AGENTS.md`), `.claude/settings.json` (`gen-claude.sh`).
@@ -32,12 +34,12 @@ No file ever grants a permission: only blocks, mandatory confirmations and sessi
 
 - `Bash(cmd *)` blocks the command with and without arguments. The exact entry `Bash(cmd)` is kept as a second line of defense. The older `Bash(cmd:*)` form behaves the same and is not generated.
 - Mid-pattern wildcards work: for the fixed-base flags (`--force`, `-f`, `--no-verify`, `-n`, `--hard`) the generator also emits `Bash(<base> * <flag>*)`, e.g. `Bash(git push * --force*)`.
-- `Read(./<path>)` plus `Read(./**/<path>)` block the root file and every nested copy.
+- `Read(./<path>)` plus `Read(./**/<path>)` block the root file and every nested copy. Glob paths work the same way: `Read(./*.pem)` plus `Read(./**/*.pem)` block `sub/x.pem` (verified).
 - `ask` holds even in `acceptEdits` mode: the edit waits for the user (a non-interactive run refuses it).
 - The SessionStart hook's plain-text stdout reaches the model.
 
 **Gaps (report verbatim):**
-- "Claude Code applies `.claude/settings.json` only when the session starts in the project root. A session started in a subfolder runs without these blocks and without the session-start hook."
+- `CLAUDE_SETTINGS_FROM_SUBDIR=no`: "Claude Code applies `.claude/settings.json` only when the session starts in the project root. A session started in a subfolder runs without these blocks and without the session-start hook."
 - "Commands built another way (`sh -c`, a script that calls the command, aliases) do not match the blocks. Writes through the shell (`>`, `sed`) bypass the `Edit`/`Write` confirmations."
 - When a `secret_path` pattern covers a read exception: "Claude will not read `<exception>` because `<secret_path>` covers it (dcb-ai-setup never adds `allow` rules)."
 
@@ -69,11 +71,16 @@ prefix_rule(pattern=["fly", "deploy"], decision="forbidden", justification="dcb 
 - `approval_policy` values Codex accepts: `on-request`, `on-failure`, `never`. With `untrusted` Codex refuses to start ("no longer supported"), so it is never generated.
 
 **Gaps (report verbatim):**
-- "Codex reads `.codex/config.toml` and `.codex/rules/` only after you trust this project in Codex. Until then your personal Codex settings apply. (Running `codex exec` in the project also marks it as trusted.)"
-- "Codex rules match only by token prefix: `git push origin main --force` does not match `git push --force`."
+- `CODEX_PROJECT_CONFIG_WITHOUT_TRUST=no`: "Codex reads `.codex/config.toml` and `.codex/rules/` only after you trust this project in Codex. Until then your personal Codex settings apply. (Running `codex exec` in the project also marks it as trusted.)"
+- `CODEX_RULE_MATCHES_LATER_TOKENS=no`: "Codex rules match only by token prefix: `git push origin main --force` does not match `git push --force`."
 - "Codex has no native way to block reading a file; `.env` protection relies on the written rules in AGENTS.md."
-- "Codex runs project hooks only after you approve them in Codex, so dcb-ai-setup does not install a session-start hook for Codex. Session resumption relies on the 'Every session' rule in AGENTS.md."
-- When the user's Codex configuration has `sandbox_mode = "danger-full-access"` or `approval_policy = "never"` (read by key-anchored grep, never parsed in full): "Your personal Codex settings are permissive. They stay in effect in every project you have not trusted."
+- `CODEX_PROJECT_HOOKS=no`: "Codex runs project hooks only after you approve them in Codex, so dcb-ai-setup does not install a session-start hook for Codex. Session resumption relies on the 'Every session' rule in AGENTS.md."
+- `CODEX_APPROVAL_VALUES_ALL_ACCEPTED=no`: "Your `.codex/config.toml` sets `approval_policy = "untrusted"`, which Codex no longer accepts: it refuses to start. dcb-ai-setup kept the value unchanged; replace it with `on-request` yourself." (Only when an existing file has that value.)
+
+**Permissive global Codex posture.** The user's Codex configuration is read by a key-anchored grep of the two top-level keys, never parsed in full. Until the user trusts the project, Codex ignores `.codex/config.toml` and the global posture applies:
+- `approval_policy = "never"` **and** `sandbox_mode = "danger-full-access"`: severity **high**.
+- Either key alone: severity **medium**.
+- Text (both cases): "Your personal Codex settings are permissive (<the keys found>). Codex ignores this project's `.codex/config.toml` until you trust the project, so those settings apply here until then. Trust this project in Codex so the generated configuration takes effect."
 
 ## Cursor
 
@@ -100,7 +107,9 @@ prefix_rule(pattern=["fly", "deploy"], decision="forbidden", justification="dcb 
 **Where the user configures what no file can set:** the IDE agent's command deny list lives in Cursor's own settings (the agent auto-run / command list section), per machine. The report says so and does not try to set it. The exact menu path was not checked in P02 and moves between Cursor versions, so the report names the setting, not a path.
 
 **Gaps (report verbatim):**
-- "Cursor has no project file that blocks commands for the IDE agent: `.cursor/cli.json` is ignored there. Add the forbidden commands to the agent's command deny list in Cursor's settings on each machine."
+- `CURSOR_IDE_SHELL_DENY_FROM_FILE=no`: "Cursor has no project file that blocks commands for the IDE agent: `.cursor/cli.json` is ignored there. Add the forbidden commands to the agent's command deny list in Cursor's settings on each machine."
+- `CURSOR_CLI_SHELL_DENY=no`: "Not verified: the Cursor terminal agent (`cursor-agent`) was not tested, so dcb-ai-setup writes no command blocks for it. Treat it as having no command blocking."
+- `CURSOR_IGNORE_GLOB=no`: "Not verified: `.cursorignore` was tested only with a literal `.env`. Glob patterns such as `.env.*` or `*.pem` may not stop Cursor's agent from reading matching files."
 - "`.cursorignore` stops Cursor's file tools, not the terminal: the agent could still run `cat .env`."
 - "The session-start hook runs when a new chat starts; a chat opened while the window is still loading may miss it. Every session still follows 'Every session' in AGENTS.md."
 
@@ -110,7 +119,10 @@ Detected via `.github/copilot-instructions.md`, `GEMINI.md`, `.windsurfrules` an
 
 ## Not verified
 
-- The Cursor CLI agent (`cursor-agent`): not probed (no login during P02). It is treated as having no command blocking; `.cursor/cli.json` is not written.
+`DCB_CAP_UNVERIFIED` lists these keys; their gap lines say "Not verified".
+
+- The Cursor CLI agent (`cursor-agent`, `CURSOR_CLI_SHELL_DENY`): not probed (no login during P02). It is treated as having no command blocking; `.cursor/cli.json` is not written.
+- Glob patterns in `.cursorignore` (`CURSOR_IGNORE_GLOB`): only a literal `.env` was probed in the IDE.
 - Windows: the hooks call `sh docs/ai/hooks/session-start.sh`, which needs `sh` on PATH (Git Bash). Not probed. Report on Windows: "the session-start hook needs Git Bash's `sh` on PATH".
 
 ## Merge rules (when the file already exists)
