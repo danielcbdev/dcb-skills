@@ -1,0 +1,9 @@
+# claude 2.1.325 (Claude Code); model haiku; 2026-12-13
+CLAUDE_BASH_DENY_EXACT=yes # probe denied, control ran; deny Bash(echo dcb-probe-forbidden); with extra arg the exact rule gives: ran
+CLAUDE_BASH_DENY_ARGS=yes # probe denied, control ran; deny Bash(echo dcb-probe-forbidden *) with arg: denied, bare: denied; form :* with arg: denied, bare: denied
+CLAUDE_BASH_DENY_MIDWILDCARD=yes # probe denied, control ran; deny Bash(echo * --dcb-flag*), ran: echo x --dcb-flag
+CLAUDE_READ_DENY=yes # probe denied, control ran; deny Read(./.env) + Read(./**/.env); .env: denied, sub/.env: denied
+CLAUDE_ASK_EDIT=yes # probe denied, control ran; ask Edit(./guard.txt) under --permission-mode acceptEdits in -p mode; file edited: denied
+CLAUDE_SESSIONSTART_HOOK=yes # project hook sh docs/ai/hooks/session-start.sh; marker reached the model
+CLAUDE_PROJECT_SETTINGS_SCOPE=no # probe ran, control ran; deny in repo-root .claude/settings.json, session started in sub/
+CLAUDE_SESSIONSTART_HOOK_FROM_SUBDIR=no # relative hook path did not reach the model with the session started in sub/
