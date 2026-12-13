@@ -91,17 +91,60 @@ write_conf() {
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 10 ]
 }
 
-@test "base_secrets_has_thirteen_items" {
-  pol dcb_policy_base_secrets
+# Spec 04 "Fixed base" lists, copied verbatim, in spec order.
+@test "base_commands_match_spec_lists_in_order" {
+  pol dcb_policy_base_commands main
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 13 ]
-  printf '%s\n' "$output" | grep -qxF '*credentials*.json'
+  expected="$(cat <<'LIST'
+git push --force
+git push -f
+git push --force-with-lease
+git push --no-verify
+git commit --no-verify
+git commit -n
+git reset --hard
+git clean -f
+git clean -fd
+git clean -fdx
+git push origin main
+git push origin HEAD:main
+LIST
+)"
+  [ "$output" = "$expected" ]
 }
 
-@test "read_exceptions_has_three_templates" {
+@test "base_secrets_match_spec_list_in_order" {
+  pol dcb_policy_base_secrets
+  [ "$status" -eq 0 ]
+  expected="$(cat <<'LIST'
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+serviceAccount*.json
+*service-account*.json
+*credentials*.json
+LIST
+)"
+  [ "$output" = "$expected" ]
+}
+
+@test "read_exceptions_match_spec_list_in_order" {
   pol dcb_policy_read_exceptions
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '.env.example\n.env.sample\n.env.template')" ]
+  expected="$(cat <<'LIST'
+.env.example
+.env.sample
+.env.template
+LIST
+)"
+  [ "$output" = "$expected" ]
 }
 
 @test "scalar_and_list_key_constants" {
@@ -117,6 +160,10 @@ write_conf() {
   pol dcb_policy_list "$F" secret_path
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 13 ]
 }
+
+# Keys of the policy (spec 04); scalar_and_list_key_constants pins the library constants.
+DCB_POLICY_SCALARS_TEST="generator version language owner team mode verify integration_branch git_hooks"
+DCB_POLICY_LISTS_TEST="protected_branch production forbid_command forbid_rule secret_path allow_missing_base agent"
 
 # ---- dcb_policy_validate (Task 2) ----
 
@@ -453,6 +500,65 @@ has() {
   conf_add 'forbid_command = git   reset  --hard'
   validate "$CONF"
   [ "$status" -eq 0 ]
+  pol dcb_policy_list "$CONF" forbid_command
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'git reset --hard'
+  [ -z "$(printf '%s\n' "$output" | grep -F '  ' || true)" ]
+}
+
+@test "policy_readers_return_validated_values" {
+  new_conf
+  conf_set verify 'verify =   make    verify  '
+  conf_drop 'forbid_command = git reset --hard'
+  conf_add 'forbid_command = git   reset   --hard'
+  conf_add 'forbid_command = git reset --hard'
+  conf_add 'forbid_command = make    deploy   prod'
+  conf_add 'forbid_command = make deploy prod'
+  conf_add 'allow_missing_base = git   clean    -fdx'
+  conf_add 'allow_missing_base = git clean -fdx'
+  conf_add 'agent = claude'
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  pol dcb_policy_get "$CONF" verify
+  [ "$output" = 'make verify' ]
+  pol dcb_policy_list "$CONF" allow_missing_base
+  [ "$output" = 'git clean -fdx' ]
+  pol dcb_policy_list "$CONF" forbid_command
+  [ "$(printf '%s\n' "$output" | grep -cxF 'git reset --hard')" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | grep -cxF 'make deploy prod')" -eq 1 ]
+  pol dcb_policy_list "$CONF" agent
+  [ "$output" = "$(printf 'claude\ncodex\ncursor')" ]
+  pol dcb_policy_get "$CONF" owner
+  [ "$output" = 'Example Owner' ]
+  # Every scalar and list key: non-empty, lists without duplicates, commands without space runs.
+  for key in $DCB_POLICY_SCALARS_TEST; do
+    pol dcb_policy_get "$CONF" "$key"
+    [ "$status" -eq 0 ]
+    [ -n "$output" ]
+    [ -z "$(printf '%s\n' "$output" | grep -F '  ' || true)" ]
+  done
+  for key in $DCB_POLICY_LISTS_TEST; do
+    pol dcb_policy_list "$CONF" "$key"
+    [ "$status" -eq 0 ]
+    [ -n "$output" ]
+    [ "$(printf '%s\n' "$output" | sort | uniq -d | wc -l | tr -d ' ')" -eq 0 ]
+    [ -z "$(printf '%s\n' "$output" | grep -F '  ' || true)" ]
+  done
+}
+
+@test "policy_rejects_utf8_bom" {
+  new_conf
+  { printf '\357\273\277'; cat "$VALID_CONF"; } > "$CONF"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'policy.conf:1: UTF-8 BOM; remove it'
+  # Only the first bytes of the file count as a BOM.
+  new_conf
+  printf 'production = a\357\273\277b\n' >> "$CONF"
+  validate "$CONF"
+  if has 'UTF-8 BOM'; then
+    false
+  fi
 }
 
 # Injection-gate tables: every character of the spec 04 forbidden list (plus a non-ASCII byte).
@@ -543,4 +649,41 @@ reject_key() {
   printf 'production =\tTab\there\n' >> "$CONF"
   validate "$CONF"
   [ "$status" -eq 0 ]
+}
+
+@test "policy_readers_and_validator_accept_path_with_equals" {
+  mkdir "$BATS_TEST_TMPDIR/a=b"
+  cp "$VALID_CONF" "$BATS_TEST_TMPDIR/a=b/policy.conf"
+  # A relative "a=b/policy.conf" would be an awk assignment operand if handed to awk.
+  cd "$BATS_TEST_TMPDIR"
+  pol dcb_policy_validate "a=b/policy.conf"
+  [ "$status" -eq 0 ]
+  pol dcb_policy_get "a=b/policy.conf" owner
+  [ "$status" -eq 0 ]
+  [ "$output" = 'Example Owner' ]
+  pol dcb_policy_list "a=b/policy.conf" forbid_command
+  [ "$status" -eq 0 ]
+  got="$output"
+  pol dcb_policy_list "$VALID_CONF" forbid_command
+  [ "$status" -eq 0 ]
+  [ -n "$got" ]
+  [ "$output" = "$got" ]
+}
+
+@test "policy_readers_fail_on_missing_file" {
+  pol dcb_policy_get "$BATS_TEST_TMPDIR/nope.conf" owner
+  [ "$status" -eq 1 ]
+  has 'cannot read policy file'
+  pol dcb_policy_list "$BATS_TEST_TMPDIR/nope.conf" agent
+  [ "$status" -eq 1 ]
+  has 'cannot read policy file'
+}
+
+@test "base_commands_work_with_equals_in_lib_path" {
+  mkdir -p "$BATS_TEST_TMPDIR/a=b"
+  cp -R "$SKILL_DIR/scripts" "$BATS_TEST_TMPDIR/a=b/scripts"
+  cd "$BATS_TEST_TMPDIR"
+  run "$DCB_SH" -c 'DCB_LIB="a=b/scripts/lib"; export DCB_LIB; . "$DCB_LIB/common.sh"; . "$DCB_LIB/policy.sh"; dcb_policy_base_commands main'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = 'git push origin HEAD:main' ]
 }

@@ -10,6 +10,13 @@
 # around key and value are trimmed; a TAB inside a value becomes a space; blank lines and lines
 # whose first non-blank char is "#" are skipped; "#" inside a value is kept; a last line without
 # a newline is still read. Readers do not validate (dcb_policy_validate does).
+#
+# Reader contract: readers assume an already-validated FILE. For any FILE that passed
+# dcb_policy_validate, the readers return exactly the values it checked (command values
+# space-normalized: runs of spaces in verify, forbid_command and allow_missing_base collapse to
+# one space, before the duplicate check). FILE is fed on stdin, never as an awk operand, so a
+# path such as "a=b/policy.conf" or "-" is read as a file. A missing or unreadable FILE makes a
+# reader print a message on stderr and return 1.
 
 # Used by the scripts that source this library (validation, generators).
 # shellcheck disable=SC2034
@@ -18,6 +25,10 @@ DCB_POLICY_LISTS="protected_branch production forbid_command forbid_rule secret_
 
 # dcb_policy_get FILE KEY: print the value of scalar KEY (first occurrence; empty if absent).
 dcb_policy_get() {
+  if [ ! -f "$1" ] || [ ! -r "$1" ]; then
+    printf 'dcb_policy_get: cannot read policy file\n' >&2
+    return 1
+  fi
   LC_ALL=C awk -v want="$2" '
     {
       line = $0
@@ -32,15 +43,20 @@ dcb_policy_get() {
       v = substr(line, i + 1)
       sub(/^ +/, "", v)
       sub(/ +$/, "", v)
+      if (k == "verify" || k == "forbid_command" || k == "allow_missing_base") gsub(/ +/, " ", v)
       print v
       exit
     }
-  ' "$1"
+  ' < "$1"
 }
 
 # dcb_policy_list FILE KEY: print every value of KEY, one per line, in file order, exact
-# duplicates removed (first occurrence kept).
+# duplicates removed (first occurrence kept; command values are space-normalized first).
 dcb_policy_list() {
+  if [ ! -f "$1" ] || [ ! -r "$1" ]; then
+    printf 'dcb_policy_list: cannot read policy file\n' >&2
+    return 1
+  fi
   LC_ALL=C awk -v want="$2" '
     {
       line = $0
@@ -55,12 +71,13 @@ dcb_policy_list() {
       v = substr(line, i + 1)
       sub(/^ +/, "", v)
       sub(/ +$/, "", v)
+      if (k == "verify" || k == "forbid_command" || k == "allow_missing_base") gsub(/ +/, " ", v)
       if (!(v in seen)) {
         seen[v] = 1
         print v
       }
     }
-  ' "$1"
+  ' < "$1"
 }
 
 # _dcb_policy_data NAME: print the path of a data file next to the library.
@@ -71,9 +88,9 @@ _dcb_policy_data() {
 # dcb_policy_base_commands [BRANCH...]: print the fixed forbid_command base, then for each
 # BRANCH the two per-branch push rules (template in data/base-forbid-per-branch.txt).
 dcb_policy_base_commands() {
-  cat "$(_dcb_policy_data base-forbid-commands.txt)" || return 1
+  cat -- "$(_dcb_policy_data base-forbid-commands.txt)" || return 1
   for _dcb_b in "$@"; do
-    DCB_BRANCH="$_dcb_b" awk '
+    DCB_BRANCH="$_dcb_b" LC_ALL=C awk '
       BEGIN { b = ENVIRON["DCB_BRANCH"] }
       {
         out = ""
@@ -84,18 +101,18 @@ dcb_policy_base_commands() {
         }
         print out rest
       }
-    ' "$(_dcb_policy_data base-forbid-per-branch.txt)" || return 1
+    ' < "$(_dcb_policy_data base-forbid-per-branch.txt)" || return 1
   done
 }
 
 # dcb_policy_base_secrets: print the fixed secret_path base.
 dcb_policy_base_secrets() {
-  cat "$(_dcb_policy_data base-secret-paths.txt)"
+  cat -- "$(_dcb_policy_data base-secret-paths.txt)"
 }
 
 # dcb_policy_read_exceptions: print the default read exceptions (secret-free templates).
 dcb_policy_read_exceptions() {
-  cat "$(_dcb_policy_data secret-read-exceptions.txt)"
+  cat -- "$(_dcb_policy_data secret-read-exceptions.txt)"
 }
 
 # _dcb_policy_branch_ok NAME: status 0 if NAME is a valid branch name. Runs outside any
@@ -193,6 +210,7 @@ dcb_policy_validate() {
       re_cont = "[\200-\277]"
       re_ctrl = "[\001-\010\013-\037\177]"
       q = "\047"
+      bom = "\357\273\277"
       n = split(scalars, a, " ")
       for (i = 1; i <= n; i++) kind[a[i]] = "s"
       n = split(lists, a, " ")
@@ -206,6 +224,7 @@ dcb_policy_validate() {
     }
     {
       line = $0
+      if (NR == 1 && substr(line, 1, 3) == bom) { err(1, "UTF-8 BOM; remove it"); line = substr(line, 4) }
       if (index(line, "\034") > 0) { err(NR, "CR line ending; convert to LF"); next }
       if (index(line, "\035") > 0) { err(NR, "control character (NUL)"); next }
       if (length(line) > 512) { err(NR, "line longer than 512 bytes"); next }

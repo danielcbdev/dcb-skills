@@ -205,6 +205,10 @@ leftovers() {
   printf 'language = pt-BR\nowner = Exa\033mple\n' > "$ANS"
   pw "$OUT"
   [ "$status" -eq 1 ]
+  case "$output" in
+    *"answers:2: control character"*) ;;
+    *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
+  esac
   [ ! -e "$OUT" ]
   [ -z "$(leftovers "$BATS_TEST_TMPDIR")" ]
 }
@@ -327,4 +331,61 @@ leftovers() {
   [ -L "$OUT" ]
   [ "$(cat "$BATS_TEST_TMPDIR/r/victim")" = "victim" ]
   [ -z "$(leftovers "$BATS_TEST_TMPDIR/r")" ]
+}
+
+@test "policy_write_works_with_equals_in_out_path" {
+  min_answers
+  cd "$BATS_TEST_TMPDIR"
+  mkdir "a=b"
+  OUT="a=b/policy.conf"
+  pw "$OUT"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/a=b/policy.conf" ]
+  [ -z "$(leftovers "$BATS_TEST_TMPDIR/a=b")" ]
+  validate "$BATS_TEST_TMPDIR/a=b/policy.conf"
+  [ "$status" -eq 0 ]
+  grep -Fxq 'owner = Example Owner' "$BATS_TEST_TMPDIR/a=b/policy.conf"
+}
+
+@test "policy_write_drops_empty_optional_answers" {
+  min_answers
+  printf '%s\n' 'verify =' 'production =' 'forbid_rule =' 'allow_missing_base =' > "$ANS.2"
+  grep -v -E '^(verify|production|forbid_rule) = ' "$ANS" > "$ANS.3"
+  cat "$ANS.3" "$ANS.2" > "$ANS"
+  OUT="$BATS_TEST_TMPDIR/policy.conf"
+  pw "$OUT"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  if grep -q -E '^(verify|production|forbid_rule|allow_missing_base) ' "$OUT"; then
+    false
+  fi
+  validate "$OUT"
+  [ "$status" -eq 0 ]
+  # Empty required keys still fail.
+  grep -v '^team = ' "$ANS" > "$ANS.2"
+  printf '%s\n' 'team =' >> "$ANS.2"
+  mv "$ANS.2" "$ANS"
+  rm -f "$OUT"
+  pw "$OUT"
+  [ "$status" -eq 1 ]
+  case "$output" in
+    *"empty value for 'team'"*) ;;
+    *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
+  esac
+  [ ! -e "$OUT" ]
+}
+
+@test "policy_write_rejects_utf8_bom" {
+  min_answers
+  OUT="$BATS_TEST_TMPDIR/policy.conf"
+  { printf '\357\273\277'; cat "$ANS"; } > "$ANS.2"
+  mv "$ANS.2" "$ANS"
+  pw "$OUT"
+  [ "$status" -eq 1 ]
+  case "$output" in
+    *"answers:1: UTF-8 BOM; remove it"*) ;;
+    *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
+  esac
+  [ ! -e "$OUT" ]
+  [ -z "$(leftovers "$BATS_TEST_TMPDIR")" ]
 }

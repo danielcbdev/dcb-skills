@@ -14,6 +14,14 @@
 # per-branch push rules of every protected branch) minus allow_missing_base, then the user's
 # extras; secret_path likewise. List values keep input order, exact duplicates dropped.
 #
+# Empty answers ("verify =") for the optional keys verify, production, forbid_rule and
+# allow_missing_base are dropped; an empty answer for any other key still fails validation.
+# A UTF-8 BOM at the start of the answers is rejected ("answers:1: UTF-8 BOM; remove it").
+#
+# OUT must be a staging path (for example under dcb_tmpdir), never the repository's
+# docs/ai/policy.conf directly: only OUT itself is checked for being a symlink, so a symlinked
+# parent directory is followed. The per-component symlink check belongs to the apply step.
+#
 # Safety: the canonical file is built and validated in a private temp directory created beside
 # OUT (same filesystem, so the final mv is a rename), then moved onto OUT. The temp directory is
 # removed on every exit path. OUT must not be a symlink or a directory, and its parent directory
@@ -37,9 +45,11 @@ if [ "$#" -ne 1 ] || [ -z "$1" ]; then
   exit 1
 fi
 out="$1"
-# A leading "-" must never reach mktemp, mv or rm as an option.
+# A relative path always gets "./": a leading "-" must never reach mktemp, mv or rm as an
+# option, and "name=value" must never be taken for an awk assignment operand.
 case "$out" in
-  -*) out="./$out" ;;
+  /*) ;;
+  *) out="./$out" ;;
 esac
 
 if [ -L "$out" ]; then
@@ -83,7 +93,8 @@ cat > "$tmp/answers"
 # Control bytes: CR and NUL are mapped to \001 first so awk never sees either (it may read in
 # text mode or truncate at NUL); then any control byte except TAB is an error.
 bad=$(LC_ALL=C tr '\000\015' '\001\001' < "$tmp/answers" | LC_ALL=C awk '
-  BEGIN { re_ctrl = "[\001-\010\013-\037\177]" }
+  BEGIN { re_ctrl = "[\001-\010\013-\037\177]"; bom = "\357\273\277" }
+  NR == 1 && substr($0, 1, 3) == bom { print "answers:1: UTF-8 BOM; remove it" }
   $0 ~ re_ctrl { print "answers:" NR ": control character" }
 ')
 if [ -n "$bad" ]; then
@@ -115,6 +126,7 @@ LC_ALL=C awk -v scalars="$DCB_POLICY_SCALARS" -v lists="$DCB_POLICY_LISTS" '
     if (k == "generator" || k == "version") next
     if (!(k in kind)) { print "E|answers:" NR ": unknown key " q k q; next }
     if (k == "verify" || k == "forbid_command" || k == "allow_missing_base") gsub(/ +/, " ", v)
+    if (v == "" && (k == "verify" || k == "production" || k == "forbid_rule" || k == "allow_missing_base")) next
     if (kind[k] == "l") {
       if ((k SUBSEP v) in seen) next
       seen[k SUBSEP v] = 1
@@ -122,7 +134,7 @@ LC_ALL=C awk -v scalars="$DCB_POLICY_SCALARS" -v lists="$DCB_POLICY_LISTS" '
     if (v == "") print "N|" k " ="
     else print "N|" k " = " v
   }
-' "$tmp/answers" > "$tmp/phase1"
+' < "$tmp/answers" > "$tmp/phase1"
 
 sed -n 's/^E|//p' "$tmp/phase1" > "$tmp/errors"
 if [ -s "$tmp/errors" ]; then
@@ -201,7 +213,7 @@ DCB_PW_ORDER="language owner team mode verify integration_branch protected_branc
       else for (i = 1; i <= cnt[k]; i++) emit(k, val[k, i])
     }
   }
-' "$tmp/norm" >> "$tmp/policy.conf"
+' < "$tmp/norm" >> "$tmp/policy.conf"
 
 if ! dcb_policy_validate "$tmp/policy.conf"; then
   exit 1
