@@ -10,6 +10,13 @@
 #   Exit: 0 clean, 1 at least one hit, 2 usage error (explicit DIR missing).
 #
 # Portable on purpose: POSIX sh, ERE with explicit word boundaries (no grep -w, \b, -P).
+#
+# Accepted heuristic limits (this is a text lint, not a shell parser):
+#   - False positives: prose inside strings that follows if/then/do/while and a tool name
+#     (e.g. "then curl ..." inside a message) can be flagged.
+#   - False negatives: indirect forms (c=curl; "$c" ...), find -exec <tool>, assignments with a
+#     quoted space (FOO="a b" curl), line continuations.
+#   - outside_root covers > >> mkdir cp mv touch only; tee, ln, install and dd are not covered.
 set -eu
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/dcb-lint.XXXXXX")" || exit 3
@@ -60,8 +67,9 @@ fi
 
 # Command position: line start, after ; | & ( ) ` { ! (case arm, negation), or after a shell
 # keyword (then do else if elif while until); then optional VAR=val assignments, wrapper words
-# (time nohup nice command exec env sudo xargs timeout N), their options, and a path prefix.
-P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|time|nohup|nice|command|exec|env|sudo|xargs|timeout[[:space:]]+[0-9]+[a-z]?|-[^[:space:]]+)[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
+# (time nohup command exec; env sudo xargs nice timeout N, which may take options), and a path
+# prefix. 'command' takes no options here, so 'command -v curl' (existence check) stays clean.
+P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|time|nohup|command|exec|(env|sudo|xargs|nice)([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*|timeout([[:space:]]+-[^[:space:]]+([[:space:]]+[A-Z]+)?)*[[:space:]]+[0-9]+[a-z]?)[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
 # git invocation (optionally with a path prefix) with global options (-C dir, -c k=v, --opt[=v]).
 GIT='(^|[^A-Za-z0-9_.-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
 # Targets outside the repository (regex text: the $ must stay literal).

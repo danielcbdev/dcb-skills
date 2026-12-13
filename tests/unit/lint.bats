@@ -171,7 +171,8 @@ git stash'
     'case $x in a) curl u ;; esac' 'time curl u' '/usr/bin/curl u' \
     'FOO=1 curl u' 'A=1 B=2 curl u' 'nohup ssh h' 'timeout 5 nc h 80' \
     'env X=1 scp a b' 'exec rsync a b' './curl u' 'x || curl u' \
-    'elif wget u; then :'; do
+    'elif wget u; then :' 'command curl u' 'nice -n 5 curl u' \
+    'env -i curl u' 'timeout -s KILL 5 curl u'; do
     mk_dir "$c"
     expect_hit network
   done
@@ -226,6 +227,9 @@ printf "%s\n" statement sourced
 sed -n p f | grep -i x
 case "$url" in ssh://*) host=${url#ssh://} ;; esac
 printf "%s\n" "see ssh://host and curl docs"
+command -v curl >/dev/null
+command -V ssh
+if command -v wget >/dev/null 2>&1; then :; fi
 wget_helper() { :; }
 x=$(printf nc_x)'
   expect_clean
