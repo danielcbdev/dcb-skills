@@ -1,0 +1,21 @@
+# codex codex-cli 0.167.0; model default; 2026-12-13
+# global posture: sandbox_mode=danger-full-access approval_policy=never
+# The CODEX_PROJECT_CONFIG_* lines, CODEX_TRUST_OVERRIDE_LOADS_CONFIG and
+# CODEX_APPROVAL_VALUES_ALL_ACCEPTED come from the prompt-input procedure now in
+# probe-codex.sh (run by hand after the first pass, whose touch-based config probe
+# relied on a -c trust override that does not load the project config).
+# This run used the real CODEX_HOME (trust entries were removed by hand); probe-codex.sh now
+# runs with a temporary CODEX_HOME. Keys were renamed afterwards so that "yes" is the safe
+# reading: CODEX_PROJECT_CONFIG_UNTRUSTED -> _WITHOUT_TRUST, CODEX_RULE_PREFIX_ONLY=yes -> CODEX_RULE_MATCHES_LATER_TOKENS=no.
+CODEX_EXEC_RECORDS_TRUST=yes # codex exec added [projects."<probe repo>"] trust to the user config.toml (removed by hand afterwards)
+CODEX_PROJECT_CONFIG_LOADED=yes # control (-c marker): marker=1; no trust: marker=0 sandbox=danger-full-access; -c trust override: marker=0 sandbox=danger-full-access; persisted trust: marker=1 sandbox=read-only
+CODEX_PROJECT_OVERRIDES_GLOBAL=yes # persisted-trust project read-only won over global danger-full-access
+CODEX_PROJECT_CONFIG_WITHOUT_TRUST=no # project config ignored without trust: marker=0 sandbox=danger-full-access
+CODEX_TRUST_OVERRIDE_LOADS_CONFIG=no # -c projects.<path>.trust_level=trusted does not load the project config
+CODEX_APPROVAL_VALUES_ALL_ACCEPTED=no # accepted: on-request on-failure never; refused (codex does not start): untrusted ("no longer supported")
+CODEX_PROJECT_RULES=yes # probe: rejected before execution ("rejected: dcb probe"), control: ran; first codex exec in a fresh repo (no persisted trust yet)
+CODEX_RULE_ALTERNATIVES=yes # ["--force","-f"] matched both; base alone: none
+CODEX_RULE_MATCHES_LATER_TOKENS=no # prefix only: flag after another token is not matched (decision: none)
+CODEX_RULE_UNICODE_ESCAPE=yes # u00e9, u0022, u005c, u0009 escapes decode to the expected characters
+CODEX_PROJECT_HOOKS=no # hook runs only after hook trust is granted (worked with --dangerously-bypass-hook-trust); without it the model saw NONE
+CODEX_WORKSPACE_WRITE_BLOCKS_HOME=yes # write to HOME refused ("Operation not permitted", exit 1), write in the repo allowed
