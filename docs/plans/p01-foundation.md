@@ -36,7 +36,7 @@ See `docs/plans/00-roadmap.md` § Global constraints. In particular:
 
 **Interfaces:**
 - Produces: `skills/dcb-ai-setup/VERSION` containing `0.1.0-dev` (single line); later plans read it.
-- Produces: `make test` = `sh tests/lint.sh && bats tests/unit`; `make lint` = `shellcheck -s sh -e SC3043 $(git ls-files '*.sh' 'templates/common/githooks/*') && sh tests/lint.sh`.
+- Produces: `make test` = `sh tests/lint.sh && bats tests/unit`; `make lint` = `shellcheck -s sh -e SC3043 $(git ls-files '*.sh' '*/templates/common/githooks/*') && sh tests/lint.sh`.
 
 - [ ] **Step 1:** Write `LICENSE` (MIT, year 2026, holder as confirmed by the maintainer before this task; default `danielcbdev`).
 - [ ] **Step 2:** Write `.gitattributes`: `* text=auto eol=lf`, plus `*.png binary`, `*.jpg binary`.

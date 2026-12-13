@@ -40,7 +40,7 @@ jobs:
 
       - name: Shellcheck
         run: |
-          files=$(git ls-files '*.sh' 'templates/common/githooks/*')
+          files=$(git ls-files '*.sh' '*/templates/common/githooks/*')
           if [ -z "$files" ]; then
             echo "No shell files tracked; skipping shellcheck."
             exit 0
@@ -74,14 +74,42 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
+      # Git for Windows' ln -s copies by default; real symlinks keep the symlink tests honest
+      # (they skip when ln -s still cannot create one).
+      - name: Create native symlinks (Windows)
+        if: runner.os == 'Windows'
+        run: echo "MSYS=winsymlinks:nativestrict" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
+      - name: Assert LF line endings in the working tree
+        run: |
+          # Text files stored as LF (i/lf) must be checked out as LF (w/lf); binary
+          # (i/-text) and -text entries are ignored.
+          bad=$(git ls-files --eol | awk -F '\t' '{
+            split($1, m, " +")
+            if (m[1] == "i/lf" && m[2] != "w/lf" && m[3] !~ /-text/) print
+          }')
+          if [ -n "$bad" ]; then
+            echo "Text files whose working tree copy is not LF:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+
+      # The tag is mutable: pin the commit it must resolve to.
       - name: Install bats-core 1.11.0
+        env:
+          BATS_COMMIT: 5da66876b8b619235aee1eb3e54954eaca88059b
         run: |
           git clone --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
+          got=$(git -C "$RUNNER_TEMP/bats" rev-parse HEAD)
+          if [ "$got" != "$BATS_COMMIT" ]; then
+            echo "bats-core v1.11.0 resolved to $got, expected $BATS_COMMIT" >&2
+            exit 1
+          fi
           echo "$RUNNER_TEMP/bats/bin" >> "$GITHUB_PATH"
 
       - name: Tool versions
