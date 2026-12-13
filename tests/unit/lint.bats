@@ -166,9 +166,93 @@ git stash'
   esac
 }
 
+@test "network_detected_in_wider_command_positions" {
+  for c in 'if curl -fsS u; then :; fi' 'while ! wget u; do :; done' \
+    'case $x in a) curl u ;; esac' 'time curl u' '/usr/bin/curl u' \
+    'FOO=1 curl u' 'A=1 B=2 curl u' 'nohup ssh h' 'timeout 5 nc h 80' \
+    'env X=1 scp a b' 'exec rsync a b' './curl u' 'x || curl u' \
+    'elif wget u; then :'; do
+    mk_dir "$c"
+    expect_hit network
+  done
+}
+
+@test "git_network_and_ops_detected_with_paths_and_options" {
+  mk_dir '/usr/bin/git push --force'
+  expect_hit network
+  mk_dir './git fetch'
+  expect_hit network
+  mk_dir 'git -C d push'
+  expect_hit network
+  mk_dir 'git -c k=v push'
+  expect_hit network
+  mk_dir 'git --no-pager stash'
+  expect_hit git_ops
+  mk_dir 'true && git commit --no-verify'
+  expect_hit git_ops
+  mk_dir '/usr/bin/git config --global a b'
+  expect_hit git_global
+}
+
+@test "stat_and_source_detected_in_conditions" {
+  mk_dir 'if stat f; then :; fi'
+  expect_hit nonportable
+  mk_dir 'if source f; then :; fi'
+  expect_hit nonportable
+}
+
+@test "sed_in_place_detected_with_any_option_order" {
+  mk_dir 'sed -e s/a/b/ -i f'
+  expect_hit nonportable
+  mk_dir "sed 's/a/b/' -i f"
+  expect_hit nonportable
+  mk_dir 'sed -n -i.bak p f'
+  expect_hit nonportable
+  mk_dir 'sed s/a/b/ --in-place f'
+  expect_hit nonportable
+}
+
+@test "redirect_without_space_to_home_detected" {
+  mk_dir 'printf x >>"$HOME/x"'
+  expect_hit outside_root
+  mk_dir 'printf x >"${HOME}/x"'
+  expect_hit outside_root
+}
+
+@test "lint_no_false_positives_on_lookalikes" {
+  mk_dir 'git config --local x y
+statement=1
+printf "%s\n" statement sourced
+sed -n p f | grep -i x
+case "$url" in ssh://*) host=${url#ssh://} ;; esac
+printf "%s\n" "see ssh://host and curl docs"
+wget_helper() { :; }
+x=$(printf nc_x)'
+  expect_clean
+}
+
+@test "lint_default_dirs_resolve_relative_to_script_not_cwd" {
+  LAY="$(mktemp -d "$BATS_TEST_TMPDIR/layout dir.XXXXXX")"
+  mkdir -p "$LAY/tests" "$LAY/skills/s/scripts" "$LAY/skills/s/templates/common"
+  cp "$LINT" "$LAY/tests/lint.sh"
+  printf '%s\n' 'eval "$x"' > "$LAY/skills/s/scripts/a.sh"
+  cd /
+  run "$DCB_SH" "$LAY/tests/lint.sh"
+  [ "$status" -eq 1 ]
+  case "$output" in *"lint: eval: "*"/skills/s/scripts/a.sh:1: "*) : ;; *) false ;; esac
+  printf '%s\n' 'git push' > "$LAY/skills/s/templates/common/b.sh"
+  run "$DCB_SH" "$LAY/tests/lint.sh"
+  case "$output" in *"lint: network: "*"/templates/common/b.sh:1: "*) : ;; *) false ;; esac
+  cd "$LAY/tests"
+  run "$DCB_SH" lint.sh
+  [ "$status" -eq 1 ]
+}
+
 @test "lint_default_dirs_missing_is_ok" {
-  EMPTY="$(mktemp -d "$BATS_TEST_TMPDIR/cwd.XXXXXX")"
-  cd "$EMPTY"
-  run "$DCB_SH" "$LINT"
+  LAY="$(mktemp -d "$BATS_TEST_TMPDIR/layout dir.XXXXXX")"
+  mkdir -p "$LAY/tests"
+  cp "$LINT" "$LAY/tests/lint.sh"
+  run "$DCB_SH" "$LAY/tests/lint.sh"
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }

@@ -2,7 +2,8 @@
 # Repository lint: security gate for skill scripts.
 #
 # Usage: sh tests/lint.sh [DIR...]
-#   Default DIRs: skills/*/scripts skills/*/templates/common (missing ones are skipped).
+#   Default DIRs (relative to the repo root, i.e. the parent of this script's directory):
+#   skills/*/scripts skills/*/templates/common (missing ones are skipped).
 #   Scans *.sh files and extension-less files under any githooks/ directory.
 #   Lines whose first non-blank character is '#' are ignored.
 #   Output: "lint: <check>: <file>:<line>: <text>" per hit.
@@ -46,16 +47,23 @@ if [ "$DIRS_ARGS" -eq 1 ]; then
     scan_dir "$a"
   done
 else
-  for d in skills/*/scripts skills/*/templates/common; do
+  case $0 in
+    */*) SELF_DIR="${0%/*}" ;;
+    *) SELF_DIR=. ;;
+  esac
+  ROOT="$(cd "$SELF_DIR/.." && pwd)" || exit 3
+  for d in "$ROOT"/skills/*/scripts "$ROOT"/skills/*/templates/common; do
     [ -d "$d" ] || continue
     scan_dir "$d"
   done
 fi
 
-# Command position: line start, after ; | & ( ` {, or after then/do/else; optional wrappers.
-P='(^[0-9]+:|[;|&(`{]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else))[[:space:]]*((exec|command|xargs|env|sudo)[[:space:]]+)?'
-# git invocation with optional global options (-C dir, -c k=v, --opt[=v]).
-GIT='(^|[^A-Za-z0-9_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
+# Command position: line start, after ; | & ( ) ` { ! (case arm, negation), or after a shell
+# keyword (then do else if elif while until); then optional VAR=val assignments, wrapper words
+# (time nohup nice command exec env sudo xargs timeout N), their options, and a path prefix.
+P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|time|nohup|nice|command|exec|env|sudo|xargs|timeout[[:space:]]+[0-9]+[a-z]?|-[^[:space:]]+)[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
+# git invocation (optionally with a path prefix) with global options (-C dir, -c k=v, --opt[=v]).
+GIT='(^|[^A-Za-z0-9_.-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
 # Targets outside the repository (regex text: the $ must stay literal).
 # shellcheck disable=SC2016
 OUT='(\$HOME|\$\{HOME|~/|\$APPDATA|\$\{APPDATA)'
@@ -99,7 +107,7 @@ check_file() {
   report git_ops "${GIT}(stash|reset|rebase)([^A-Za-z0-9_-]|\$)" "$f"
   report git_ops '--no-verify' "$f"
   report git_global "${GIT}config[[:space:]]+([^;|&]*[[:space:]])?--(global|system)([^A-Za-z0-9_-]|\$)" "$f"
-  report nonportable '(^|[^A-Za-z0-9_])sed([[:space:]]+-[A-Za-z]+)*[[:space:]]+(-[A-Za-z]*i[A-Za-z]*|--in-place)([^A-Za-z0-9_-]|$)' "$f"
+  report nonportable '(^|[^A-Za-z0-9_])sed[[:space:]]+([^;|&]*[[:space:]])?(-[A-Za-z]*i[A-Za-z]*|--in-place)([^A-Za-z0-9_-]|$)' "$f"
   report nonportable '(^|[^A-Za-z0-9_])readlink[[:space:]]+-[A-Za-z]*f' "$f"
   report nonportable '(^|[^A-Za-z0-9_])realpath([^A-Za-z0-9_]|$)' "$f"
   report nonportable '(^|[^A-Za-z0-9_])grep([[:space:]]+-[A-Za-z]+)*[[:space:]]+(-[A-Za-z]*P|--perl-regexp)' "$f"
