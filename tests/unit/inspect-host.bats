@@ -51,7 +51,7 @@ stub_bin() {
   make_fake_home fake-home
   DCB_UNAME=Linux host
   [ "$status" -eq 0 ]
-  printf "%s\n" "$output" | grep -q -E "^host\.os="
+  need "host.os=linux"
   need "host.credential=aws"
   need "host.credential=gcloud-adc"
   need "host.agent=claude"
@@ -145,7 +145,7 @@ stub_bin() {
   printf '%s\n' '{}' > "$APPDATA/gcloud/application_default_credentials.json"
   DCB_UNAME=MINGW64_NT-10.0 host
   [ "$status" -eq 0 ]
-  printf "%s\n" "$output" | grep -q -E "^host\.os="
+  need "host.os=windows"
   need "host.credential=gcloud-adc"
   # The Linux-style path is not consulted on windows, the APPDATA one is not consulted on linux.
   DCB_UNAME=Linux host
@@ -171,7 +171,7 @@ stub_bin() {
   make_fake_home
   DCB_UNAME=Plan9 host
   [ "$status" -eq 0 ]
-  printf "%s\n" "$output" | grep -q -E "^host\.os="
+  need "host.os=unknown"
 }
 
 @test "host_missing_agents_ok" {
