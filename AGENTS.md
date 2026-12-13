@@ -4,7 +4,7 @@ Rules for agents working on this repository. It holds agent skills; the first is
 
 ## Invariants
 
-- Never commit or push to `main` or `develop`. Branch from `develop` and merge back to `develop`; `main` only receives releases. Details: `docs/plans/00-roadmap.md`.
+- Never commit directly to `main` or `develop`. Branch from `develop`; `develop` receives only approved `--no-ff` merges of feature branches; `main` receives only the release. Details: `docs/plans/00-roadmap.md`.
 - Skill scripts are POSIX `sh`: `#!/bin/sh` and `set -eu`. Forbidden: `eval`, arrays, `[[`, `sed -i`, `readlink -f`, `realpath`, `grep -P`, `stat`, `echo -e`/`echo -n`, `source`, `<<<`, `$'...'`, `find -print0`.
 - Skill scripts never use the network.
 - Never read secrets (`.env`, credential files).
