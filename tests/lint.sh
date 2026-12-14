@@ -3,8 +3,10 @@
 #
 # Usage: sh tests/lint.sh [DIR...]
 #   Default DIRs (relative to the repo root, i.e. the parent of this script's directory):
-#   skills/*/scripts skills/*/templates/common (missing ones are skipped).
-#   Scans *.sh files and extension-less files under any githooks/ directory.
+#   skills/*/scripts skills/*/templates/common tests/unit (missing ones are skipped).
+#   Scans *.sh files and extension-less files under any githooks/ directory. *.bats files get
+#   one check only (bats_negation): a line starting with '! ' must end in '|| false' (or
+#   'false; }'), because a negated command that is not the last of a test never fails it.
 #   Lines whose first non-blank character is '#' are ignored.
 #   Output: "lint: <check>: <file>:<line>: <text>" per hit.
 #   Exit: 0 clean, 1 at least one hit, 2 usage error (explicit DIR missing).
@@ -36,7 +38,9 @@ LIST="$TMP/files"
 ALL="$TMP/all"
 NUM="$TMP/num"
 HITS="$TMP/hits"
+BLIST="$TMP/bats-files"
 : > "$LIST"
+: > "$BLIST"
 
 # Dirs to scan.
 if [ "$#" -gt 0 ]; then
@@ -53,6 +57,7 @@ fi
 
 scan_dir() {
   find "$1" -type f -name '*.sh' >> "$LIST"
+  find "$1" -type f -name '*.bats' >> "$BLIST"
   find "$1" -type d -name githooks > "$TMP/hookdirs"
   while IFS= read -r g; do
     find "$g" -type f ! -name '*.*' >> "$LIST"
@@ -69,7 +74,7 @@ else
     *) SELF_DIR=. ;;
   esac
   ROOT="$(cd "$SELF_DIR/.." && pwd)" || exit 3
-  for d in "$ROOT"/skills/*/scripts "$ROOT"/skills/*/templates/common; do
+  for d in "$ROOT"/skills/*/scripts "$ROOT"/skills/*/templates/common "$ROOT"/tests/unit; do
     [ -d "$d" ] || continue
     scan_dir "$d"
   done
@@ -162,10 +167,32 @@ check_file() {
   report outside_root "${P}(mkdir|cp|mv|touch|tee|ln|install|rm|rmdir|dd)([[:space:]][^;|&]*)?(${OUTVAR}|[[:space:]\"'=]~/)" "$f"
 }
 
+# check_bats <file>: a line that starts with "! " must end in "|| false" (or "false; }").
+check_bats() {
+  f="$1"
+  rc=0
+  grep -n '' "$f" > "$ALL" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    printf 'lint: cannot read: %s\n' "$f" >&2
+    exit 3
+  fi
+  rc=0
+  grep -E '^[0-9]+:[[:space:]]*! ' "$ALL" > "$HITS" || rc=$?
+  [ "$rc" -le 1 ] || exit 3
+  rc=0
+  grep -Ev '(\|\| false|false; \})[[:space:]]*$' "$HITS" > "$NUM" || rc=$?
+  [ "$rc" -le 1 ] || exit 3
+  report bats_negation '^' "$f"
+}
+
 sort -u "$LIST" > "$TMP/sorted"
 while IFS= read -r file; do
   check_file "$file"
 done < "$TMP/sorted"
+sort -u "$BLIST" > "$TMP/bsorted"
+while IFS= read -r file; do
+  check_bats "$file"
+done < "$TMP/bsorted"
 
 [ "$FOUND" -eq 0 ] || exit 1
 exit 0

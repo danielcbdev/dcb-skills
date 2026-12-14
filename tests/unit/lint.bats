@@ -337,3 +337,38 @@ expect_cleans() {
   mk_dir 'x=${0%/*}'
   expect_clean
 }
+
+# A bare "! cmd" that is not the last command of a bats test never fails the test
+# (errexit ignores negated commands), so the lint requires an explicit "|| false".
+@test "bats_bare_negation_detected" {
+  LDIR="$(mktemp -d "$BATS_TEST_TMPDIR/lint dir.XXXXXX")"
+  printf '@test "t" {\n  ! grep -q x f\n  true\n}\n' > "$LDIR/x.bats"
+  run "$DCB_SH" "$LINT" "$LDIR"
+  [ "$status" -eq 1 ]
+  case "$output" in
+    *"lint: bats_negation: $LDIR/x.bats:2: "*) : ;;
+    *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
+  esac
+}
+
+@test "bats_guarded_negation_is_clean" {
+  LDIR="$(mktemp -d "$BATS_TEST_TMPDIR/lint dir.XXXXXX")"
+  {
+    printf '@test "t" {\n'
+    printf '  ! grep -q x f || false\n'
+    printf '  ! grep -q x f | grep y || false\n'
+    printf '  ! grep -q x f || { echo "found"; false; }\n'
+    printf '  run ! grep -q x f\n'
+    printf '  # ! commented out\n'
+    printf '  [ "$a" != x ]\n'
+    printf '}\n'
+  } > "$LDIR/x.bats"
+  run "$DCB_SH" "$LINT" "$LDIR"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "bats_negation_default_scan_covers_unit_tests" {
+  run "$DCB_SH" "$LINT"
+  [ "$status" -eq 0 ]
+}

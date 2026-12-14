@@ -29,7 +29,7 @@ ignore() {
   printf '%s/.cursorignore' "$OUT"
 }
 
-@test "gen_cursor_never_writes_cli_json" {
+@test "gen_cursor_writes_no_cli_json" {
   gen
   [ "$status" -eq 0 ]
   need "gap cursor cli-shell-deny"
@@ -81,11 +81,12 @@ ignore() {
   [ ! -e "$OUT/.cursor" ]
 }
 
-@test "gen_cursor_hooks_json_valid_and_exact" {
+@test "gen_cursor_hook_uses_session_start_json" {
   gen
   [ "$status" -eq 0 ]
   need "wrote .cursor/hooks.json"
   lack "gap cursor project-hooks"
+  grep -q -x -F '        "command": "sh docs/ai/hooks/session-start.sh --json"' "$(hooks)"
   cat > "$BATS_TEST_TMPDIR/expected.json" << 'EOT'
 {
   "version": 1,

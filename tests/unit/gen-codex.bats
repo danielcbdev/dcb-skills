@@ -54,8 +54,8 @@ rules() {
   grep -q -x -F 'sandbox_mode = "workspace-write"' "$(config)"
   grep -q -x -F '[sandbox_workspace_write]' "$(config)"
   grep -q -x -F 'network_access = false' "$(config)"
-  ! grep -q 'danger-full-access' "$(config)"
-  ! grep -q 'never' "$(config)"
+  ! grep -q 'danger-full-access' "$(config)" || false
+  ! grep -q 'never' "$(config)" || false
 }
 
 @test "gen_codex_config_matches_spec_06_exactly" {
@@ -76,17 +76,23 @@ EOF
 @test "gen_codex_output_parses" {
   gen
   [ "$status" -eq 0 ]
-  if command -v python3 > /dev/null 2>&1 && python3 -c 'import tomllib' 2> /dev/null; then
-    python3 -c 'import tomllib,sys; tomllib.load(open(sys.argv[1],"rb"))' "$(config)"
-  else
-    skip "python3 with tomllib is not available"
-  fi
   while IFS= read -r line; do
     case "$line" in
       '#'*) continue ;;
     esac
     printf '%s\n' "$line" | grep -q -E "$RULE_RE" || { echo "bad rule line: $line"; false; }
   done < "$(rules)"
+  if command -v python3 > /dev/null 2>&1 && python3 -c 'import tomllib' 2> /dev/null; then
+    run python3 -c 'import tomllib,sys
+d = tomllib.load(open(sys.argv[1], "rb"))
+print(d["approval_policy"])
+print(d["sandbox_mode"])
+print(d["sandbox_workspace_write"]["network_access"])' "$(config)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(printf 'on-request\nworkspace-write\nFalse')" ]
+  else
+    skip "python3 with tomllib is not available"
+  fi
 }
 
 @test "gen_codex_rules_lines_match_the_pattern_without_python" {
@@ -135,7 +141,7 @@ EOF
   [ -f "$(rules)" ]
 }
 
-@test "gen_codex_never_writes_hooks_json" {
+@test "gen_codex_writes_no_hooks_json" {
   gen
   [ "$status" -eq 0 ]
   need "gap codex project-hooks"
@@ -179,7 +185,7 @@ EOF
   grep -q -x -F 'prefix_rule(pattern=["x", "y.z-w_v", "--force"], decision="forbidden", justification="dcb policy: forbid_command")' "$(rules)"
   # runs of spaces collapse: no empty token
   grep -q -x -F 'prefix_rule(pattern=["./run.sh", "arg=1:2", "--x@y"], decision="forbidden", justification="dcb policy: forbid_command")' "$(rules)"
-  ! grep -q -F '""' "$(rules)"
+  ! grep -q -F '""' "$(rules)" || false
   while IFS= read -r line; do
     case "$line" in
       '#'*) continue ;;
@@ -211,7 +217,7 @@ EOF
   gen
   [ "$status" -eq 0 ]
   for f in "$(config)" "$(rules)"; do
-    ! grep -q "$(printf '\r')" "$f"
+    ! grep -q "$(printf '\r')" "$f" || false
     [ "$(tail -c 1 "$f" | od -An -tx1 | tr -d ' ')" = "0a" ]
   done
   case "$(uname -s)" in
@@ -286,7 +292,7 @@ EOF
   gen
   [ "$status" -eq 0 ]
   grep -q -x -F 'approval_policy = "on-request"' "$(config)"
-  ! grep -q -x 'old' "$(rules)"
+  ! grep -q -x 'old' "$(rules)" || false
 }
 
 @test "gen_codex_leaves_no_codex_directory_when_the_write_fails" {

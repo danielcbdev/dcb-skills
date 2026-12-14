@@ -37,7 +37,7 @@ REPO_FIXTURES="empty node-vercel python-fly flutter-firebase go-plain existing-a
 
 @test "make_fake_home_leaves_no_placeholder_and_plants_canary" {
   make_fake_home fake-home
-  ! grep -r -l -F '@@CANARY@@' "$HOME" "$APPDATA"
+  ! grep -r -l -F '@@CANARY@@' "$HOME" "$APPDATA" || false
   [ -n "$CANARY" ]
   grep -q -F "$CANARY" "$HOME/.aws/credentials"
   grep -q -F "$CANARY" "$HOME/.codex/config.toml"
@@ -82,7 +82,7 @@ REPO_FIXTURES="empty node-vercel python-fly flutter-firebase go-plain existing-a
 @test "env_example_has_no_canary" {
   make_repo node-vercel
   [ -f "$REPO/.env.example" ]
-  ! grep -q -F "$CANARY" "$REPO/.env.example"
+  ! grep -q -F "$CANARY" "$REPO/.env.example" || false
 }
 
 @test "tracked_secret_env_is_tracked" {
