@@ -22,8 +22,8 @@
 #   - the policy is copied once and validated first; an invalid policy exits 1 and writes nothing;
 #   - "claude" not in the agent list: prints "skip claude not-configured", writes nothing, exit 0;
 #   - OUTDIR must be an existing directory and not a symlink, and .claude/settings.json must have
-#     no symlinked component (dcb_is_safe_path); otherwise exit 1 and nothing is written;
-#   - the file is written to a temporary file in the same directory and moved into place (0644);
+#     no symlinked component and not be a non-regular file; otherwise exit 1 and nothing is
+#     written; the write itself (temporary file, mv, 0644, cleanup) is lib/gen.sh dcb_gen_write;
 #   - on success prints "wrote .claude/settings.json", then the gap lines.
 # Output: LF only, 2-space indentation, trailing newline, deterministic. Values only come from the
 # validated policy readers and always go through dcb_json_escape.
@@ -53,6 +53,9 @@ export DCB_LIB
 # shellcheck source=lib/capabilities.sh
 # shellcheck disable=SC1091
 . "$DCB_LIB/capabilities.sh"
+# shellcheck source=lib/gen.sh
+# shellcheck disable=SC1091
+. "$DCB_LIB/gen.sh"
 
 LC_ALL=C
 export LC_ALL
@@ -62,27 +65,13 @@ if [ "$#" -ne 2 ]; then
 fi
 policy=$1
 outdir=$2
-# A leading "-" must not read as an option, and trailing slashes must not hide a symlink from the
-# -L test below ("/" itself stays).
-case $outdir in
-  /*) ;;
-  *) outdir=./$outdir ;;
-esac
-while :; do
-  case $outdir in
-    ?*/) outdir=${outdir%/} ;;
-    *) break ;;
-  esac
-done
 
 tmp=$(dcb_tmpdir) || exit 1
 case $tmp in
   /*) ;;
   *) tmp=$PWD/$tmp ;;
 esac
-made_dir=0
-finished=0
-trap 'rm -rf "$tmp"; if [ "$made_dir" -eq 1 ] && [ "$finished" -eq 0 ]; then rmdir "$outdir/.claude" 2> /dev/null || :; fi' EXIT
+trap 'rm -rf "$tmp"; dcb_gen_cleanup' EXIT
 trap 'exit 1' HUP INT TERM
 
 # The policy is copied once; the copy is what gets validated and read (no TOCTOU).
@@ -96,14 +85,8 @@ if ! grep -q -x -F -e claude "$tmp/agents"; then
   exit 0
 fi
 
-# Output location: checked before anything is written.
-if [ ! -d "$outdir" ] || [ -L "$outdir" ]; then
-  dcb_die "gen-claude: OUTDIR must be an existing directory and not a symlink"
-fi
-dcb_is_safe_path "$outdir" .claude/settings.json || dcb_die "gen-claude: unsafe output path .claude/settings.json"
-if [ -d "$outdir/.claude/settings.json" ]; then
-  dcb_die "gen-claude: .claude/settings.json is a directory"
-fi
+# Output location: checked before anything is written (lib/gen.sh).
+dcb_gen_check "$outdir" .claude/settings.json || exit 1
 
 # add_deny ENTRY: append one deny entry, JSON-escaped, to the raw list.
 add_deny() {
@@ -217,29 +200,7 @@ EOF_ASK
   printf '}\n'
 } > "$tmp/settings.json" || exit 1
 
-if [ ! -e "$outdir/.claude" ]; then made_dir=1; fi
-mkdir -p "$outdir/.claude" || dcb_die "gen-claude: cannot create .claude"
-# Checked again now that the directory exists: no component may be a symlink.
-dcb_is_safe_path "$outdir" .claude/settings.json || dcb_die "gen-claude: unsafe output path .claude/settings.json"
-want=$(cd "$outdir" && pwd -P) || dcb_die "gen-claude: cannot enter OUTDIR"
-want=${want%/}
-# Write from inside .claude with relative names: the directory entered must be the one just
-# checked (no component swapped for a symlink in between), and the file replaced must be regular.
-(
-  t=""
-  trap 'if [ -n "$t" ]; then rm -f "$t"; fi' EXIT
-  cd "$outdir/.claude" || exit 1
-  [ "$(pwd -P)" = "$want/.claude" ] || exit 1
-  if [ -e settings.json ] || [ -L settings.json ]; then
-    if [ -L settings.json ] || [ ! -f settings.json ]; then exit 1; fi
-  fi
-  t=$(mktemp ./.settings.json.XXXXXX) || exit 1
-  cat "$tmp/settings.json" > "$t" || exit 1
-  chmod 0644 "$t" || exit 1
-  mv -f "$t" ./settings.json || exit 1
-  t=""
-) || dcb_die "gen-claude: cannot write .claude/settings.json"
-finished=1
+dcb_gen_write "$outdir" .claude/settings.json 0644 < "$tmp/settings.json" || exit 1
 
 printf 'wrote .claude/settings.json\n'
 for _g in $gaps; do
