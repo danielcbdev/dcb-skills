@@ -58,6 +58,9 @@ case "$root/" in "$stage/"*) dcb_die 'apply: root must be outside staging' ;; es
 # Use the supplied worktree, even when invoked from a Git hook or another repository.
 dcb_git_use_worktree_environment
 dcb_git_has_worktree_marker "$root" || dcb_die 'apply: root must be the repository top level'
+if [ -d "$root/.git" ]; then
+  dcb_is_artifact_file "$root/.git" config || dcb_die 'apply: unsafe local Git config destination'
+fi
 export DCB_GIT_ROOT="$root"
 git_root=$(dcb_repo_root "$root") || exit 1
 [ "$git_root" = "$root" ] || dcb_die 'apply: root must be the repository top level'

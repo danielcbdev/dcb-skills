@@ -129,19 +129,20 @@ dcb_git_branch_commit() (
 )
 
 # --local writes to the common repository config, including from a linked worktree.
-# Ask Git for that exact path and inspect the leaf and lock without opening either.
+# Resolve only the common directory so a symlink at the config or lock leaf can
+# be detected before Git opens the path for writing.
 dcb_git_safe_local_config() (
-  destination=$(dcb_git rev-parse --path-format=absolute --git-path config && printf '.') || return 1
+  common_dir=$(dcb_git rev-parse --path-format=absolute --git-common-dir && printf '.') || return 1
   newline='
 '
-  destination=${destination%"$newline."}
+  common_dir=${common_dir%"$newline."}
   cr=$(printf '\r')
-  case $destination in
+  case $common_dir in
     *"$newline"* | *"$cr"*) return 1 ;;
-    /*/config | [A-Za-z]:/*/config) ;;
+    /* | [A-Za-z]:/*) ;;
     *) return 1 ;;
   esac
-  parent=$(dcb_physical_dir "${destination%/*}") || return 1
+  parent=$(dcb_physical_dir "$common_dir") || return 1
   dcb_is_artifact_file "$parent" config &&
     dcb_is_artifact_file "$parent" config.lock &&
     [ ! -e "$parent/config.lock" ] || return 1

@@ -686,7 +686,8 @@ EOF
 @test "apply_refuses_a_symlinked_local_config_before_publishing" {
   stage_all
   config="$REPO/.git/config"
-  outside="$BATS_TEST_TMPDIR/scratch metadata config"
+  mkdir "$BATS_TEST_TMPDIR/scratch metadata"
+  outside="$BATS_TEST_TMPDIR/scratch metadata/config"
   mv "$config" "$outside"
   cp "$outside" "$outside.before"
   ln -s "$outside" "$config" 2>/dev/null || skip 'symlinks are not available'
@@ -718,7 +719,8 @@ EOF
   git -C "$main" worktree add --detach "$REPO" HEAD
   stage_all
   config="$main/.git/config"
-  outside="$BATS_TEST_TMPDIR/common scratch config"
+  mkdir "$BATS_TEST_TMPDIR/common scratch metadata"
+  outside="$BATS_TEST_TMPDIR/common scratch metadata/config"
   mv "$config" "$outside"
   cp "$outside" "$outside.before"
   ln -s "$outside" "$config" 2>/dev/null || skip 'symlinks are not available'
@@ -727,6 +729,58 @@ EOF
   [ "$status" -eq 1 ]
   [ -L "$config" ]
   cmp "$outside" "$outside.before"
+  [ ! -e "$REPO/.githooks" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_refuses_direct_symlinked_local_config_before_git_discovery" {
+  mkdir "$BATS_TEST_TMPDIR/scratch metadata" "$BATS_TEST_TMPDIR/git recorder"
+  config="$REPO/.git/config"
+  outside="$BATS_TEST_TMPDIR/scratch metadata/config"
+  mv "$config" "$outside"
+  ln -s "$outside" "$config" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$config" ] || skip 'symlinks are not available'
+  export FIXTURE_GIT_LOG="$BATS_TEST_TMPDIR/git discovery log"
+  cat > "$BATS_TEST_TMPDIR/git recorder/git" <<'SH'
+#!/bin/sh
+printf '%s\n' 'git called' > "$FIXTURE_GIT_LOG"
+exit 1
+SH
+  chmod +x "$BATS_TEST_TMPDIR/git recorder/git"
+  PATH="$BATS_TEST_TMPDIR/git recorder:$PATH" plan
+  [ "$status" -eq 1 ]
+  [ ! -e "$FIXTURE_GIT_LOG" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_refuses_an_existing_local_config_lock_before_publishing" {
+  stage_all
+  config="$REPO/.git/config"
+  lock="$REPO/.git/config.lock"
+  cp "$config" "$STAGE/config-before"
+  printf 'fixture lock\n' > "$lock"
+  apply --enable-hooks
+  [ "$status" -eq 1 ]
+  cmp "$config" "$STAGE/config-before"
+  [ "$(cat "$lock")" = 'fixture lock' ]
+  [ ! -e "$REPO/.githooks" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_refuses_a_symlinked_local_config_lock_before_publishing" {
+  stage_all
+  config="$REPO/.git/config"
+  lock="$REPO/.git/config.lock"
+  cp "$config" "$STAGE/config-before"
+  outside="$BATS_TEST_TMPDIR/scratch config.lock"
+  printf 'fixture lock\n' > "$outside"
+  ln -s "$outside" "$lock" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$lock" ] || skip 'symlinks are not available'
+  apply --enable-hooks
+  [ "$status" -eq 1 ]
+  cmp "$config" "$STAGE/config-before"
+  [ -L "$lock" ]
+  [ "$(cat "$outside")" = 'fixture lock' ]
   [ ! -e "$REPO/.githooks" ]
   [ ! -e "$STAGE/.orig" ]
 }
