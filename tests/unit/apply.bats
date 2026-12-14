@@ -569,3 +569,38 @@ EOF
   [ "$(git -C "$REPO" config --local --get core.hooksPath)" = .githooks ]
   [ "$(git -C "$REPO" config --get core.hooksPath)" = '' ]
 }
+
+@test "apply_preserves_default_exe_hooks_for_git_for_windows" {
+  stage_all
+  printf 'synthetic Windows hook fixture\n' > "$REPO/.git/hooks/post-checkout.exe"
+  DCB_UNAME=MINGW64_NT-10.0 apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_preserves_additional_exe_hooks_for_git_for_windows" {
+  stage_all
+  mkdir "$REPO/.githooks"
+  printf 'synthetic Windows hook fixture\n' > "$REPO/.githooks/post-checkout.exe"
+  DCB_UNAME=MINGW64_NT-10.0 apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'additional executable Git hook post-checkout.exe'* ]]
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_preserves_exe_sibling_of_a_generated_hook_for_git_for_windows" {
+  stage_all
+  mkdir "$REPO/.githooks"
+  printf 'synthetic Windows hook fixture\n' > "$REPO/.githooks/pre-push.exe"
+  DCB_UNAME=MINGW64_NT-10.0 apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'created .githooks/pre-push'
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'additional executable Git hook pre-push.exe'* ]]
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}

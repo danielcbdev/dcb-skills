@@ -349,21 +349,29 @@ p4-post-changelist p4-pre-submit post-index-change'
 
 hooks_dir_clear() {
   [ -e "$1" ] || return 0
-  if ! [ -d "$1" ] || ! [ -x "$1" ]; then
+  hook_os=$(dcb_os)
+  if ! [ -d "$1" ] || { [ "$hook_os" != windows ] && ! [ -x "$1" ]; }; then
     dcb_log warn 'apply: cannot inspect Git hooks directory'
     return 1
   fi
   for hook_name in $git_hooks; do
-    case $2:$hook_name in
-      additional:pre-commit | additional:pre-push | additional:pre-merge-commit) continue ;;
-    esac
-    # Both tests follow symlinks, just as Git does when running its hooks.
-    if [ -f "$1/$hook_name" ] && [ -x "$1/$hook_name" ]; then
-      if [ "$2" = additional ]; then
-        dcb_log warn "apply: additional executable Git hook $hook_name leaves current configuration in place"
-      fi
-      return 1
+    # Git for Windows also resolves the .exe suffix. It may see a hook even when
+    # the shell does not report Unix execute bits. Keep the exemption for the
+    # three generated filenames exact so it cannot hide a possible fallback.
+    if [ "$hook_os" = windows ] && [ -f "$1/$hook_name.exe" ]; then
+      hook_name="$hook_name.exe"
+    else
+      case $2:$hook_name in
+        additional:pre-commit | additional:pre-push | additional:pre-merge-commit) continue ;;
+      esac
+      # Both file tests follow symlinks, just as Git does when running its hooks.
+      [ -f "$1/$hook_name" ] || continue
+      [ "$hook_os" = windows ] || [ -x "$1/$hook_name" ] || continue
     fi
+    if [ "$2" = additional ]; then
+      dcb_log warn "apply: additional executable Git hook $hook_name leaves current configuration in place"
+    fi
+    return 1
   done
   return 0
 }
