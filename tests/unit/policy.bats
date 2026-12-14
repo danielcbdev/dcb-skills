@@ -85,10 +85,10 @@ write_conf() {
   printf '%s\n' "$output" | grep -qxF 'git push origin HEAD:main'
 }
 
-@test "base_commands_without_branches_is_ten_lines" {
+@test "base_commands_without_branches_is_eleven_lines" {
   pol dcb_policy_base_commands
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 10 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 11 ]
 }
 
 # Spec 04 "Fixed base" lists, copied verbatim, in spec order.
@@ -102,6 +102,7 @@ git push --force-with-lease
 git push --no-verify
 git commit --no-verify
 git commit -n
+git merge --no-verify
 git reset --hard
 git clean -f
 git clean -fd
@@ -302,7 +303,7 @@ has() {
   conf_add 'secret_path = ../x'
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'invalid secret_path'
+  has 'secret_path must be a canonical relative path: ../x'
 }
 
 @test "policy_rejects_absolute_secret_path" {
@@ -318,7 +319,40 @@ has() {
   conf_add 'secret_path = a//b'
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'invalid secret_path'
+  has 'secret_path must be a canonical relative path: a//b'
+}
+
+# One message for every non-canonical shape: the canonical-path check decides, not substrings.
+@test "policy_secret_path_dot_dot_and_slash_forms_share_the_canonical_message" {
+  for v in '//' '..' 'a/../b' '../x' 'a//b' '//x'; do
+    new_conf
+    conf_add "secret_path = $v"
+    validate "$CONF"
+    [ "$status" -eq 1 ] || { echo "accepted: $v"; false; }
+    has "secret_path must be a canonical relative path: $v"
+  done
+}
+
+@test "policy_secret_path_dot_dot_inside_a_component_is_accepted" {
+  for v in 'a..b' '..a' 'a../b' 'x/..y/z'; do
+    new_conf
+    conf_add "secret_path = $v"
+    validate "$CONF"
+    [ "$status" -eq 0 ] || { echo "rejected: $v"; echo "$output"; false; }
+  done
+}
+
+@test "policy_secret_path_keeps_its_own_message_for_absolute_and_charset" {
+  new_conf
+  conf_add 'secret_path = /etc/x'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid secret_path (letters, digits and - _ . / * only; relative)'
+  new_conf
+  conf_add 'secret_path = a b'
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'invalid secret_path (letters, digits and - _ . / * only; relative)'
 }
 
 @test "policy_rejects_non_canonical_secret_paths" {
@@ -432,7 +466,7 @@ has() {
   conf_add 'colour = red'
   validate "$CONF"
   has 'policy.conf:'
-  ! printf '%s\n' "$output" | grep -F -q -- "$BATS_TEST_TMPDIR"
+  ! printf '%s\n' "$output" | grep -F -q -- "$BATS_TEST_TMPDIR" || false
 }
 
 @test "policy_owner_length_in_chars" {

@@ -65,7 +65,7 @@ agent = cursor
 | Charset | Allowed | Why |
 |---|---|---|
 | **command** (`verify`, `forbid_command`) | ASCII letters, digits, space, and `- _ . / : = @ + , %` | No quotes, backticks, `$`, `;`, `\|`, `&`, `<`, `>`, `\`, `*`, `?`, `(`, `)`, `{`, `}`, `[`, `]`, `!`, `#`, `'`, `"`: no value can close a JSON/TOML string, open a subshell or become an unexpected wildcard. Tokens are separated by one or more spaces; generators normalize to one space. |
-| **path** (`secret_path`) | ASCII letters, digits and `- _ . / *` | Simple glob, always a canonical relative path: no `..` or `.` component (so no leading `./`), no leading `/`, no trailing `/`, no `//`. Error `secret_path must be a canonical relative path: <value>`. Write a directory as `dir/**`, not `dir/`. |
+| **path** (`secret_path`) | ASCII letters, digits and `- _ . / *` | Simple glob, always a canonical relative path: no `..` or `.` component (so no leading `./`; a name such as `a..b` is fine, only a whole component counts), no leading `/`, no trailing `/`, no `//`. Error `secret_path must be a canonical relative path: <value>` for `..`, `.`, empty-component and `//` forms; a leading single `/` or a character outside the set gives `invalid secret_path (letters, digits and - _ . / * only; relative)`. Write a directory as `dir/**`, not `dir/`. |
 | **free text** (`owner`, `production`, `forbid_rule`) | any printable UTF-8; `owner` ≤ 80 characters and ≤ 160 bytes, each `production` and `forbid_rule` value ≤ 120 characters and ≤ 240 bytes, at most 10 values each (exact duplicates, which are ignored, do not count) | Goes only into Markdown documents, escaped by the renderer. Never enters JSON/TOML/Starlark/sh. Over the limit ⇒ error `<key> value longer than 120 characters`, `<key> value longer than 240 bytes`, `owner longer than 160 bytes` or `more than 10 <key> values`. |
 
 If the user needs a command outside the charset (e.g. with quotes), the skill explains that it cannot become a technical block and offers to record it as `forbid_rule`.
@@ -82,6 +82,7 @@ git push --force-with-lease
 git push --no-verify
 git commit --no-verify
 git commit -n
+git merge --no-verify
 git reset --hard
 git clean -f
 git clean -fd

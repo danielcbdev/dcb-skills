@@ -90,7 +90,7 @@ EOF
   gen
   [ "$status" -eq 0 ]
   [ "$(grep -c '"allow"' "$(settings)")" -eq 0 ]
-  ! grep -q -i allow "$(settings)"
+  ! grep -q -i allow "$(settings)" || false
 }
 
 @test "gen_claude_output_is_valid_json_with_hostile_values" {
@@ -108,9 +108,9 @@ EOF
   gen
   [ "$status" -eq 0 ]
   json_valid "$(settings)"
-  ! grep -q -i allow "$(settings)"
+  ! grep -q -i allow "$(settings)" || false
   # no comma before a closing bracket or brace
-  ! tr -d '\n ' < "$(settings)" | grep -q -E ',[]}]'
+  ! tr -d '\n ' < "$(settings)" | grep -q -E ',[]}]' || false
 }
 
 @test "gen_respects_capabilities" {
@@ -120,8 +120,8 @@ EOF
   [ "$status" -eq 0 ]
   need "wrote .claude/settings.json"
   need "gap claude sessionstart-hook"
-  ! grep -q '"hooks"' "$(settings)"
-  ! grep -q 'SessionStart' "$(settings)"
+  ! grep -q '"hooks"' "$(settings)" || false
+  ! grep -q 'SessionStart' "$(settings)" || false
   json_valid "$(settings)"
 }
 
@@ -138,10 +138,10 @@ EOF
   need "gap claude read-deny"
   need "gap claude ask-edit"
   lack "gap claude sessionstart-hook"
-  ! grep -q 'Bash(' "$(settings)"
-  ! grep -q 'Read(' "$(settings)"
-  ! grep -q 'Edit(' "$(settings)"
-  ! grep -q '"ask"' "$(settings)"
+  ! grep -q 'Bash(' "$(settings)" || false
+  ! grep -q 'Read(' "$(settings)" || false
+  ! grep -q 'Edit(' "$(settings)" || false
+  ! grep -q '"ask"' "$(settings)" || false
   grep -q '"hooks"' "$(settings)"
   json_valid "$(settings)"
 }
@@ -156,8 +156,8 @@ EOF
   has_line '      "Bash(git push * -f*)",'
   has_line '      "Bash(git clean * -f*)",'
   # not a fixed flag: no mid-wildcard variant
-  ! grep -q -F 'git clean * -fd' "$(settings)"
-  ! grep -q -F 'fly * deploy' "$(settings)"
+  ! grep -q -F 'git clean * -fd' "$(settings)" || false
+  ! grep -q -F 'fly * deploy' "$(settings)" || false
 }
 
 @test "gen_claude_midwildcard_off_by_capability" {
@@ -166,7 +166,7 @@ EOF
   gen_copy
   [ "$status" -eq 0 ]
   need "gap claude bash-deny-midwildcard"
-  ! grep -q -F 'git push * --force*' "$(settings)"
+  ! grep -q -F 'git push * --force*' "$(settings)" || false
   has_line '      "Bash(git push --force)",'
 }
 
@@ -276,8 +276,8 @@ EOF
   gen
   [ "$status" -eq 0 ]
   # LF only, trailing newline, 2-space indentation (no tabs)
-  ! grep -q "$(printf '\r')" "$(settings)"
-  ! grep -q "$(printf '\t')" "$(settings)"
+  ! grep -q "$(printf '\r')" "$(settings)" || false
+  ! grep -q "$(printf '\t')" "$(settings)" || false
   [ "$(tail -c 1 "$(settings)" | od -An -tx1 | tr -d ' ')" = "0a" ]
   # key order: $schema, permissions (deny, then ask), hooks
   keys="$(grep -n -E '^  "|^    "(deny|ask)"' "$(settings)" | cut -d: -f2- | tr -d ' ' | tr '\n' ' ')"
@@ -396,6 +396,9 @@ EOF
       "Bash(git commit -n)",
       "Bash(git commit -n *)",
       "Bash(git commit * -n*)",
+      "Bash(git merge --no-verify)",
+      "Bash(git merge --no-verify *)",
+      "Bash(git merge * --no-verify*)",
       "Bash(git reset --hard)",
       "Bash(git reset --hard *)",
       "Bash(git reset * --hard*)",
@@ -450,6 +453,6 @@ EOF
   printf 'old\n' > "$OUT/.claude/settings.json"
   gen
   [ "$status" -eq 0 ]
-  ! grep -q '^old$' "$(settings)"
+  ! grep -q '^old$' "$(settings)" || false
   json_valid "$(settings)"
 }
