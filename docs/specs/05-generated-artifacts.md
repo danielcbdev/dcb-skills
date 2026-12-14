@@ -199,7 +199,7 @@ If the file exists it is class `block`: the delimited block is appended (or repl
 |---|---|
 | `.githooks/dcb-protected-branches` | `protected_branch` values |
 | `.githooks/dcb-secret-paths` | `secret_path` values |
-| `.githooks/dcb-secret-exceptions` | `.env.example`, `.env.sample`, `.env.template` |
+| `.githooks/dcb-secret-exceptions` | `.env.example`, `.env.sample`, `.env.template`, minus any overridden by an explicit `secret_path` (item 2) |
 
 `pre-commit`:
 1. Blocks the commit if the current branch is listed in `dcb-protected-branches`.
