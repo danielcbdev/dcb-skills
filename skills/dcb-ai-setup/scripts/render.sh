@@ -26,15 +26,18 @@
 #   Any other "@@...@@", and any "@@" left unpaired, is "unknown marker".
 #
 # Values are data. Each value is cleaned (C0 controls, DEL and C1 controls U+0080-U+009F become a
-# space; other bytes, including invalid UTF-8, pass through) and Markdown-escaped like
-# dcb_md_escape: backslash first, then ] ` * _ [ < > |. The substituted text is never scanned for
-# Also escaped: a leading # - + = and the . or ) after a leading run of digits (a value cannot
-# start a heading, rule or list), and ~ everywhere. A marker written directly in backticks in the
-# template (`@@k@@`) inserts the value verbatim for restricted-charset keys (none can hold a
-# backtick) and is an error for owner, production and forbid_rule ("free-text key inside code
-# span"). The substituted text is never scanned for
-# markers again, so a value that contains "@@owner@@" is printed literally. Values never reach a
-# shell or an awk program: they travel through a temporary file read by awk.
+# space; other bytes, including invalid UTF-8, pass through) and then Markdown-escaped:
+#   - the dcb_md_escape set (R3): a backslash before each of \ ] ` * _ [ < > |;
+#   - block starters (R10): a leading # - + = (after any spaces) and the . or ) that follows a
+#     leading run of digits, so a value cannot start a heading, rule or list;
+#   - ~ everywhere (strikethrough).
+# Code spans (R11): a marker written directly between backticks in the template (`@@k@@`) inserts
+# the value verbatim for restricted-charset keys (none of their charsets can hold a backtick) and
+# is an error for owner, production and forbid_rule ("free-text key inside code span"). The
+# derived values protected_branches_inline and verify_or_none are verbatim too.
+# Values are never re-scanned: the output is built left to right from the template text, so a
+# value that contains "@@owner@@" is printed literally. Values never reach a shell or an awk
+# program: they travel through a temporary file read by awk.
 #
 # Output: the rendered text on stdout, one LF per line (a template without a final newline gets
 # one). Every error is "render: <file>:<line>: <message>" on stderr (line 0 for file-level
@@ -91,7 +94,7 @@ trap 'exit 1' HUP INT TERM
 
 # The policy is copied once; the copy is what gets validated and read, so the file cannot change
 # between validation and use (TOCTOU).
-cat -- "$policy" > "$tmp/policy.conf" 2> /dev/null || render_die "$policy" 0 'cannot read policy'
+{ cat < "$policy" > "$tmp/policy.conf"; } 2> /dev/null || render_die "$policy" 0 'cannot read policy'
 policy_copy="$tmp/policy.conf"
 dcb_policy_validate "$policy_copy" || render_die "$policy" 0 'invalid policy'
 
@@ -129,11 +132,10 @@ DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
     gsub(/[ \t]+$/, "", s)
     return s
   }
-  # Markdown escape, byte-wise, same result as dcb_md_escape (a single pass is equivalent to
-  # "backslash first": the backslashes added for the other characters are not escaped again).
-  # On top of that (R10): a leading # - + = (after any spaces) and the . or ) after a leading run
-  # of digits are escaped so a value cannot start a heading, rule, list or setext line; ~ is
-  # escaped everywhere (strikethrough).
+  # Markdown escape, byte-wise. Base set (R3): a backslash before each of \ ] ` * _ [ < > | (one
+  # pass; the added backslashes are not escaped again). On top of that (R10): a leading # - + =
+  # (after any spaces) and the . or ) after a leading run of digits are escaped so a value cannot
+  # start a heading, rule, list or setext line; ~ is escaped everywhere (strikethrough).
   function esc(v,   i, c, out, n, p0, d) {
     out = ""
     n = length(v)

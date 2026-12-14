@@ -488,3 +488,19 @@ render_file() {
   [ "$status" -eq 1 ]
   [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown condition" ]
 }
+
+@test "render_reads_policy_and_template_named_dash_as_files" {
+  new_conf
+  mkdir -p "$BATS_TEST_TMPDIR/cwd"
+  cp "$CONF" "$BATS_TEST_TMPDIR/cwd/-"
+  cp "$TMPL_DIR/scalar.tmpl" "$BATS_TEST_TMPDIR/cwd/-t"
+  cd "$BATS_TEST_TMPDIR/cwd"
+  run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" -t - < /dev/null
+  [ "$status" -eq 0 ]
+  need 'Owner: Example Owner'
+  cp "$TMPL_DIR/scalar.tmpl" "$BATS_TEST_TMPDIR/cwd/-"
+  cp "$CONF" "$BATS_TEST_TMPDIR/cwd/p.conf"
+  run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" - p.conf < /dev/null
+  [ "$status" -eq 0 ]
+  need 'Language: pt-BR'
+}
