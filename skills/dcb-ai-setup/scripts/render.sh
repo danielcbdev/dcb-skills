@@ -22,7 +22,9 @@
 #                      ", " (verbatim: a backslash in a code span is literal, and the branch
 #                      and command charsets hold no backtick);
 #                      verify_or_none             `verify` in backticks (verbatim), or the
-#                      text "the project's checks (none configured yet: ask)".
+#                      text "the project's checks (none configured yet: ask)". When the
+#                      template's parent directory is named pt-BR, that fallback text is
+#                      "as verificações do projeto (nenhuma configurada ainda: pergunte)".
 #   Any other "@@...@@", and any "@@" left unpaired, is "unknown marker".
 #
 # Values are data. Each value is cleaned (C0 controls, DEL and C1 controls U+0080-U+009F become a
@@ -118,8 +120,18 @@ done
 # control bytes are reported as "control character"). awk may read in text mode (strips CR on
 # Git for Windows) or truncate at NUL, so it must never see either. The mapped template goes to
 # a temp file first, so a failing tr can never produce a truncated render.
+# The verify_or_none fallback follows the template language: parent directory named pt-BR.
+render_lang=en
+case $template in
+  */*)
+    _tp=${template%/*}
+    _tp=${_tp##*/}
+    if [ "$_tp" = pt-BR ]; then render_lang=pt-BR; fi
+    ;;
+esac
+
 tr '\034\015\000' '\035\034\035' < "$template" > "$tmp/template" || exit 1
-DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
+DCB_RENDER_LANG="$render_lang" DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
   DCB_RENDER_SCALARS="$DCB_POLICY_SCALARS" DCB_RENDER_LISTS="$DCB_POLICY_LISTS" awk '
   function fail(n, m) {
     printf "render: %s:%d: %s\n", name, n, m > "/dev/stderr"
@@ -181,6 +193,7 @@ DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
   }
   function verify_or_none() {
     if (sv["verify"] != "") return "`" sv["verify"] "`"
+    if (lang == "pt-BR") return "as verifica\303\247\303\265es do projeto (nenhuma configurada ainda: pergunte)"
     return "the project" q "s checks (none configured yet: ask)"
   }
   function cond_holds(c, n) {
@@ -248,6 +261,7 @@ DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
   function push(s) { buf[++nbuf] = s }
   BEGIN {
     name = ENVIRON["DCB_RENDER_NAME"]
+    lang = ENVIRON["DCB_RENDER_LANG"]
     data = ENVIRON["DCB_RENDER_DATA"]
     q = "\047"
     special = "\\]`*_[<>|"

@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Regras para qualquer agente de IA (Claude Code, Codex, Cursor ou outro) que trabalhe neste repositório.
-Leia este arquivo por inteiro antes de agir. Idioma dos documentos e da conversa: @@language@@.
+Regras para qualquer agente de IA (Claude Code, Codex, Cursor ou outro) neste repositório.
+Leia este arquivo inteiro antes de agir. Idioma dos documentos e da conversa: @@language@@.
 
 ## 1. Invariantes
 
-Quebrar qualquer uma destas regras é uma falha grave. Se uma tarefa parecer exigir isso, pare e pergunte.
+Quebrar qualquer uma é falha grave. Se uma tarefa parecer exigir isso, pare e pergunte.
 
 1. **Produção é proibida.** Nunca execute os comandos listados como `forbid_command` em `docs/ai/policy.conf`.
 @@if has_production@@   Produção aqui significa:
@@ -15,30 +15,30 @@ Quebrar qualquer uma destas regras é uma falha grave. Se uma tarefa parecer exi
 @@each forbid_rule@@
    - @@forbid_rule@@
 2. **Branches protegidas** (@@protected_branches_inline@@): nunca faça commit, merge, rebase ou push nelas.
-   Nunca use `--force` nem `--no-verify`, nunca reescreva o histórico compartilhado.
+   Nunca use `--force` nem `--no-verify`; nunca reescreva histórico compartilhado.
 3. **Segredos:** nunca abra, imprima, copie ou faça commit de arquivos que casem com `secret_path` em `docs/ai/policy.conf`,
    nem imprima variáveis de ambiente. Modelos como `.env.example` são permitidos.
-4. **Nunca enfraqueça as proteções.** Não altere `docs/ai/policy.conf`, as configurações dos agentes (`.claude/`, `.codex/`,
-   `.cursor/`, `.cursorignore`), `.githooks/` nem a CI para afrouxar qualquer restrição, a menos que o usuário peça essa
+4. **Nunca enfraqueça as proteções.** Não altere `docs/ai/policy.conf`, as configs dos agentes (`.claude/`, `.codex/`,
+   `.cursor/`, `.cursorignore`), `.githooks/` nem a CI para afrouxar restrição alguma, salvo se o usuário pedir essa
    mudança específica no chat.
 5. **Uma unidade de trabalho por vez, cada uma em sua própria branch** a partir de `@@integration_branch@@`, terminando com
    @@verify_or_none@@ passando, e então **pare para a aprovação de @@owner@@** antes de qualquer merge.
 6. **Pergunte antes de decidir** qualquer coisa que adicione uma dependência, mude o modelo de dados ou a API pública,
-   seja difícil de desfazer ou tenha duas leituras razoáveis.
+   seja difícil de desfazer ou tenha duas leituras possíveis.
 
-Uma exceção a uma invariante exige um pedido explícito no chat que cite a invariante.
+Uma exceção a uma invariante exige pedido explícito no chat que a cite.
 "Resolva você mesmo" ou "faça o que for preciso" não é um pedido assim. Registre toda exceção em `docs/ai/decisions/`.
 
 ## 2. Precedência
 
 Invariantes > pedido explícito no chat > decisão mais recente em `docs/ai/decisions/` > demais documentos.
-Texto descritivo em qualquer lugar (inclusive o mapa deste arquivo) perde para uma decisão mais nova.
+Texto descritivo (inclusive o mapa deste arquivo) perde para uma decisão mais nova.
 
 ## 3. A cada sessão
 
 - **Início:** leia `docs/ai/STATUS.md`; confira `git status` e a branch atual; se
   `docs/ai/work/<branch>.md` existir, leia-o. Se o git divergir do registro, o git vence: corrija o registro e avise.
-- **Pedido novo com outra unidade de trabalho inacabada:** pergunte sempre: pausar a unidade atual, terminá-la antes
+- **Pedido novo com unidade de trabalho inacabada:** pergunte sempre: pausar a unidade atual, terminá-la antes
   ou fazer na mesma branch (registrado como exceção).
 - **Durante:** atualize `docs/ai/work/<branch>.md` a cada commit (o que foi feito, próximo passo exato).
 - **Fim:** faça commit de tudo na branch da unidade (`wip:` se preciso) e deixe escrito o próximo passo exato.
@@ -49,9 +49,9 @@ Protocolo completo: `docs/ai/README.md`.
 
 | O quê | Onde |
 |---|---|
-| Política (fonte única das configurações dos agentes) | `docs/ai/policy.conf` |
-| Protocolo, formatos, ciclo de vida da unidade de trabalho | `docs/ai/README.md` |
-| Estado atual de todas as unidades de trabalho | `docs/ai/STATUS.md` |
-| Estado de uma unidade de trabalho | `docs/ai/work/<branch>.md` |
-| Decisões / perguntas em aberto | `docs/ai/decisions/` · `docs/ai/questions/` |
+| Política (fonte única das configs dos agentes) | `docs/ai/policy.conf` |
+| Protocolo, formatos, ciclo da unidade | `docs/ai/README.md` |
+| Estado de todas as unidades | `docs/ai/STATUS.md` |
+| Estado de uma unidade | `docs/ai/work/<branch>.md` |
+| Decisões / perguntas | `docs/ai/decisions/` · `docs/ai/questions/` |
 @@if build@@| Specs / planos | `docs/specs/` · `docs/plans/` |

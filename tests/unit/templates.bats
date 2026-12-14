@@ -370,7 +370,10 @@ spec_block() {
     [ "$status" -eq 0 ]
     lack_re '^   - '
     lack_re 'Specs / plans'
-    printf '%s\n' "$output" | grep -q -F "the project's checks (none configured yet: ask)"
+    case "$lang" in
+      pt-BR) printf '%s\n' "$output" | grep -q -F "as verificações do projeto (nenhuma configurada ainda: pergunte)" ;;
+      *) printf '%s\n' "$output" | grep -q -F "the project's checks (none configured yet: ask)" ;;
+    esac
   done
 }
 

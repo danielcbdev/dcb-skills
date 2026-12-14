@@ -30,7 +30,7 @@ Faça commit de tudo na branch da unidade (`wip:` se inacabada), atualize o arqu
 
 1. Rode @@verify_or_none@@ e corrija qualquer falha.
 2. Mude o estado para `awaiting-approval` e relate em poucas linhas: o que mudou, o que foi verificado, o que falta.
-3. Pare. Só faça o merge depois que @@owner@@ escrever "aprovado" no chat.
+3. Pare. Só faça o merge depois que @@owner@@ escrever "aprovado" (ou "approved") no chat.
 4. Faça o merge com `git merge --no-ff` em `@@integration_branch@@` e então mude o estado para `done`.
 
 ## Decisões
@@ -52,7 +52,7 @@ Uma exceção exige um pedido explícito no chat que cite a invariante. "Resolva
 @@if team@@## Trabalho em equipe
 @@if team@@
 @@if team@@- Outra pessoa revisa cada unidade de trabalho antes do merge, além da aprovação de @@owner@@.
-@@if team@@- O estado continua `awaiting-approval` até que a revisão e o "aprovado" estejam ambos dados.
+@@if team@@- O estado continua `awaiting-approval` até que a revisão e o "aprovado" (ou "approved") estejam ambos dados.
 @@if team@@
 @@if build@@## Specs, planos e etapas
 @@if build@@

@@ -56,6 +56,23 @@ render_file() {
   [ "$output" = "$(printf 'Owner: Example Owner\nLanguage: pt-BR\nBranch: develop\nMode: maintenance / solo')" ]
 }
 
+@test "render_verify_fallback_follows_template_language" {
+  new_conf
+  conf_drop verify
+  mkdir -p "$BATS_TEST_TMPDIR/en" "$BATS_TEST_TMPDIR/pt-BR"
+  printf 'Verify: @@verify_or_none@@\n' > "$BATS_TEST_TMPDIR/en/v.tmpl"
+  cp "$BATS_TEST_TMPDIR/en/v.tmpl" "$BATS_TEST_TMPDIR/pt-BR/v.tmpl"
+  render_file "$BATS_TEST_TMPDIR/en/v.tmpl"
+  [ "$status" -eq 0 ]
+  need "Verify: the project's checks (none configured yet: ask)"
+  render_file "$BATS_TEST_TMPDIR/pt-BR/v.tmpl"
+  [ "$status" -eq 0 ]
+  need "Verify: as verificações do projeto (nenhuma configurada ainda: pergunte)"
+  conf_add "verify = make verify"
+  render_file "$BATS_TEST_TMPDIR/pt-BR/v.tmpl"
+  need 'Verify: `make verify`'
+}
+
 @test "render_each_list" {
   new_conf
   render each.tmpl
