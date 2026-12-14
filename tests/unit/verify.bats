@@ -436,12 +436,13 @@ network_access = false"
   result fail lf_only
 }
 
-@test "verify_rejects_nonexecutable_generated_hook_on_unix" {
+@test "verify_rejects_nonexecutable_generated_git_hook_on_unix" {
   skip_on_windows 'POSIX executable modes'
-  stage_artifact docs/ai/hooks/session-start.sh '#!/bin/sh'
-  chmod +x "$STAGE/docs/ai/hooks/session-start.sh"
+  hook=.githooks/pre-commit
+  stage_artifact "$hook" '#!/bin/sh'
+  chmod +x "$STAGE/$hook"
   apply_stage
-  chmod -x "$REPO/docs/ai/hooks/session-start.sh"
+  chmod -x "$REPO/$hook"
   verify
   [ "$status" -eq 1 ]
   result fail lf_only
