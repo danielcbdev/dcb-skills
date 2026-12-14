@@ -326,14 +326,14 @@ stage_block() {
   [ ! -s "$STAGE/.orig/.hookspath" ]
 }
 
-@test "apply_does_not_activate_when_any_proposal_is_pending" {
+@test "apply_activates_hooks_when_only_an_unrelated_migration_is_pending" {
   stage_all
   printf 'user\n' > "$REPO/AGENTS.md"
   apply --enable-hooks
   [ "$status" -eq 0 ]
   need 'proposed AGENTS.md.dcb-new'
-  lack 'hooks-enabled .githooks'
-  ! git -C "$REPO" config --local --get core.hooksPath || false
+  need 'hooks-enabled .githooks'
+  [ "$(git -C "$REPO" config --local --get core.hooksPath)" = .githooks ]
 }
 
 @test "apply_second_run_all_unchanged" {
@@ -397,4 +397,42 @@ stage_block() {
   [ "$status" -eq 1 ]
   [ "$output" = 'unsafe alternate/file' ]
   [ ! -e "$REPO/Alternate/file" ]
+}
+
+@test "apply_uses_exact_target_ln_when_link_is_unavailable" {
+  skip_on_windows 'the restricted PATH fixture needs symbolic links'
+  artifact managed nested/file generated
+  tool_dir="$BATS_TEST_TMPDIR/no link bin"
+  mkdir "$tool_dir"
+  for cmd in awk cat cmp cp git grep mkdir mktemp rm sh sort tr; do
+    ln -s "$(command -v "$cmd")" "$tool_dir/$cmd"
+  done
+  case $DCB_SH in
+    sh | */*) ;;
+    *) ln -s "$(command -v "$DCB_SH")" "$tool_dir/$DCB_SH" ;;
+  esac
+  # BSD ln has no -T; emulate the exact-target operation with the host link utility.
+  # On a host lacking link, use the actual GNU or BusyBox ln -T.
+  publisher="$(command -v link || true)"
+  if [ -n "$publisher" ]; then
+    printf '#!/bin/sh\n[ "$1" = -T ] || exit 42\nshift\nexec "%s" "$@"\n' "$publisher" > "$tool_dir/ln"
+    chmod +x "$tool_dir/ln"
+  else
+    ln -s "$(command -v ln)" "$tool_dir/ln"
+  fi
+  PATH="$tool_dir" apply
+  [ "$status" -eq 0 ]
+  need 'created nested/file'
+  cmp "$STAGE/nested/file" "$REPO/nested/file"
+}
+
+@test "apply_does_not_activate_when_a_generated_hook_has_a_proposal" {
+  stage_all
+  mkdir "$REPO/.githooks"
+  printf 'existing hook\n' > "$REPO/.githooks/pre-commit"
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'proposed .githooks/pre-commit.dcb-new'
+  lack 'hooks-enabled .githooks'
+  ! git -C "$REPO" config --local --get core.hooksPath || false
 }

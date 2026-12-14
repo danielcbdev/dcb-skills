@@ -246,7 +246,7 @@ prepare_block() (
 )
 
 cp "$work/manifest" "$work/paths" || dcb_die 'apply: cannot prepare destination list'
-pending=no
+pending_hooks=no
 while read -r owner rel; do
   staged="$stage/$rel"
   current="$root/$rel"
@@ -284,7 +284,7 @@ while read -r owner rel; do
       destination_matches_case "$root" "$proposal" || unsafe "$proposal"
       [ ! -e "$root/$proposal" ] || dcb_die "apply: proposal already exists: $proposal"
       printf 'proposal %s\n' "$proposal" >> "$work/paths"
-      pending=yes
+      case $rel in .githooks/*) pending_hooks=yes ;; esac
       ;;
   esac
   printf '%s %s\n' "$class" "$rel" >> "$work/plan"
@@ -299,6 +299,25 @@ fi
 
 orig="$stage/.orig"
 dcb_is_safe_path "$stage" .orig && [ ! -e "$orig" ] || unsafe .orig
+
+# Some systems provide only the ln applet. Check its exact-target option privately.
+if grep -Eq '^(create|merge|migrate) ' "$work/plan"; then
+  if dcb_has_cmd link; then
+    publisher='link'
+  else
+    : > "$work/link-source"
+    ln -T "$work/link-source" "$work/link-target" 2> /dev/null ||
+      dcb_die 'apply: exact-target publication requires link or ln -T'
+    publisher='ln'
+  fi
+fi
+
+publish_new_file() {
+  case $publisher in
+    link) link "$1" "$2" ;;
+    ln) ln -T "$1" "$2" ;;
+  esac
+}
 
 capture_hookspath() {
   config_rc=0
@@ -337,9 +356,10 @@ default_hooks_clear() {
   return 0
 }
 
-no_pending_proposals() {
-  find "$root" -name .git -prune -o -name '*.dcb-new' -print > "$work/pending" ||
-    dcb_die 'apply: cannot check for pending proposals'
+no_pending_hook_proposals() {
+  [ ! -d "$root/.githooks" ] && return 0
+  find "$root/.githooks" -name '*.dcb-new' -print > "$work/pending" ||
+    dcb_die 'apply: cannot check for pending hook proposals'
   [ ! -s "$work/pending" ]
 }
 
@@ -368,8 +388,8 @@ hooks_match() {
 
 hooks_ready() {
   generated="$work/expected-hooks"
-  [ "$(dcb_policy_get "$work/policy" git_hooks)" = yes ] && [ "$pending" = no ] || return 1
-  no_pending_proposals || return 1
+  [ "$(dcb_policy_get "$work/policy" git_hooks)" = yes ] && [ "$pending_hooks" = no ] || return 1
+  no_pending_hook_proposals || return 1
   mkdir "$generated" || dcb_die 'apply: cannot prepare hook verification'
   TMPDIR="$work" sh "$script_dir/gen-githooks.sh" "$work/policy" "$generated" > /dev/null ||
     dcb_die 'apply: cannot reconstruct generated hooks for verification'
@@ -452,7 +472,7 @@ write_artifact() (
   else
     [ ! -e "./${dest##*/}" ] || dcb_die "apply: destination exists: $dest"
     # Hard-link publication is an atomic no-clobber operation on the target filesystem.
-    link "$adjacent/file" "./${dest##*/}" || dcb_die "apply: cannot create $dest"
+    publish_new_file "$adjacent/file" "./${dest##*/}" || dcb_die "apply: cannot create $dest"
   fi
 )
 
@@ -498,7 +518,7 @@ done < "$work/plan"
 if [ "$activate" = yes ]; then
   capture_hookspath "$work/hookspath.now" || dcb_die 'apply: cannot recheck core.hooksPath'
   if cmp -s "$work/hookspath" "$work/hookspath.now" && default_hooks_clear "$work/hookspath.now" &&
-     no_pending_proposals && hooks_match required; then
+     no_pending_hook_proposals && hooks_match required; then
     dcb_is_artifact_file "$stage" .orig/.hooks-enabled && [ ! -e "$orig/.hooks-enabled" ] ||
       unsafe .orig/.hooks-enabled
     apply_git config --local core.hooksPath .githooks || dcb_die 'apply: cannot enable Git hooks'
