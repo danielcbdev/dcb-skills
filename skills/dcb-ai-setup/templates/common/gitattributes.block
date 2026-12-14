@@ -1,0 +1,5 @@
+# >>> dcb-ai-setup
+docs/ai/hooks/*.sh text eol=lf
+.githooks/* text eol=lf
+docs/ai/policy.conf text eol=lf
+# <<< dcb-ai-setup

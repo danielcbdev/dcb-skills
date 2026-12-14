@@ -1,0 +1,68 @@
+# Protocol
+
+Details behind `AGENTS.md`. If the two disagree, `AGENTS.md` wins.
+
+## Session start
+
+1. Read `docs/ai/STATUS.md`, run `git status` and note the current branch.
+2. If `docs/ai/work/<slug>.md` exists for that branch, read it and continue from "Next step (exact)".
+3. If git disagrees with the record, git wins: fix the record and say so.
+
+## Unit of work
+
+- One unit of work is one branch from `@@integration_branch@@`, named `<type>/<topic>`. Types: `feat|fix|chore|docs|refactor|test`.
+- Its state file is `docs/ai/work/<slug>.md`, copied from `docs/ai/work/_template.md`. Slug: `/` becomes `--`; any character outside `[A-Za-z0-9._-]` becomes `-`. Example: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`.
+- States: `in-progress`, `awaiting-approval`, `paused`, `done`. The file and its row in `docs/ai/STATUS.md` always show the same state.
+- Checkpoint at every commit: update "Done", "Next step (exact)" and the session log, and commit the file with the work.
+
+## New request with unfinished work
+
+Always ask, never assume. The options:
+1. Pause the current unit (state `paused`, next step written) and start the new one.
+2. Finish the current unit first.
+3. Do the new request on the same branch (recorded as an exception).
+
+## Session end
+
+Commit everything on the unit's branch (`wip:` if unfinished), update the state file and `docs/ai/STATUS.md`, and leave "Next step (exact)" written so another session can resume without questions.
+
+## Done and approval
+
+1. Run @@verify_or_none@@ and fix any failure.
+2. Set the state to `awaiting-approval` and report briefly: what changed, what was verified, what is left.
+3. Stop. Merge only after @@owner@@ writes "approved" in chat.
+4. Merge with `git merge --no-ff` into `@@integration_branch@@`, then set the state to `done`.
+
+## Decisions
+
+- File `docs/ai/decisions/NNNN-<topic>.md`: 4 digits, sequential. Fields: `ID: D-NNNN`, `Date`, `Decided by`, `Status: accepted | superseded by D-XXXX`. Sections: Context, Decision, Consequences.
+- To change a decision, write a new one and mark the old one `superseded by D-XXXX`.
+- The index `docs/ai/decisions/README.md` has one row per decision.
+
+## Questions
+
+- File `docs/ai/questions/NNNN-<topic>.md`. Fields: `ID: Q-NNNN`, `Date`, `Status: open | answered (D-NNNN)`, `Blocks: yes | no`. Sections: Context, Options, Recommendation, Impact. Index as for decisions.
+- `Blocks: yes`: stop that work and ask in chat. `Blocks: no`: record it, go on and ask at the next pause.
+- When answered, record the answer as a decision and set `answered (D-NNNN)`.
+
+## Exceptions to invariants
+
+An exception needs an explicit request in chat that names the invariant. "Fix it yourself" is not one. Record it in `docs/ai/decisions/` with the invariant, the reason and the scope.
+
+@@if team@@## Team work
+@@if team@@
+@@if team@@- Another person reviews each unit of work before it is merged, in addition to the approval by @@owner@@.
+@@if team@@- The state stays `awaiting-approval` until the review and the "approved" are both done.
+@@if team@@
+@@if build@@## Specs, plans and stages
+@@if build@@
+@@if build@@- Specs go in `docs/specs/` and implementation plans in `docs/plans/`.
+@@if build@@- Stage E0 is planning without code: write or update the spec and the plan and get them approved first.
+@@if build@@- Then work one stage at a time. Each stage is a unit of work, approved before the next one starts.
+@@if build@@
+@@if git_hooks@@## Enabling git hooks on your machine
+@@if git_hooks@@
+@@if git_hooks@@The hooks in `.githooks/` block commits to protected branches and secrets. Each person enables them once per clone:
+@@if git_hooks@@1. Run `git config --get core.hooksPath`. If it is already set (a global or company hook, for example), do not override it: ask @@owner@@ first.
+@@if git_hooks@@2. Otherwise run `git config core.hooksPath .githooks`.
+@@if git_hooks@@3. Never bypass a hook with `--no-verify`.

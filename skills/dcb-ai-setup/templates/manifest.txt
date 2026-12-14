@@ -1,0 +1,17 @@
+# template                    output                          condition  ownership
+# Whitespace-separated, one row per output. "common:NAME" is a language-free file in templates/common.
+# managed = owned by the skill; seed = created once, then owned by the user; block = delimited block
+# inside a user file.
+AGENTS.md.tmpl                AGENTS.md                       always     managed
+CLAUDE.md.tmpl                CLAUDE.md                       claude     managed
+ai-README.md.tmpl             docs/ai/README.md               always     managed
+STATUS.md.tmpl                docs/ai/STATUS.md               always     seed
+work-README.md.tmpl           docs/ai/work/README.md          always     managed
+work-template.md.tmpl         docs/ai/work/_template.md       always     managed
+decisions-README.md.tmpl      docs/ai/decisions/README.md     always     seed
+decisions-template.md.tmpl    docs/ai/decisions/_template.md  always     managed
+questions-README.md.tmpl      docs/ai/questions/README.md     always     seed
+questions-template.md.tmpl    docs/ai/questions/_template.md  always     managed
+specs-README.md.tmpl          docs/specs/README.md            build      seed
+plans-README.md.tmpl          docs/plans/README.md            build      seed
+common:gitattributes.block    .gitattributes                  always     block

@@ -1,0 +1,68 @@
+# Protocolo
+
+Detalhes por trás do `AGENTS.md`. Se os dois divergirem, o `AGENTS.md` vence.
+
+## Início da sessão
+
+1. Leia `docs/ai/STATUS.md`, rode `git status` e anote a branch atual.
+2. Se `docs/ai/work/<slug>.md` existir para essa branch, leia-o e continue a partir de "Next step (exact)".
+3. Se o git divergir do registro, o git vence: corrija o registro e avise.
+
+## Unidade de trabalho
+
+- Uma unidade de trabalho é uma branch a partir de `@@integration_branch@@`, com nome `<type>/<topic>`. Tipos: `feat|fix|chore|docs|refactor|test`.
+- O arquivo de estado é `docs/ai/work/<slug>.md`, copiado de `docs/ai/work/_template.md`. Slug: `/` vira `--`; qualquer caractere fora de `[A-Za-z0-9._-]` vira `-`. Exemplo: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`.
+- Estados: `in-progress`, `awaiting-approval`, `paused`, `done`. O arquivo e a sua linha em `docs/ai/STATUS.md` mostram sempre o mesmo estado.
+- Checkpoint a cada commit: atualize "Feito", "Next step (exact)" e o diário de sessões, e faça commit do arquivo junto com o trabalho.
+
+## Pedido novo com trabalho inacabado
+
+Pergunte sempre, nunca presuma. As opções:
+1. Pausar a unidade atual (estado `paused`, próximo passo escrito) e começar a nova.
+2. Terminar antes a unidade atual.
+3. Fazer o pedido novo na mesma branch (registrado como exceção).
+
+## Fim da sessão
+
+Faça commit de tudo na branch da unidade (`wip:` se inacabada), atualize o arquivo de estado e `docs/ai/STATUS.md`, e deixe escrito "Next step (exact)" para que outra sessão retome sem dúvidas.
+
+## Conclusão e aprovação
+
+1. Rode @@verify_or_none@@ e corrija qualquer falha.
+2. Mude o estado para `awaiting-approval` e relate em poucas linhas: o que mudou, o que foi verificado, o que falta.
+3. Pare. Só faça o merge depois que @@owner@@ escrever "aprovado" no chat.
+4. Faça o merge com `git merge --no-ff` em `@@integration_branch@@` e então mude o estado para `done`.
+
+## Decisões
+
+- Arquivo `docs/ai/decisions/NNNN-<topic>.md`: 4 dígitos, sequencial. Campos: `ID: D-NNNN`, `Date`, `Decided by`, `Status: accepted | superseded by D-XXXX`. Seções: Context, Decision, Consequences.
+- Para mudar uma decisão, escreva uma nova e marque a antiga como `superseded by D-XXXX`.
+- O índice `docs/ai/decisions/README.md` tem uma linha por decisão.
+
+## Perguntas
+
+- Arquivo `docs/ai/questions/NNNN-<topic>.md`. Campos: `ID: Q-NNNN`, `Date`, `Status: open | answered (D-NNNN)`, `Blocks: yes | no`. Seções: Context, Options, Recommendation, Impact. Índice como o das decisões.
+- `Blocks: yes`: pare esse trabalho e pergunte no chat. `Blocks: no`: registre, siga em frente e pergunte na próxima pausa.
+- Ao ser respondida, registre a resposta como decisão e marque `answered (D-NNNN)`.
+
+## Exceções às invariantes
+
+Uma exceção exige um pedido explícito no chat que cite a invariante. "Resolva você mesmo" não é um. Registre-a em `docs/ai/decisions/` com a invariante, o motivo e o alcance.
+
+@@if team@@## Trabalho em equipe
+@@if team@@
+@@if team@@- Outra pessoa revisa cada unidade de trabalho antes do merge, além da aprovação de @@owner@@.
+@@if team@@- O estado continua `awaiting-approval` até que a revisão e o "aprovado" estejam ambos dados.
+@@if team@@
+@@if build@@## Specs, planos e etapas
+@@if build@@
+@@if build@@- As specs ficam em `docs/specs/` e os planos de implementação em `docs/plans/`.
+@@if build@@- A etapa E0 é planejamento sem código: escreva ou atualize a spec e o plano e obtenha a aprovação antes de tudo.
+@@if build@@- Depois, trabalhe uma etapa por vez. Cada etapa é uma unidade de trabalho, aprovada antes de a próxima começar.
+@@if build@@
+@@if git_hooks@@## Ativando os git hooks na sua máquina
+@@if git_hooks@@
+@@if git_hooks@@Os hooks em `.githooks/` bloqueiam commits em branches protegidas e segredos. Cada pessoa os ativa uma vez por clone:
+@@if git_hooks@@1. Rode `git config --get core.hooksPath`. Se já estiver definido (um hook global ou da empresa, por exemplo), não o sobrescreva: pergunte antes a @@owner@@.
+@@if git_hooks@@2. Caso contrário, rode `git config core.hooksPath .githooks`.
+@@if git_hooks@@3. Nunca contorne um hook com `--no-verify`.
