@@ -178,7 +178,7 @@ long_row() {
   printf '| \033[31mred\033[0m | bell\007 | del\177 | tab\there | cr\r |\n' > "$REPO/docs/ai/STATUS.md"
   cd "$REPO"
   "$DCB_SH" "$HOOK" > "$BATS_TEST_TMPDIR/out.txt"
-  ! LC_ALL=C grep -q "$(printf '[\001-\010\013-\037\177]')" "$BATS_TEST_TMPDIR/out.txt"
+  ! LC_ALL=C grep -q "$(printf '[\001-\010\013-\037\177]')" "$BATS_TEST_TMPDIR/out.txt" || false
   grep -q -F '| [31mred[0m | bell | del | tab	here | cr |' "$BATS_TEST_TMPDIR/out.txt"
 }
 
@@ -194,8 +194,8 @@ long_row() {
   # Source: every docs/ path starts with docs/ai/, and AGENTS.md is only ever printed.
   paths="$(grep -v -E '^[[:space:]]*#' "$HOOK" | grep -o -E 'docs/[A-Za-z0-9_./${}"-]*' || true)"
   [ -n "$paths" ]
-  ! printf '%s\n' "$paths" | grep -v -E '^docs/ai(/|$)'
-  ! grep -v -E '^[[:space:]]*#' "$HOOK" | grep -E '(cat|awk|sed|grep|head|tail|read|<)[^|]*(AGENTS|README|\.env|\.\./)'
+  ! printf '%s\n' "$paths" | grep -v -E '^docs/ai(/|$)' || false
+  ! grep -v -E '^[[:space:]]*#' "$HOOK" | grep -E '(cat|awk|sed|grep|head|tail|read|<)[^|]*(AGENTS|README|\.env|\.\./)' || false
 }
 
 @test "session_start_missing_section_ok" {
@@ -482,8 +482,8 @@ check_utf8_json() {
 
 @test "session_start_has_no_forbidden_constructs" {
   head -n 1 "$HOOK" | grep -q -x '#!/bin/sh'
-  ! grep -q "$(printf '\r')" "$HOOK"
-  ! grep -v -E '^[[:space:]]*#' "$HOOK" | grep -E 'eval |\[\[|<<<|source |sed -i|readlink|realpath|grep -P|stat |echo -[en]|dirname|curl|wget'
+  ! grep -q "$(printf '\r')" "$HOOK" || false
+  ! grep -v -E '^[[:space:]]*#' "$HOOK" | grep -E 'eval |\[\[|<<<|source |sed -i|readlink|realpath|grep -P|stat |echo -[en]|dirname|curl|wget' || false
   grep -q -F 'core.fsmonitor=false' "$HOOK"
   grep -q -F 'safe.bareRepository=explicit' "$HOOK"
 }

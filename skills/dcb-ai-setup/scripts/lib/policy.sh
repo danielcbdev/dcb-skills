@@ -203,8 +203,19 @@ dcb_policy_validate() {
       } else if (k == "verify" || k == "forbid_command") {
         if (v ~ re_cmd_bad) err(n, "invalid character in command")
       } else if (k == "secret_path") {
-        if (v !~ re_path || substr(v, 1, 1) == "/" || index(v, "..") > 0 || index(v, "//") > 0) err(n, "invalid secret_path (letters, digits and - _ . / * only; relative; no .. or //)")
+        if (v !~ re_path || (substr(v, 1, 1) == "/" && substr(v, 2, 1) != "/")) err(n, "invalid secret_path (letters, digits and - _ . / * only; relative)")
+        else if (!canonical_path(v)) err(n, "secret_path must be a canonical relative path: " v)
       }
+    }
+    # A canonical path has no "." component (so no leading "./"), no ".." component (a ".."
+    # inside a longer component, as in "a..b", is fine) and no empty component, which covers "//"
+    # and a trailing "/".
+    function canonical_path(v,   np, p, i) {
+      np = split(v, p, "/")
+      for (i = 1; i <= np; i++) {
+        if (p[i] == "" || p[i] == "." || p[i] == "..") return 0
+      }
+      return 1
     }
     function branch_ok(v) {
       return (v ~ re_branch && v != "@" && substr(v, 1, 1) != "-")

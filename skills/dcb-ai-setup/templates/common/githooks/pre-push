@@ -1,0 +1,82 @@
+#!/bin/sh
+# .githooks/pre-push: blocks pushes to a protected branch, deletions included. Managed by
+# dcb-ai-setup. STATIC: it holds no policy value; the protected branches come from the data file
+# dcb-protected-branches next to it, one per line.
+# Git passes the remote name and URL as arguments and one line per ref on stdin:
+#   <local ref> <local sha> <remote ref> <remote sha>
+# A push is blocked when a remote ref is refs/heads/<protected branch> (a deletion has a remote
+# ref too). The data file may use LF or CRLF line ends and must hold at least one entry (a line of
+# only spaces and tabs is not an entry).
+# Contract (spec 05, Git hooks): fails closed on a missing or unreadable data file; messages go to
+# stderr and name the reason and the branch; runs no command of the repository; never uses the
+# network. This is the backstop for the commit hooks, which a fast-forward merge, cherry-pick,
+# rebase or revert does not run. Exit status: 0 allowed, 1 blocked.
+set -eu
+
+# PATH hardening, shell builtins only (nothing external has run yet): keep the absolute entries.
+# An empty or relative entry would run a program planted in the repository (for example ./git).
+# Same logic as dcb_safe_path in the skill's lib/common.sh.
+_dcb_new=""
+_dcb_oldifs="$IFS"
+case "$-" in *f*) _dcb_noglob=1 ;; *) _dcb_noglob=0 ;; esac
+set -f
+IFS=:
+# shellcheck disable=SC2086
+for _dcb_p in ${PATH:-}; do
+  case "$_dcb_p" in
+    /*) _dcb_new="${_dcb_new:+$_dcb_new:}$_dcb_p" ;;
+  esac
+done
+IFS="$_dcb_oldifs"
+if [ "$_dcb_noglob" -eq 0 ]; then set +f; fi
+PATH="${_dcb_new:-/usr/bin:/bin}"
+export PATH
+LC_ALL=C
+export LC_ALL
+
+dcb_stop() {
+  printf 'dcb pre-push: blocked: %s\n' "$1" >&2
+  exit 1
+}
+
+# The data files sit in the root of the work tree, never relative to $0 (which may be a relative
+# path or a link): git with core.fsmonitor off, the same as pre-commit.
+root=$(git -c core.fsmonitor=false -c core.quotePath=false rev-parse --show-toplevel 2> /dev/null) || dcb_stop "cannot locate the repository"
+[ -n "$root" ] || dcb_stop "cannot locate the repository"
+list="$root/.githooks/dcb-protected-branches"
+if [ ! -f "$list" ] || [ ! -r "$list" ]; then
+  dcb_stop "missing data file: dcb-protected-branches"
+fi
+
+# At least one entry other than spaces and tabs (CR ignored): an empty list would protect
+# nothing, so it blocks.
+cr=$(printf '\r')
+tab=$(printf '\t')
+found=0
+while IFS= read -r p || [ -n "$p" ]; do
+  p=${p%"$cr"}
+  while :; do
+    case $p in
+      ' '* | "$tab"*) p=${p#?} ;;
+      *) break ;;
+    esac
+  done
+  if [ -n "$p" ]; then found=1; fi
+done < "$list"
+if [ "$found" -eq 0 ]; then
+  dcb_stop "missing data file: dcb-protected-branches"
+fi
+
+status=0
+while read -r _dcb_lref _dcb_lsha rref _dcb_rsha || [ -n "$rref" ]; do
+  [ -n "$rref" ] || continue
+  while IFS= read -r p || [ -n "$p" ]; do
+    p=${p%"$cr"}
+    [ -n "$p" ] || continue
+    if [ "$rref" = "refs/heads/$p" ]; then
+      printf 'dcb pre-push: blocked: protected branch: %s\n' "$p" >&2
+      status=1
+    fi
+  done < "$list"
+done
+exit "$status"

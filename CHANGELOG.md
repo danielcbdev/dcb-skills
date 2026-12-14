@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Template renderer `render.sh` (P05): `@@key@@`, `@@each key@@` and `@@if cond@@` markers, Markdown escaping of policy values, and strict errors (unknown marker, bad policy).
 - English and pt-BR document templates (`AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `docs/ai/` READMEs and the decision, question and work templates), the template manifest and the `.gitattributes` block.
 - The static `session-start.sh` hook: plain text for Claude Code and one-line `--json` for Cursor, plain output capped at 4 KB with the pointer line always last, always exits 0, reads only `docs/ai/` and follows no symlink.
+- The agent generators (P06): `gen-claude.sh`, `gen-codex.sh`, `gen-cursor.sh` and `gen-githooks.sh`, driven by the validated policy and `lib/capabilities.sh`, and the shared safe writer `lib/gen.sh` (`dcb_gen_check`, `dcb_gen_write`). They never write an `allow` and print `wrote`, `gap` and `skip` lines.
+- The static git hooks `pre-commit`, `pre-push` and `pre-merge-commit` (fail closed) with their data files `dcb-protected-branches`, `dcb-secret-paths` and `dcb-secret-exceptions`, plus `data/claude-midwildcard-flags.txt` and `data/block-markers.txt`.
+- Shared test helpers for the generator tests, and a lint rule that every negated assertion in a bats file ends in `|| false`.
 
 ### Changed
 
@@ -29,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Specs 05, 06 and 08 follow the P02 results: no `.codex/hooks.json` and no `.cursor/cli.json`; the Cursor hook uses `sessionStart` with `session-start.sh --json`; `approval_policy = "untrusted"` leaves the strictness order; a global Codex `never` with `danger-full-access` is a `high` warning.
 - Spec 04: `production` and `forbid_rule` take at most 10 values of at most 120 characters and 240 bytes each; `owner` is at most 160 bytes.
 - Spec 05: a blank line before "Also never:"; the hook prints the language-neutral pointer `[dcb] follow section 3 of AGENTS.md before acting.`; the slug rule is bytewise (every byte outside `[A-Za-z0-9._-]` becomes `-`, then `/` becomes `--`) with an accented example; `AGENTS.md` names the work file `docs/ai/work/<slug>.md`; the hook strips control bytes in `--json` mode too, so the raw JSON is at most about 8.3 KB.
+- Spec 04: `secret_path` is a canonical relative path (`secret_path must be a canonical relative path: <value>`; `a..b` is allowed), and the fixed `forbid_command` base gains `git merge --no-verify` so an agent cannot skip `pre-merge-commit`.
+- Spec 05, git hooks: nested secret matching (`*/<p>`, `**/<p>` also at the root), an explicit secret beats a default exception, the new `pre-merge-commit` hook, and the fail-closed rules (missing, empty or whitespace-only data files, git failures, quoted file names).
+- Spec 06: no `.codex/hooks.json` or `.cursor/cli.json` is generated, `.cursorignore` gets nested `**/<path>` patterns, and an explicit secret beats a default read exception.
+- The plan's `gen_cursor_cli_deny` test is superseded by `gen_cursor_writes_no_cli_json` (spec 08).
 
 ### Contract notes
 
@@ -38,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Known limits
 
 - File names that contain a newline are split into fragments in the line-oriented output.
+- Codex rules match by token prefix only.
+- Cursor glob patterns and `!` exception lines in `.cursorignore` are not verified.
+- A fast-forward merge, a cherry-pick, a rebase and a revert do not run the commit hooks; `pre-push` is the backstop.
+- The content scan reads binary files as text, so a rare false positive is possible.
 - There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
 - Local git configuration files pulled in with `include.path` are out of scope.
 - The final size check on the rendered `AGENTS.md` and `docs/ai/README.md` lands in P07.

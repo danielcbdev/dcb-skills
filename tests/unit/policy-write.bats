@@ -258,8 +258,8 @@ leftovers() {
   OUT="$BATS_TEST_TMPDIR/policy.conf"
   pw "$OUT"
   [ "$status" -eq 0 ]
-  ! grep -Fxq 'forbid_command = git clean -fdx' "$OUT"
-  ! grep -Fxq 'secret_path = *.jks' "$OUT"
+  ! grep -Fxq 'forbid_command = git clean -fdx' "$OUT" || false
+  ! grep -Fxq 'secret_path = *.jks' "$OUT" || false
   grep -Fxq 'forbid_command = git clean -fd' "$OUT"
   grep -Fxq 'allow_missing_base = git clean -fdx' "$OUT"
   validate "$OUT"

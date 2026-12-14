@@ -33,7 +33,7 @@ No file ever grants a permission: only blocks, mandatory confirmations and sessi
 ```
 
 - `Bash(cmd *)` blocks the command with and without arguments. The exact entry `Bash(cmd)` is kept as a second line of defense. The older `Bash(cmd:*)` form behaves the same and is not generated.
-- Mid-pattern wildcards work: for the fixed-base flags (`--force`, `-f`, `--no-verify`, `-n`, `--hard`) the generator also emits `Bash(<base> * <flag>*)`, e.g. `Bash(git push * --force*)`.
+- Mid-pattern wildcards work: for the fixed-base flags in `data/claude-midwildcard-flags.txt` (`--force`, `-f`, `--no-verify`, `-n`, `--hard`) the generator also emits `Bash(<base> * <flag>*)`, e.g. `Bash(git push * --force*)` and `Bash(git merge * --no-verify*)`.
 - `Read(./<path>)` plus `Read(./**/<path>)` block the root file and every nested copy. Glob paths work the same way: `Read(./*.pem)` plus `Read(./**/*.pem)` block `sub/x.pem` (verified).
 - `ask` holds even in `acceptEdits` mode: the edit waits for the user (a non-interactive run refuses it).
 - The SessionStart hook's plain-text stdout reaches the model.
@@ -96,12 +96,17 @@ prefix_rule(pattern=["fly", "deploy"], decision="forbidden", justification="dcb 
 # >>> dcb-ai-setup
 .env
 .env.*
+config/*.pem
+**/config/*.pem
 !.env.example
 # <<< dcb-ai-setup
 ```
 
 - Hook event: `sessionStart` (`DCB_CAP_CURSOR_SESSION_EVENT`). The hook runs with the project root as working directory. Its stdout must be one JSON object, `{"additional_context": "<text>"}`, which is what `session-start.sh --json` prints.
 - `.cursorignore` stops the agent's file-reading tools (verified in the IDE agent).
+- The markers are the two lines of `data/block-markers.txt`, the single source for the generator and the merge step.
+- A `secret_path` that contains `/` and does not start with `**/` is followed by a `**/<path>` line, so nested copies are blocked (gitignore anchors a pattern with a slash to the root). The git hook gets the same effect by also matching `*/<path>`.
+- An explicit `secret_path` beats a default read exception: a `!<exception>` line is written only when no `secret_path` equals it or ends with `/<exception>`. The git hook data file follows the same rule.
 - Cursor lists the hooks it loaded under **Settings → Customize → Hooks** (project hooks appear under the folder name).
 
 **Where the user configures what no file can set:** the IDE agent's command deny list lives in Cursor's own settings (the agent auto-run / command list section), per machine. The report says so and does not try to set it. The exact menu path was not checked in P02 and moves between Cursor versions, so the report names the setting, not a path.
@@ -112,6 +117,43 @@ prefix_rule(pattern=["fly", "deploy"], decision="forbidden", justification="dcb 
 - `CURSOR_IGNORE_GLOB=no`: "Not verified: `.cursorignore` was tested only with a literal `.env`. Glob patterns such as `.env.*` or `*.pem` may not stop Cursor's agent from reading matching files."
 - "`.cursorignore` stops Cursor's file tools, not the terminal: the agent could still run `cat .env`."
 - "The session-start hook runs when a new chat starts; a chat opened while the window is still loading may miss it. Every session still follows 'Every session' in AGENTS.md."
+
+## Git hooks
+
+`gen-githooks.sh` writes `.githooks/` for every agent, when `git_hooks = yes` and no hook manager (husky and similar) is detected. Static scripts `pre-commit`, `pre-push` and `pre-merge-commit` read three data files, one entry per line (LF or CRLF; a line of only spaces and tabs is not an entry): `dcb-protected-branches`, `dcb-secret-paths`, `dcb-secret-exceptions`. They never hold a policy value and print only the reason and the file, never a matched value.
+- `pre-commit` blocks a protected branch (read from the full ref, so a tag cannot hide it), staged files whose path matches a secret pattern (full path, base name or `*/<p>`, and `**/<p>` also without the prefix) unless an exception matches, and added content that looks like a secret (`--no-textconv`, `--no-ext-diff`, binary files scanned as text).
+- `pre-merge-commit` runs `pre-commit`, because git does not run `pre-commit` for a merge commit. `pre-push` blocks pushes to a protected branch, deletions included.
+- Fail closed: a missing, unreadable or empty (or whitespace-only) `dcb-protected-branches` or `dcb-secret-paths`, a git failure, or a quoted file name blocks. The exceptions file may be empty.
+- Not run by git: fast-forward merge, cherry-pick, rebase, revert (so `pre-push` is the backstop). A merged branch can rewrite `.githooks/`. Activation is `git config core.hooksPath .githooks`, done per person.
+
+## Generator contract
+
+Usage: `sh gen-claude.sh POLICY OUTDIR`, the same for `gen-codex.sh` and `gen-cursor.sh`, and `sh gen-githooks.sh POLICY OUTDIR [--hooks-manager NAME]`. The policy is validated first; an invalid one writes nothing. All writes go through `lib/gen.sh` (`dcb_gen_write`: temporary file, `mv`, no symlinked path, no `..`, no `.git`).
+
+**Stdout** (one fact per line):
+- `wrote <rel>`: a file was written, `<rel>` relative to OUTDIR.
+- `gap <agent> <name>`: a feature that is not written or not enforced (names below).
+- `skip <agent|githooks> <reason>`: nothing written because the agent is not in the policy (`not-configured`), `git_hooks = no` (`disabled`) or a hook manager runs the hooks (`<NAME>`).
+
+Errors go to stderr as `dcb: error: gen: <reason>` (or the generator's own text). Exit 0 is ok or skip; exit 1 is an error, with nothing written for the failing step.
+
+**Files and ownership** (spec 05): `gen-claude.sh` writes `.claude/settings.json`; `gen-codex.sh` writes `.codex/config.toml` and `.codex/rules/dcb.rules`; `gen-cursor.sh` writes `.cursor/hooks.json` and `.cursorignore`; `gen-githooks.sh` writes the three hooks and three data files under `.githooks/`. `.cursorignore` is class `block` (a delimited block in a user file; merging is the stage step). Every other output is `managed`.
+
+**Gap names**, each tied to the `DCB_CAP_*` key it comes from (the name is the key without the agent prefix, lowercased, `_` as `-`):
+
+| Agent | Gap name | Key | When |
+|---|---|---|---|
+| claude | `bash-deny-exact`, `bash-deny-args`, `bash-deny-midwildcard` | `CLAUDE_BASH_DENY_EXACT`, `_ARGS`, `_MIDWILDCARD` | key is `no` |
+| claude | `read-deny`, `ask-edit`, `sessionstart-hook` | `CLAUDE_READ_DENY`, `CLAUDE_ASK_EDIT`, `CLAUDE_SESSIONSTART_HOOK` | key is `no` (the entries or hook are left out) |
+| codex | `project-config-loaded`, `project-rules` | `CODEX_PROJECT_CONFIG_LOADED`, `CODEX_PROJECT_RULES` | key is `no` (the file is left out) |
+| codex | `project-hooks` | `CODEX_PROJECT_HOOKS` | always: no `.codex/hooks.json` is written |
+| cursor | `cli-shell-deny` | `CURSOR_CLI_SHELL_DENY` | always: no `.cursor/cli.json` is written |
+| cursor | `ide-command-list` | `CURSOR_IDE_SHELL_DENY_FROM_FILE` (not the generic name) | always: the deny list is a Cursor UI setting |
+| cursor | `ignore-blocks-agent-read` | `CURSOR_IGNORE_BLOCKS_AGENT_READ` | key is not `yes` (the file is still written) |
+| cursor | `project-hooks` | `CURSOR_PROJECT_HOOKS` | key is not `yes` or the session event is empty |
+| cursor | `ignore-glob` | `CURSOR_IGNORE_GLOB` | key is not `yes` (globs are still written) |
+
+**Report rule.** The report takes the gap lines from the generators and prints the text of the matching gap below. It adds prose only for facts that no generator prints (the other `DCB_CAP_*` keys that are `no`, the permissive-posture check, the unsupported agents), so a gap is never stated twice.
 
 ## Unsupported agents
 
