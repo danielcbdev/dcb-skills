@@ -123,6 +123,10 @@ check_dirty() (
 )
 
 if [ "$unborn" = yes ]; then
+  integration_name=$(dcb_git check-ref-format --branch "$DCB_GIT_INTEGRATION" 2> /dev/null) ||
+    dcb_die 'branch: invalid integration branch name'
+  [ "$integration_name" = "$DCB_GIT_INTEGRATION" ] ||
+    dcb_die 'branch: invalid integration branch name'
   integration_ref=$(dcb_git_fold "refs/heads/$DCB_GIT_INTEGRATION") ||
     dcb_die 'branch: cannot compare branch names'
   case "$candidate/" in "$integration_ref/"*) dcb_die 'branch: branch conflicts with integration ref' ;; esac

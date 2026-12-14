@@ -4,7 +4,7 @@
 # Keep pwd's final newline until we can remove it exactly. Git and the manifest use
 # line-oriented output, so paths that contain a newline cannot be represented here.
 dcb_git_physical_dir() (
-  resolved=$(CDPATH='' cd -- "$1" && pwd -P && printf '.') || return 1
+  resolved=$(CDPATH='' cd -P -- "$1" && pwd -P && printf '.') || return 1
   newline='
 '
   resolved=${resolved%?}

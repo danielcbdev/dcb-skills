@@ -54,6 +54,16 @@ unborn() {
   g config commit.gpgsign false
 }
 
+paired_roots() {
+  ACTUAL="$REPO"
+  make_repo empty
+  OTHER="$REPO"
+  mkdir "$ACTUAL/inner"
+  ln -s "$ACTUAL/inner" "$OTHER/link" 2> /dev/null || skip 'symlinks are not available'
+  [ -L "$OTHER/link" ] || skip 'symlinks are not available'
+  ALIAS="$OTHER/link/.."
+}
+
 @test "branch_from_integration" {
   printf 'base\n' > "$REPO/base"
   g add base
@@ -65,6 +75,16 @@ unborn() {
   [ "$output" = "branch chore/setup from develop@$base" ]
   [ "$(g symbolic-ref HEAD)" = refs/heads/chore/setup ]
   [ "$(g rev-parse --short HEAD)" = "$base" ]
+}
+
+@test "branch_resolves_symlink_then_parent_before_selecting_repository" {
+  paired_roots
+  REPO="$ALIAS"
+  new_branch chore/setup
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ACTUAL" symbolic-ref HEAD)" = refs/heads/chore/setup ]
+  [ "$(git -C "$OTHER" symbolic-ref HEAD)" = refs/heads/develop ]
+  [ -z "$(git -C "$OTHER" for-each-ref --format='%(refname)' refs/heads/chore/setup)" ]
 }
 
 @test "branch_refuses_existing" {
@@ -259,6 +279,37 @@ STUB
   [ -z "$(g branch --list)" ]
 }
 
+@test "branch_unborn_rejects_invalid_integration_policy_without_writing_refs" {
+  unborn
+  for invalid in bad..name HEAD; do
+    sed "s/^integration_branch = develop$/integration_branch = $invalid/" \
+      "$BATS_TEST_DIRNAME/../fixtures/policy/valid.conf" > "$CONF"
+    new_branch chore/setup --unborn
+    [ "$status" -eq 1 ]
+    contains_output 'invalid branch name' || return 1
+    [ "$(g symbolic-ref HEAD)" = refs/heads/initial ]
+    [ -z "$(g for-each-ref --format='%(refname)')" ]
+  done
+}
+
+@test "branch_unborn_checks_the_integration_value_used_for_the_ref_write" {
+  unborn
+  # Keep normal policy validation and substitute only the value supplied by the
+  # reader in this copied skill to exercise the final ref check independently.
+  cat >> "$SKILL_COPY/scripts/lib/policy.sh" <<'STUB'
+dcb_policy_get() {
+  printf '%s\n' "$DCB_TEST_INTEGRATION_NAME"
+}
+STUB
+  for invalid in HEAD bad..name; do
+    DCB_TEST_INTEGRATION_NAME="$invalid" new_branch chore/setup --unborn
+    [ "$status" -eq 1 ]
+    contains_output 'invalid integration branch name' || return 1
+    [ "$(g symbolic-ref HEAD)" = refs/heads/initial ]
+    [ -z "$(g for-each-ref --format='%(refname)')" ]
+  done
+}
+
 @test "branch_refuses_operation_in_progress" {
   g rev-parse HEAD > "$REPO/.git/MERGE_HEAD"
   new_branch chore/setup
@@ -275,6 +326,25 @@ STUB
   [ "$output" = "$(g rev-parse --short HEAD)" ]
   [ "$(g diff-tree --no-commit-id --name-only -r HEAD)" = setup.txt ]
   [ "$(g status --porcelain=v1)" = '?? user.txt' ]
+}
+
+@test "commit_resolves_symlink_then_parent_before_selecting_repository" {
+  paired_roots
+  REPO="$ACTUAL"
+  topic
+  printf 'physical\n' > "$REPO/setup.txt"
+  actual_base="$(g rev-parse HEAD)"
+  REPO="$OTHER"
+  topic
+  printf 'logical\n' > "$REPO/setup.txt"
+  other_base="$(g rev-parse HEAD)"
+  REPO="$ALIAS"
+  new_commit setup.txt
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ACTUAL" rev-parse HEAD)" != "$actual_base" ]
+  [ "$(git -C "$ACTUAL" show HEAD:setup.txt)" = physical ]
+  [ "$(git -C "$OTHER" rev-parse HEAD)" = "$other_base" ]
+  [ "$(git -C "$OTHER" status --porcelain=v1 -- setup.txt)" = '?? setup.txt' ]
 }
 
 @test "commit_preserves_unrelated_index_entries" {
