@@ -321,6 +321,29 @@ has() {
   has 'invalid secret_path'
 }
 
+@test "policy_rejects_non_canonical_secret_paths" {
+  for v in './x' 'a/./b' 'a/.' '.' 'a/' 'dir/' './' 'a/../b' 'a/..'; do
+    new_conf
+    conf_add "secret_path = $v"
+    validate "$CONF"
+    [ "$status" -eq 1 ] || { echo "accepted: $v"; false; }
+    printf '%s\n' "$output" | grep -q -F "secret_path" || { echo "no secret_path error for: $v"; false; }
+  done
+  new_conf
+  conf_add 'secret_path = ./x'
+  validate "$CONF"
+  has "policy.conf:$(grep -n -F 'secret_path = ./x' "$CONF" | cut -d: -f1): secret_path must be a canonical relative path: ./x"
+}
+
+@test "policy_accepts_canonical_secret_paths" {
+  for v in 'dir/**' '**/.env' '.env' '.env.*' 'a/b.c/d*' '*.pem'; do
+    new_conf
+    conf_add "secret_path = $v"
+    validate "$CONF"
+    [ "$status" -eq 0 ] || { echo "rejected: $v"; echo "$output"; false; }
+  done
+}
+
 @test "policy_rejects_missing_base_command" {
   new_conf
   conf_drop 'forbid_command = git reset --hard'
