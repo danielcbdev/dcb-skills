@@ -35,13 +35,21 @@ dcb_test_env() {
 sys_bin() {
   local dir="$BATS_TEST_TMPDIR/sys bin" sh_abs git_abs
   # Already built (a later call has the private dir first on PATH, so command -v would find the
-  # links themselves): reuse it.
+  # links themselves): reuse it. Never true on Windows, where no links are made.
   if [ -L "$dir/git" ] && [ -L "$dir/$(basename "$DCB_SH")" ]; then
     SYS_BIN="$dir"
     return 0
   fi
   sh_abs="$(command -v "$DCB_SH")"
   git_abs="$(command -v git)"
+  # Windows (MSYS ln -s copies files without developer mode, and a copied git.exe cannot find its
+  # runtime): use the real tool directories, which hold no agent binaries on CI.
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      SYS_BIN="$(dirname "$sh_abs"):$(dirname "$git_abs")"
+      return 0
+      ;;
+  esac
   mkdir -p "$dir"
   if ln -sf "$sh_abs" "$dir/$(basename "$DCB_SH")" 2> /dev/null && ln -sf "$git_abs" "$dir/git" 2> /dev/null; then
     SYS_BIN="$dir"
