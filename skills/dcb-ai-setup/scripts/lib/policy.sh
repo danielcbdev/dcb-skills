@@ -228,6 +228,9 @@ dcb_policy_validate() {
       re_branch = "^[A-Za-z0-9._/-]+$"
       re_cont = "[\200-\277]"
       re_ctrl = "[\001-\010\013-\037\177]"
+      # UTF-8 bytes for U+061C, U+180E, U+200B–200F, U+202A–202E, U+2060–2064,
+      # U+2066–2069 and U+FEFF. Match the full sequence in the byte-oriented locale.
+      re_format = "\330\234|\341\240\216|\342\200[\213-\217\252-\256]|\342\201[\240-\244\246-\251]|\357\273\277"
       q = "\047"
       bom = "\357\273\277"
       n = split(scalars, a, " ")
@@ -262,6 +265,10 @@ dcb_policy_validate() {
       if (!(k in kind)) { err(NR, "unknown key " q k q); next }
       have[k] = 1
       if (v == "") { err(NR, "empty value for " q k q); next }
+      if ((k == "owner" || k == "production" || k == "forbid_rule") && v ~ re_format) {
+        err(NR, "Unicode format control in " k)
+        next
+      }
       if (k == "verify" || k == "forbid_command" || k == "allow_missing_base") gsub(/ +/, " ", v)
       if (kind[k] == "s") {
         if (k in sc) { err(NR, "duplicate scalar key " q k q); next }
