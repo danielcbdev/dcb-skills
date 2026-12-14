@@ -203,7 +203,7 @@ If the file exists it is class `block`: the delimited block is appended (or repl
 
 `pre-commit`:
 1. Blocks the commit if the current branch is listed in `dcb-protected-branches`.
-2. Blocks added/modified files whose path or name matches `dcb-secret-paths` and does not match `dcb-secret-exceptions` (sh `case` matching on the full path and the basename).
+2. Blocks added/modified files whose path or name matches `dcb-secret-paths` and does not match `dcb-secret-exceptions` (sh `case` matching on the full path, the basename, and `*/<p>`, that is the path anywhere below the root). A default exception is not written to `dcb-secret-exceptions` when any `secret_path` equals it or ends with `/<exception>`: an explicit secret beats a default exception, as in `.cursorignore` (spec 06).
 3. Blocks added content matching secret patterns: `-----BEGIN [A-Z ]*PRIVATE KEY-----`, `AKIA[0-9A-Z]{16}`, `ASIA[0-9A-Z]{16}`, `ghp_[A-Za-z0-9]{36}`, `gho_[A-Za-z0-9]{36}`, `github_pat_[A-Za-z0-9_]{20,}`, `xox[baprs]-[A-Za-z0-9-]{10,}`, `sk_live_[A-Za-z0-9]{16,}`, `rk_live_[A-Za-z0-9]{16,}`, `AIza[0-9A-Za-z_-]{35}`, `"private_key":`. The `.githooks/` directory is excluded from the content scan.
 4. Messages give the reason and the file, never the matched value.
 

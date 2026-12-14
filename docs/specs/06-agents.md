@@ -91,7 +91,7 @@ The hook runs with the project root as working directory, and Cursor expects one
 
 No `.cursor/cli.json`: the IDE agent ignores it (verified), and the CLI agent could not be verified in P02.
 
-`.cursorignore`: one pattern per `secret_path`, plus a `!` line per exception (`!.env.example`…), inside the `# >>> dcb-ai-setup` / `# <<< dcb-ai-setup` block.
+`.cursorignore`: one pattern per `secret_path`, plus a `!` line per exception (`!.env.example`…), inside the `# >>> dcb-ai-setup` / `# <<< dcb-ai-setup` block (the markers live in `scripts/data/block-markers.txt`). A `secret_path` that contains `/` and does not start with `**/` is followed by `**/<path>`, so a nested copy (`app/config/secrets.yml`) is ignored too; the literal stays because `**` is not verified in Cursor. An explicit `secret_path` beats a default exception: the `!<e>` line is omitted when any `secret_path` equals `<e>` or ends with `/<e>`. All `!` lines come after every pattern.
 
 **Gaps always reported:** no project file blocks commands for the IDE agent; the report tells the user to add the forbidden commands to the agent's command deny list in Cursor's settings. `.cursorignore` stops the agent's file tools, not its terminal (`cat .env` still works). A chat opened while the window is still loading may miss the session-start hook. Not verified, and reported as such: the Cursor terminal agent (`cursor-agent`, no command blocks are written for it) and glob patterns in `.cursorignore` (only a literal `.env` was probed).
 
