@@ -15,11 +15,14 @@
 #   - "next step": at most 20 lines; status: at most 40 table rows, then "[dcb] (N more rows
 #     omitted)";
 #   - everything before the last line is cut at 4096 - (size of the last line) - 2 bytes, so the
-#     final line ("follow Every session in AGENTS.md") always survives and the whole output is
-#     at most 4096 bytes. With --json the cut happens on the plain text, then it is escaped, and
-#     an incomplete UTF-8 sequence at the cut is dropped.
-#   - plain mode removes control bytes other than TAB and newline (so no terminal escape reaches
-#     the agent); --json escapes them and replaces invalid UTF-8 bytes with "?".
+#     final line ("[dcb] follow section 3 of AGENTS.md before acting.", the same in every
+#     language) always survives and the plain output is at most 4096 bytes. With --json the cut
+#     happens on the plain text (4096 bytes), then it is escaped, and an incomplete UTF-8 sequence
+#     at the cut is dropped; the raw JSON line is at most about 8.3 KB (every kept byte escapes
+#     to at most two).
+#   - both modes remove control bytes other than TAB and newline (NUL..BS, VT..US including ESC
+#     and CR, and DEL) before the cut, so no terminal escape reaches the agent and --json never
+#     needs a six-byte \u00XX escape; --json replaces invalid UTF-8 bytes with "?".
 set -u
 
 # Any exit is status 0, whatever fails below (set -u, a closed pipe, a signal).
@@ -79,7 +82,8 @@ dcb_hook_strip() {
 }
 
 # dcb_hook_json_escape: stdin lines -> one JSON string body (no quotes): \ and " escaped, newline
-# as \n, tab as \t, CR as \r, every other control byte as \u00XX. A byte that is not part of a
+# as \n, tab as \t, CR as \r, every other control byte as \u00XX (the input holds none: it was
+# stripped; the escapes stay as a safety net). A byte that is not part of a
 # valid UTF-8 sequence becomes "?". The second to last line is the cut one: an incomplete UTF-8
 # sequence at its end is dropped. Bytes are classified by their index in a table (LC_ALL=C).
 dcb_hook_json_escape() {
@@ -177,16 +181,16 @@ else
   branch="(detached)"
 fi
 
-follow='[dcb] follow "Every session" in AGENTS.md.'
+follow='[dcb] follow section 3 of AGENTS.md before acting.'
 cap=$((4096 - ${#follow} - 2))
 
+# Strip, then cut the plain text; with --json escape it afterwards, so a cut never splits a JSON
+# escape.
+body="$(dcb_hook_body 2> /dev/null | dcb_hook_strip | head -c "$cap" 2> /dev/null)"
 if [ "$json" -eq 1 ]; then
-  # Cut the plain text first, then escape it, so a cut never splits a JSON escape.
-  body="$(dcb_hook_body 2> /dev/null | head -c "$cap" 2> /dev/null)"
   escaped="$(printf '%s\n%s\n' "$body" "$follow" | dcb_hook_json_escape)"
   printf '{"additional_context": "%s"}\n' "$escaped" 2> /dev/null
 else
-  body="$(dcb_hook_body 2> /dev/null | dcb_hook_strip | head -c "$cap" 2> /dev/null)"
   printf '%s\n%s\n' "$body" "$follow" 2> /dev/null
 fi
 exit 0

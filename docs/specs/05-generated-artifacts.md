@@ -76,10 +76,10 @@ Descriptive text anywhere (including this file's map) loses to a newer decision.
 ## 3. Every session
 
 - **Start:** read `docs/ai/STATUS.md`; check `git status` and the current branch; if
-  `docs/ai/work/<branch>.md` exists, read it. If git disagrees with the record, git wins: fix the record and say so.
+  `docs/ai/work/<slug>.md` exists, read it. If git disagrees with the record, git wins: fix the record and say so.
 - **New request while another unit of work is unfinished:** always ask: pause it, finish it first,
   or do it on the same branch (recorded as an exception).
-- **During:** update `docs/ai/work/<branch>.md` at every commit (done, next exact step).
+- **During:** update `docs/ai/work/<slug>.md` at every commit (done, next exact step).
 - **End:** commit everything on the unit's branch (`wip:` if needed) and leave the next exact step written.
 
 Full protocol: `docs/ai/README.md`.
@@ -91,7 +91,7 @@ Full protocol: `docs/ai/README.md`.
 | Policy (single source for agent configs) | `docs/ai/policy.conf` |
 | Protocol, formats, unit-of-work lifecycle | `docs/ai/README.md` |
 | Current state of all units of work | `docs/ai/STATUS.md` |
-| State of one unit of work | `docs/ai/work/<branch>.md` |
+| State of one unit of work | `docs/ai/work/<slug>.md` |
 | Decisions / open questions | `docs/ai/decisions/` · `docs/ai/questions/` |
 @@if build@@| Specs / plans | `docs/specs/` · `docs/plans/` |
 ```
@@ -129,7 +129,7 @@ Required sections:
 10. Specs, plans and stages (`@@if build@@`): E0 planning without code, one stage at a time.
 11. Enabling git hooks on your machine (`git config core.hooksPath .githooks`), only with `git_hooks = yes`.
 
-State file name from the branch (slug): `/` becomes `--`; any character outside `[A-Za-z0-9._-]` becomes `-`. E.g. `fix/double-refund` → `docs/ai/work/fix--double-refund.md`.
+State file name from the branch (slug): every byte outside `[A-Za-z0-9._-]` and `/` becomes `-` (so an accented letter becomes `--`), then `/` becomes `--`. E.g. `fix/double-refund` → `docs/ai/work/fix--double-refund.md`; `fix/correção-login` → `docs/ai/work/fix--corre----o-login.md`.
 
 Unit states: `in-progress`, `awaiting-approval`, `paused`, `done`.
 
@@ -175,10 +175,10 @@ Static script (independent of the policy and of `dcb-skills` being installed). B
 1. Runs from the repository root (`git rev-parse --show-toplevel`; outside a repository it prints nothing and exits 0).
 2. Prints the current branch and, if present, the "Next step (exact)" section of `docs/ai/work/<slug>.md`.
 3. Prints the table in `docs/ai/STATUS.md`.
-4. Prints one line pointing to "Every session" in `AGENTS.md`.
-5. Output truncated at 4096 bytes. Always exits 0 (never prevents a session from starting).
+4. Prints one line pointing to section 3 of `AGENTS.md`, the same in every language: `[dcb] follow section 3 of AGENTS.md before acting.`
+5. The text is truncated at 4096 bytes (the pointer line always survives, last). Always exits 0 (never prevents a session from starting).
 6. Reads only files inside `docs/ai/`. No network, no writes, never runs project code.
-7. With `--json` (used by the Cursor `sessionStart` hook) it prints the same text, after truncation, as one JSON object on a single line: `{"additional_context": "<text>"}`, escaping `\`, `"` and control characters (newline as `\n`). Outside a repository it prints `{}`. Without the flag the output is plain text (Claude Code).
+7. With `--json` (used by the Cursor `sessionStart` hook) it prints the same text, after truncation, as one JSON object on a single line: `{"additional_context": "<text>"}`, escaping `\`, `"` and control characters (newline as `\n`). The 4 KB limit applies to the text; control bytes other than TAB and newline are stripped first (as in plain mode), so the raw JSON is at most about 8.3 KB. Outside a repository it prints `{}`. Without the flag the output is plain text (Claude Code).
 
 ## `.gitattributes` (block)
 

@@ -1,7 +1,7 @@
 # Work
 
-One file per unit of work, named after its branch (slug): `/` becomes `--`, and any character outside `[A-Za-z0-9._-]` becomes `-`.
-Example: `fix/double-refund` → `fix--double-refund.md`.
+One file per unit of work, named after its branch (slug): every byte outside `[A-Za-z0-9._-]` and `/` becomes `-` (so an accented letter becomes `--`), then `/` becomes `--`.
+Examples: `fix/double-refund` → `fix--double-refund.md`; `fix/correção-login` → `fix--corre----o-login.md`.
 
 - Copy `_template.md` when a unit of work starts.
 - States: `in-progress`, `awaiting-approval`, `paused`, `done`.

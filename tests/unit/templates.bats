@@ -288,6 +288,59 @@ spec_block() {
   done
 }
 
+@test "agents_md_every_session_is_section_3_in_both_languages" {
+  local lang mode
+  for mode in on off; do
+    if [ "$mode" = on ]; then conf_all_on; else conf_all_off; fi
+    for lang in $LANGS; do
+      tpl_render "$lang" AGENTS.md.tmpl
+      [ "$status" -eq 0 ]
+      # The session-start hook points to "section 3" in every language: the third heading, and the
+      # only one numbered 3, is the every-session section.
+      [ "$(printf '%s\n' "$output" | grep -c '^## 3\. ')" -eq 1 ]
+      [ "$(printf '%s\n' "$output" | grep '^## ' | sed -n 3p | cut -c1-5)" = "## 3." ]
+      printf '%s\n' "$output" | grep '^## ' | sed -n 1p | grep -q '^## 1\. '
+      printf '%s\n' "$output" | grep '^## ' | sed -n 2p | grep -q '^## 2\. '
+    done
+  done
+}
+
+@test "readme_slug_examples_match_dcb_slug" {
+  local lang tpl ex slug
+  conf_all_on
+  for lang in $LANGS; do
+    for tpl in ai-README.md.tmpl work-README.md.tmpl; do
+      tpl_render "$lang" "$tpl"
+      [ "$status" -eq 0 ]
+      # Every "`branch` → `...file.md`" example in the text must be what dcb_slug produces.
+      printf '%s\n' "$output" | grep -c -F 'fix/correção-login' | grep -q -v '^0$'
+      printf '%s\n' "$output" | grep -o '`[a-z]*/[^`]*` → `[^`]*\.md`' > "$BATS_TEST_TMPDIR/examples"
+      [ "$(wc -l < "$BATS_TEST_TMPDIR/examples" | tr -d ' ')" -ge 2 ]
+      while IFS= read -r ex; do
+        branch="${ex#\`}"
+        branch="${branch%%\`*}"
+        file="${ex##* → \`}"
+        file="${file%\`}"
+        slug="$("$DCB_SH" -c '. "$1/scripts/lib/common.sh"; dcb_slug "$2"' sh "$SKILL_DIR" "$branch")"
+        [ "${file##*/}" = "$slug.md" ] || {
+          echo "$lang $tpl: $branch -> $file, dcb_slug says $slug" >&2
+          return 1
+        }
+      done < "$BATS_TEST_TMPDIR/examples"
+    done
+  done
+}
+
+@test "templates_never_use_branch_as_work_file_name" {
+  local lang
+  conf_all_on
+  for lang in $LANGS; do
+    tpl_render "$lang" AGENTS.md.tmpl
+    lack_re 'work/<branch>'
+    printf '%s\n' "$output" | grep -q -F 'docs/ai/work/<slug>.md'
+  done
+}
+
 @test "readme_under_8kb" {
   local lang size
   conf_worst_case

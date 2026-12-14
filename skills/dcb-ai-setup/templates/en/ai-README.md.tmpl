@@ -11,7 +11,7 @@ Details behind `AGENTS.md`. If the two disagree, `AGENTS.md` wins.
 ## Unit of work
 
 - One unit of work is one branch from `@@integration_branch@@`, named `<type>/<topic>`. Types: `feat|fix|chore|docs|refactor|test`.
-- Its state file is `docs/ai/work/<slug>.md`, copied from `docs/ai/work/_template.md`. Slug: `/` becomes `--`; any character outside `[A-Za-z0-9._-]` becomes `-`. Example: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`.
+- Its state file is `docs/ai/work/<slug>.md`, copied from `docs/ai/work/_template.md`. Slug: every byte outside `[A-Za-z0-9._-]` and `/` becomes `-` (so an accented letter becomes `--`), then `/` becomes `--`. Examples: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`; `fix/correção-login` → `docs/ai/work/fix--corre----o-login.md`.
 - States: `in-progress`, `awaiting-approval`, `paused`, `done`. The file and its row in `docs/ai/STATUS.md` always show the same state.
 - Checkpoint at every commit: update "Done", "Next step (exact)" and the session log, and commit the file with the work.
 

@@ -11,7 +11,7 @@ Detalhes por trás do `AGENTS.md`. Se os dois divergirem, o `AGENTS.md` vence.
 ## Unidade de trabalho
 
 - Uma unidade de trabalho é uma branch a partir de `@@integration_branch@@`, com nome `<type>/<topic>`. Tipos: `feat|fix|chore|docs|refactor|test`.
-- O arquivo de estado é `docs/ai/work/<slug>.md`, copiado de `docs/ai/work/_template.md`. Slug: `/` vira `--`; qualquer caractere fora de `[A-Za-z0-9._-]` vira `-`. Exemplo: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`.
+- O arquivo de estado é `docs/ai/work/<slug>.md`, copiado de `docs/ai/work/_template.md`. Slug: todo byte fora de `[A-Za-z0-9._-]` e de `/` vira `-` (então uma letra acentuada vira `--`), depois `/` vira `--`. Exemplos: `fix/double-refund` → `docs/ai/work/fix--double-refund.md`; `fix/correção-login` → `docs/ai/work/fix--corre----o-login.md`.
 - Estados: `in-progress`, `awaiting-approval`, `paused`, `done`. O arquivo e a sua linha em `docs/ai/STATUS.md` mostram sempre o mesmo estado.
 - Checkpoint a cada commit: atualize "Feito", "Next step (exact)" e o diário de sessões, e faça commit do arquivo junto com o trabalho.
 

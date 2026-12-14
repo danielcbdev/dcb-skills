@@ -38,10 +38,10 @@ Descriptive text anywhere (including this file's map) loses to a newer decision.
 ## 3. Every session
 
 - **Start:** read `docs/ai/STATUS.md`; check `git status` and the current branch; if
-  `docs/ai/work/<branch>.md` exists, read it. If git disagrees with the record, git wins: fix the record and say so.
+  `docs/ai/work/<slug>.md` exists, read it. If git disagrees with the record, git wins: fix the record and say so.
 - **New request while another unit of work is unfinished:** always ask: pause it, finish it first,
   or do it on the same branch (recorded as an exception).
-- **During:** update `docs/ai/work/<branch>.md` at every commit (done, next exact step).
+- **During:** update `docs/ai/work/<slug>.md` at every commit (done, next exact step).
 - **End:** commit everything on the unit's branch (`wip:` if needed) and leave the next exact step written.
 
 Full protocol: `docs/ai/README.md`.
@@ -53,6 +53,6 @@ Full protocol: `docs/ai/README.md`.
 | Policy (single source for agent configs) | `docs/ai/policy.conf` |
 | Protocol, formats, unit-of-work lifecycle | `docs/ai/README.md` |
 | Current state of all units of work | `docs/ai/STATUS.md` |
-| State of one unit of work | `docs/ai/work/<branch>.md` |
+| State of one unit of work | `docs/ai/work/<slug>.md` |
 | Decisions / open questions | `docs/ai/decisions/` · `docs/ai/questions/` |
 @@if build@@| Specs / plans | `docs/specs/` · `docs/plans/` |
