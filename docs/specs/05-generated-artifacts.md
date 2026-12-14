@@ -210,7 +210,9 @@ If the file exists it is class `block`: the delimited block is appended (or repl
 
 `pre-merge-commit`: git does not run `pre-commit` for a merge commit; this hook runs the repository's `.githooks/pre-commit` (located with `git rev-parse --show-toplevel`) and exits with its status, so a local merge commit onto a protected branch is blocked as well. It blocks when `.githooks/pre-commit` is missing.
 
-`pre-push`: blocks pushes whose remote ref is `refs/heads/<protected>` (deletions included); the data file may use CRLF and must not be empty.
+`pre-push`: blocks pushes whose remote ref is `refs/heads/<protected>` (deletions included); the data file may use CRLF and must not be empty. A line of only spaces and tabs is not an entry, in `pre-commit` and `pre-push` alike: a data file of blank lines blocks as `missing data file`.
+
+Known limits: git does not run `pre-commit` or `pre-merge-commit` for a fast-forward merge, a cherry-pick, a rebase or a revert, so `pre-push` is the backstop for a protected branch. A merged branch can rewrite `.githooks/` itself (the hooks and data files are ordinary tracked files), so a change to them deserves review like any other code.
 
 Activation: `git config core.hooksPath .githooks` (local; `docs/ai/README.md` explains how each person enables it on their machine).
 

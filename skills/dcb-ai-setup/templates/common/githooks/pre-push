@@ -5,9 +5,12 @@
 # Git passes the remote name and URL as arguments and one line per ref on stdin:
 #   <local ref> <local sha> <remote ref> <remote sha>
 # A push is blocked when a remote ref is refs/heads/<protected branch> (a deletion has a remote
-# ref too). The data file may use LF or CRLF line ends and must hold at least one entry. Contract (spec 05, Git hooks): fails closed on a missing or unreadable data file;
-# messages go to stderr and name the reason and the branch; runs no command of the repository;
-# never uses the network. Exit status: 0 allowed, 1 blocked.
+# ref too). The data file may use LF or CRLF line ends and must hold at least one entry (a line of
+# only spaces and tabs is not an entry).
+# Contract (spec 05, Git hooks): fails closed on a missing or unreadable data file; messages go to
+# stderr and name the reason and the branch; runs no command of the repository; never uses the
+# network. This is the backstop for the commit hooks, which a fast-forward merge, cherry-pick,
+# rebase or revert does not run. Exit status: 0 allowed, 1 blocked.
 set -eu
 
 # PATH hardening, shell builtins only (nothing external has run yet): keep the absolute entries.
@@ -45,11 +48,19 @@ if [ ! -f "$list" ] || [ ! -r "$list" ]; then
   dcb_stop "missing data file: dcb-protected-branches"
 fi
 
-# At least one entry (CR ignored): an empty list would protect nothing, so it blocks.
+# At least one entry other than spaces and tabs (CR ignored): an empty list would protect
+# nothing, so it blocks.
 cr=$(printf '\r')
+tab=$(printf '\t')
 found=0
 while IFS= read -r p || [ -n "$p" ]; do
   p=${p%"$cr"}
+  while :; do
+    case $p in
+      ' '* | "$tab"*) p=${p#?} ;;
+      *) break ;;
+    esac
+  done
   if [ -n "$p" ]; then found=1; fi
 done < "$list"
 if [ "$found" -eq 0 ]; then

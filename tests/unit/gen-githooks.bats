@@ -668,6 +668,35 @@ fake_git_dir() {
   [ "$status" -eq 0 ]
 }
 
+@test "githooks_whitespace_only_data_files_count_as_empty" {
+  new_repo
+  local f
+  for f in dcb-protected-branches dcb-secret-paths; do
+    cp "$REPO/.githooks/$f" "$BATS_TEST_TMPDIR/keep"
+    printf '   \n\t\n \t \r\n' > "$REPO/.githooks/$f"
+    commit_file "readme.txt" "hello $f"
+    [ "$status" -eq 1 ]
+    need "dcb pre-commit: blocked: missing data file: $f"
+    cp "$BATS_TEST_TMPDIR/keep" "$REPO/.githooks/$f"
+  done
+  printf '  \n\t\n' > "$REPO/.githooks/dcb-protected-branches"
+  cd "$REPO"
+  run sh -c 'printf "refs/heads/x 1 refs/heads/feat 0\n" | "$0" "$1" origin' "$DCB_SH" "$REPO/.githooks/pre-push"
+  [ "$status" -eq 1 ]
+  need "dcb pre-push: blocked: missing data file: dcb-protected-branches"
+}
+
+@test "githooks_block_content_with_textconv_configured" {
+  new_repo
+  printf '*.txt diff=hide\n' > "$REPO/.gitattributes"
+  git -C "$REPO" config diff.hide.textconv true
+  printf 'k = %s\n' "$(tok)" > "$REPO/notes.txt"
+  git -C "$REPO" add .gitattributes notes.txt
+  run git -C "$REPO" commit -q -m x
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: notes.txt"
+}
+
 @test "githooks_block_merge_commit_on_protected" {
   local before
   new_repo

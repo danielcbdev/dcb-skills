@@ -46,6 +46,7 @@ LC_ALL=C
 export LC_ALL
 
 cr=$(printf '\r')
+tab=$(printf '\t')
 
 dcb_block() {
   printf 'dcb pre-commit: blocked: %s\n' "$1" >&2
@@ -62,10 +63,17 @@ dcb_git() {
   git --literal-pathspecs -c core.fsmonitor=false -c core.quotePath=false "$@"
 }
 
-# dcb_has_entry FILE: status 0 if FILE has at least one non-empty line (CR ignored).
+# dcb_has_entry FILE: status 0 if FILE has at least one line with something other than spaces and
+# tabs (CR ignored). A file of blank lines protects nothing, so it counts as empty.
 dcb_has_entry() {
   while IFS= read -r _dcb_e || [ -n "$_dcb_e" ]; do
     _dcb_e=${_dcb_e%"$cr"}
+    while :; do
+      case $_dcb_e in
+        ' '* | "$tab"*) _dcb_e=${_dcb_e#?} ;;
+        *) break ;;
+      esac
+    done
     if [ -n "$_dcb_e" ]; then return 0; fi
   done < "$1"
   return 1
