@@ -1,0 +1,392 @@
+#!/usr/bin/env bats
+# Unit tests for skills/dcb-ai-setup/scripts/render.sh (template renderer).
+# Every file a test writes lives under $BATS_TEST_TMPDIR.
+
+load ../helpers/common
+
+TMPL_DIR="$BATS_TEST_DIRNAME/../fixtures/templates"
+VALID_CONF="$BATS_TEST_DIRNAME/../fixtures/policy/valid.conf"
+
+# new_conf: copy the valid fixture policy to $CONF.
+new_conf() {
+  CONF="$BATS_TEST_TMPDIR/policy.conf"
+  cp "$VALID_CONF" "$CONF"
+}
+
+# conf_drop <key>: remove every line of <key> from $CONF.
+conf_drop() {
+  grep -v -E -- "^$1 = " "$CONF" > "$CONF.new" || true
+  mv "$CONF.new" "$CONF"
+}
+
+# conf_add <line>: append a line to $CONF.
+conf_add() {
+  printf '%s\n' "$1" >> "$CONF"
+}
+
+# conf_set <key> <line>: replace every line of <key> with <line>.
+conf_set() {
+  conf_drop "$1"
+  conf_add "$2"
+}
+
+# conf_protect <branch>: add a protected branch with its two base push rules (the validator
+# requires them).
+conf_protect() {
+  conf_add "protected_branch = $1"
+  conf_add "forbid_command = git push origin $1"
+  conf_add "forbid_command = git push origin HEAD:$1"
+}
+
+# render <template-name> [policy]: run render.sh on a fixture template; stdout and stderr go to
+# $output (merged), the status to $status.
+render() {
+  run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$TMPL_DIR/$1" "${2:-$CONF}"
+}
+
+# render_file <template-path> [policy]: same, for a template written by the test.
+render_file() {
+  run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$1" "${2:-$CONF}"
+}
+
+@test "render_scalar" {
+  new_conf
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Owner: Example Owner\nLanguage: pt-BR\nBranch: develop\nMode: maintenance / solo')" ]
+}
+
+@test "render_each_list" {
+  new_conf
+  render each.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Production:\n   - Fly.io app pedidos-api\n   - Production PostgreSQL (DATABASE\\_URL)\nend')" ]
+}
+
+@test "render_each_trims_the_marker_line" {
+  new_conf
+  render each-indented.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Rules (Example Owner):\n- Migrations only against the local database\nend')" ]
+}
+
+@test "render_each_empty_list_drops_line" {
+  new_conf
+  conf_drop production
+  render each.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Production:\nend')" ]
+}
+
+@test "render_each_body_may_use_other_markers" {
+  new_conf
+  conf_set mode 'mode = build'
+  render each-if-body.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'a\n- Fly.io app pedidos-api (pt-BR)\n- Production PostgreSQL (DATABASE\\_URL) (pt-BR)')" ]
+  conf_set mode 'mode = maintenance'
+  render each-if-body.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "a" ]
+}
+
+@test "render_if_build" {
+  new_conf
+  conf_set mode 'mode = build'
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  need 'build only: build'
+  conf_set mode 'mode = maintenance'
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  need always
+  lack_re 'build only'
+}
+
+@test "render_if_team" {
+  new_conf
+  conf_set team 'team = team'
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  need 'team only'
+  conf_set team 'team = solo'
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  lack_re 'team only'
+}
+
+@test "render_if_git_hooks_and_lists" {
+  new_conf
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  need hooks
+  need 'has production'
+  need 'has forbid_rule'
+  need claude
+  need codex
+  need cursor
+  conf_set git_hooks 'git_hooks = no'
+  conf_drop production
+  conf_drop forbid_rule
+  conf_set agent 'agent = codex'
+  render if.tmpl
+  [ "$status" -eq 0 ]
+  lack hooks
+  lack 'has production'
+  lack 'has forbid_rule'
+  lack claude
+  need codex
+  lack cursor
+}
+
+@test "render_if_keeps_the_rest_of_the_line_verbatim" {
+  new_conf
+  printf '@@if build@@   indented | pipe\n@@if claude@@| a | b |\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  conf_set mode 'mode = build'
+  run sh -c '"$1" "$2" "$3" "$4"' sh "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$BATS_TEST_TMPDIR/t.tmpl" "$CONF"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '   indented | pipe\n| a | b |')" ]
+}
+
+@test "render_escapes_markdown" {
+  new_conf
+  conf_set owner 'owner = a_b *c* [d] <e> |f| `g` \h'
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  need 'Owner: a\_b \*c\* \[d\] \<e\> \|f\| \`g\` \\h'
+}
+
+@test "render_escapes_underscore_in_restricted_values" {
+  new_conf
+  conf_set integration_branch 'integration_branch = feat_x'
+  conf_protect rel_1
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  need 'Branch: feat\_x'
+  render derived.tmpl
+  need 'Protected: `main`, `rel\_1`'
+}
+
+@test "render_unknown_marker_fails" {
+  new_conf
+  render unknown-marker.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/unknown-marker.tmpl:1: unknown marker @@nope@@" ]
+}
+
+@test "render_derived_values" {
+  new_conf
+  conf_protect release
+  render derived.tmpl
+  [ "$status" -eq 0 ]
+  need 'Protected: `main`, `release`'
+  need 'Verify: `make verify`'
+  conf_drop verify
+  render derived.tmpl
+  [ "$status" -eq 0 ]
+  need "Verify: the project's checks (none configured yet: ask)"
+}
+
+@test "render_each_without_next_line_fails" {
+  new_conf
+  render each-no-next.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/each-no-next.tmpl:2: @@each@@ has no next line" ]
+}
+
+@test "render_rejects_crlf_template" {
+  new_conf
+  printf 'ok line\r\nsecond @@owner@@\r\n' > "$BATS_TEST_TMPDIR/crlf.tmpl"
+  render_file "$BATS_TEST_TMPDIR/crlf.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/crlf.tmpl:1: CR in template; convert to LF" ]
+  printf 'fine\nbad\r\nbad2\r\n' > "$BATS_TEST_TMPDIR/crlf.tmpl"
+  render_file "$BATS_TEST_TMPDIR/crlf.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/crlf.tmpl:2: CR in template; convert to LF" ]
+}
+
+@test "render_value_with_marker_is_literal" {
+  new_conf
+  conf_set owner 'owner = @@language@@ @@each agent@@ @@nope@@'
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  need 'Owner: @@language@@ @@each agent@@ @@nope@@'
+  need 'Language: pt-BR'
+  conf_drop production
+  conf_add 'production = @@forbid_rule@@ and @@if build@@'
+  render each.tmpl
+  [ "$status" -eq 0 ]
+  need '   - @@forbid\_rule@@ and @@if build@@'
+}
+
+@test "render_replaces_c0_and_c1_controls_with_space" {
+  new_conf
+  # C1 controls U+0080 and U+009F (C2 80, C2 9F) pass the policy validator; DEL does not.
+  conf_set owner "owner = a$(printf '\302\200')b$(printf '\302\237')c"
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  need 'Owner: a b c'
+  # Other two-byte characters next to C2 stay intact (U+00A0 is C2 A0, U+00E9 is C3 A9).
+  conf_set owner "owner = a$(printf '\302\240')b$(printf '\303\251')"
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Owner: a$(printf '\302\240')b$(printf '\303\251')" ]
+}
+
+@test "render_invalid_utf8_passes_through" {
+  new_conf
+  conf_set owner "owner = a$(printf '\377')b"
+  render scalar.tmpl
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Owner: a$(printf '\377')b" ]
+}
+
+@test "render_refuses_invalid_policy" {
+  new_conf
+  conf_drop owner
+  render scalar.tmpl
+  [ "$status" -eq 1 ]
+  need 'policy.conf:0: missing required key '"'owner'"
+  need "render: $CONF:0: invalid policy"
+  # Nothing but the diagnostics: no rendered text.
+  lack_re '^Owner:'
+}
+
+@test "render_refuses_missing_policy_and_template" {
+  new_conf
+  render scalar.tmpl "$BATS_TEST_TMPDIR/none.conf"
+  [ "$status" -eq 1 ]
+  render nope.tmpl
+  [ "$status" -eq 1 ]
+  need "render: $TMPL_DIR/nope.tmpl:0: cannot read template"
+}
+
+@test "render_requires_two_arguments" {
+  run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" onlyone
+  [ "$status" -eq 1 ]
+  need 'render: usage: render.sh TEMPLATE POLICY'
+}
+
+@test "render_list_key_outside_each_fails" {
+  new_conf
+  render list-outside-each.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/list-outside-each.tmpl:2: list key @@production@@ used outside @@each production@@" ]
+}
+
+@test "render_each_with_scalar_key_fails" {
+  new_conf
+  render each-scalar.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/each-scalar.tmpl:2: @@each owner@@ needs a list key" ]
+}
+
+@test "render_other_list_inside_each_fails" {
+  new_conf
+  render each-other-list.tmpl
+  [ "$status" -eq 1 ]
+  need "render: $TMPL_DIR/each-other-list.tmpl:3: list key @@forbid_rule@@ used outside @@each forbid_rule@@"
+}
+
+@test "render_nested_each_fails" {
+  new_conf
+  render each-nested.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/each-nested.tmpl:3: @@each@@ cannot be the line after @@each@@" ]
+}
+
+@test "render_unknown_condition_fails" {
+  new_conf
+  render unknown-condition.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/unknown-condition.tmpl:2: unknown condition nope" ]
+}
+
+@test "render_stray_marker_fails" {
+  new_conf
+  printf 'ok\nlone @@ here\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:2: unknown marker" ]
+  printf 'x @@owner@@ y @@@@ z\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  need "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker"
+  printf '@@if build@@a @@if team@@b\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  need "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker"
+  printf '  @@if build@@indented if is not a prefix\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  need "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker"
+}
+
+@test "render_errors_in_dropped_lines_still_fail" {
+  new_conf
+  conf_set mode 'mode = maintenance'
+  printf '@@if build@@@@nope@@\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  need "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker @@nope@@"
+  conf_drop production
+  printf '@@each production@@\n@@nope@@\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  need "render: $BATS_TEST_TMPDIR/t.tmpl:2: unknown marker @@nope@@"
+}
+
+@test "render_error_leaves_stdout_empty" {
+  new_conf
+  printf 'line one\nline two\n@@nope@@\nline four\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  run sh -c '"$1" "$2" "$3" "$4" 2>/dev/null' sh "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$BATS_TEST_TMPDIR/t.tmpl" "$CONF"
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "render_template_without_final_newline" {
+  new_conf
+  printf 'a @@language@@' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 0 ]
+  [ "$output" = "a pt-BR" ]
+}
+
+@test "render_empty_template_is_empty_output" {
+  new_conf
+  : > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "render_passes_template_text_verbatim" {
+  new_conf
+  printf '  $HOME `code` \\n * [x](y) | z %%s\n\n  trailing  \n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  run sh -c '"$1" "$2" "$3" "$4"' sh "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$BATS_TEST_TMPDIR/t.tmpl" "$CONF"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '  $HOME `code` \\n * [x](y) | z %%s\n\n  trailing  ')" ]
+}
+
+@test "render_works_with_hostile_paths_and_directory_trap" {
+  new_conf
+  mkdir -p "$BATS_TEST_TMPDIR/dir with space"
+  cp "$TMPL_DIR/scalar.tmpl" "$BATS_TEST_TMPDIR/dir with space/-t=1.tmpl"
+  cp "$CONF" "$BATS_TEST_TMPDIR/dir with space/a=b.conf"
+  run_with_dirname_trap "$BATS_TEST_TMPDIR/dir with space" render.sh "$BATS_TEST_TMPDIR/dir with space/-t=1.tmpl" "$BATS_TEST_TMPDIR/dir with space/a=b.conf"
+  [ "$status" -eq 0 ]
+  need 'Language: pt-BR'
+  [ ! -e "$DIRNAME_SENTINEL" ]
+}
+
+@test "render_removes_its_temp_directory" {
+  new_conf
+  mkdir -p "$BATS_TEST_TMPDIR/tmp"
+  TMPDIR="$BATS_TEST_TMPDIR/tmp" render scalar.tmpl
+  [ "$status" -eq 0 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+  TMPDIR="$BATS_TEST_TMPDIR/tmp" render unknown-marker.tmpl
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+}
