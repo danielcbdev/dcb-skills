@@ -13,38 +13,7 @@ detect() {
   run_script detect.sh "$@"
 }
 
-# has <line>: status 0 if $output contains exactly that line.
-has() {
-  printf '%s\n' "$output" | grep -q -x -F -e "$1"
-}
-
-# need <line>: fail the test, showing the output, unless $output contains that line.
-need() {
-  has "$1" || {
-    echo "missing line: $1" >&2
-    echo "$output" >&2
-    return 1
-  }
-}
-
-# lack <line>: fail the test if $output contains that exact line.
-lack() {
-  if has "$1"; then
-    echo "unexpected line: $1" >&2
-    return 1
-  fi
-  return 0
-}
-
-# lack_re <ERE>: fail the test if any line of $output matches the expression.
-lack_re() {
-  if printf '%s\n' "$output" | grep -q -E -e "$1"; then
-    echo "unexpected match: $1" >&2
-    echo "$output" >&2
-    return 1
-  fi
-  return 0
-}
+# has, need, lack and lack_re come from tests/helpers/common.bash.
 
 # values <key>: print the values of every "key=value" line, in order.
 values() {

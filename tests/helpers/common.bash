@@ -13,6 +13,81 @@ dcb_test_env() {
   : > "$GIT_CONFIG_GLOBAL"
   GIT_CONFIG_NOSYSTEM=1
   export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+  # Git must never read the developer's ~/.gitconfig or ~/.config/git: HOME and XDG_CONFIG_HOME
+  # point into the test directory (a HOME a test already moved there, such as a fake home, stays).
+  case "${HOME:-}" in
+    "$BATS_TEST_TMPDIR"/*) ;;
+    *)
+      HOME="$BATS_TEST_TMPDIR/test-home"
+      mkdir -p "$HOME"
+      export HOME
+      ;;
+  esac
+  XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/test-xdg"
+  mkdir -p "$XDG_CONFIG_HOME"
+  export XDG_CONFIG_HOME
+}
+
+# sys_bin: set SYS_BIN to a PATH fragment holding only the shell under test and git: a private
+# directory with symlinks to just those two (never the directory they live in, which may also hold
+# the developer's real claude, codex or cursor, for example /opt/homebrew/bin). Where symlinks
+# are unavailable (Windows), SYS_BIN falls back to the two directories.
+sys_bin() {
+  local dir="$BATS_TEST_TMPDIR/sys bin" sh_abs git_abs
+  # Already built (a later call has the private dir first on PATH, so command -v would find the
+  # links themselves): reuse it.
+  if [ -L "$dir/git" ] && [ -L "$dir/$(basename "$DCB_SH")" ]; then
+    SYS_BIN="$dir"
+    return 0
+  fi
+  sh_abs="$(command -v "$DCB_SH")"
+  git_abs="$(command -v git)"
+  mkdir -p "$dir"
+  if ln -sf "$sh_abs" "$dir/$(basename "$DCB_SH")" 2> /dev/null && ln -sf "$git_abs" "$dir/git" 2> /dev/null; then
+    SYS_BIN="$dir"
+  else
+    SYS_BIN="$(dirname "$sh_abs"):$(dirname "$git_abs")"
+  fi
+}
+
+# hermetic_path [stub-dir]: PATH = [stub-dir:]<sys bin>:/usr/bin:/bin.
+hermetic_path() {
+  sys_bin
+  PATH="${1:+$1:}$SYS_BIN:/usr/bin:/bin"
+  export PATH
+}
+
+# has <line>: status 0 if $output contains exactly that line.
+has() {
+  printf '%s\n' "$output" | grep -q -x -F -e "$1"
+}
+
+# need <line>: fail the test, showing the output, unless $output contains that line.
+need() {
+  has "$1" || {
+    echo "missing line: $1" >&2
+    echo "$output" >&2
+    return 1
+  }
+}
+
+# lack <line>: fail the test if $output contains that exact line.
+lack() {
+  if has "$1"; then
+    echo "unexpected line: $1" >&2
+    return 1
+  fi
+  return 0
+}
+
+# lack_re <ERE>: fail the test if any line of $output matches the expression.
+lack_re() {
+  if printf '%s\n' "$output" | grep -q -E -e "$1"; then
+    echo "unexpected match: $1" >&2
+    echo "$output" >&2
+    return 1
+  fi
+  return 0
 }
 
 # run_script <name> [args...]: run a skill script with the shell under test.
@@ -274,15 +349,14 @@ EOF
 # $TRAP_STDIN when set. Leaves the result in $status/$output; the caller asserts the sentinel
 # does not exist.
 run_with_dirname_trap() {
-  local cwd="$1" script="$2" sh_abs gitdir shdir
+  local cwd="$1" script="$2" sh_abs
   shift 2
   sh_abs="$(command -v "$DCB_SH")"
-  gitdir="$(dirname "$(command -v git)")"
-  shdir="$(dirname "$sh_abs")"
+  sys_bin
   DIRNAME_SENTINEL="$cwd/dirname-ran"
   export DIRNAME_SENTINEL
   printf '#!/bin/sh\n: > "%s"\nexit 1\n' "$DIRNAME_SENTINEL" > "$cwd/dirname"
   chmod +x "$cwd/dirname"
   cd "$cwd" || return 1
-  PATH=":.:$gitdir:$shdir:/usr/bin:/bin:" run "$sh_abs" "$SKILL_DIR/scripts/$script" "$@" < "${TRAP_STDIN:-/dev/null}"
+  PATH=":.:$SYS_BIN:/usr/bin:/bin:" run "$sh_abs" "$SKILL_DIR/scripts/$script" "$@" < "${TRAP_STDIN:-/dev/null}"
 }

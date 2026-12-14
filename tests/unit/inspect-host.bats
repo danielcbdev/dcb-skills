@@ -10,35 +10,14 @@ host() {
   run_script inspect-host.sh "$@"
 }
 
-# has <line>: status 0 if $output contains exactly that line.
-has() {
-  printf '%s\n' "$output" | grep -q -x -F -e "$1"
-}
+# has, need, lack and lack_re come from tests/helpers/common.bash.
 
-need() {
-  has "$1" || {
-    echo "missing line: $1" >&2
-    echo "$output" >&2
-    return 1
-  }
-}
-
-lack_re() {
-  if printf '%s\n' "$output" | grep -E -q -e "$1"; then
-    echo "unexpected match for: $1" >&2
-    echo "$output" >&2
-    return 1
-  fi
-  return 0
-}
-
-# Hermetic PATH: a dir for stubs first, then the directory of the shell under test and the system
-# directories, so the real claude, codex and cursor are never run.
+# Hermetic PATH: a dir for stubs first, then a private dir holding only the shell under test and
+# git, then the system directories, so the real claude, codex and cursor are never run.
 setup() {
   STUB_DIR="$BATS_TEST_TMPDIR/stub bin"
   mkdir -p "$STUB_DIR"
-  PATH="$STUB_DIR:$(dirname "$(command -v "$DCB_SH")"):/usr/bin:/bin"
-  export PATH
+  hermetic_path "$STUB_DIR"
 }
 
 # stub_bin <name> <script-body>: create an executable stub in $STUB_DIR (first on PATH).
@@ -96,6 +75,7 @@ stub_bin() {
   printf '%s\n' 'approval_policy = never' > "$HOME/.codex/config.toml"
   host
   printf '%s\n' "$output" | grep -q -E '^warning=medium codex-permissive .+'
+  lack_re '^warning=high codex-unrestricted'
 }
 
 @test "host_flags_claude_bypass_high" {
