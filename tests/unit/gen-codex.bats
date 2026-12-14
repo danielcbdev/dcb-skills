@@ -83,13 +83,13 @@ EOF
     printf '%s\n' "$line" | grep -q -E "$RULE_RE" || { echo "bad rule line: $line"; false; }
   done < "$(rules)"
   if command -v python3 > /dev/null 2>&1 && python3 -c 'import tomllib' 2> /dev/null; then
+    # One line with no newline: Python on Windows writes CRLF for "\n".
     run python3 -c 'import tomllib,sys
 d = tomllib.load(open(sys.argv[1], "rb"))
-print(d["approval_policy"])
-print(d["sandbox_mode"])
-print(d["sandbox_workspace_write"]["network_access"])' "$(config)"
+sys.stdout.write("|".join([d["approval_policy"], d["sandbox_mode"],
+                           str(d["sandbox_workspace_write"]["network_access"])]))' "$(config)"
     [ "$status" -eq 0 ]
-    [ "$output" = "$(printf 'on-request\nworkspace-write\nFalse')" ]
+    [ "$output" = "on-request|workspace-write|False" ]
   else
     skip "python3 with tomllib is not available"
   fi
