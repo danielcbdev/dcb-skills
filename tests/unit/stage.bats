@@ -112,6 +112,44 @@ assert_unpublished() {
   [ "$before_home" = "$(find "$HOME" -print | LC_ALL=C sort)" ]
 }
 
+@test "stage_rejects_worktree_root_as_temp_parent" {
+  make_repo empty
+  cd "$REPO"
+  TMPDIR=.
+  stage
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+  [ -z "$(git status --porcelain)" ]
+  grep -F 'TMPDIR must be outside the project worktree' "$ERR"
+}
+
+@test "stage_rejects_temp_parent_in_worktree_from_subdirectory" {
+  make_repo empty
+  TMPDIR="$REPO/project scratch"
+  mkdir "$TMPDIR" "$REPO/nested"
+  cd "$REPO/nested"
+  stage
+  assert_unpublished
+  grep -F 'TMPDIR must be outside the project worktree' "$ERR"
+}
+
+@test "stage_rejects_empty_template_manifest" {
+  copy_skill_tree
+  : > "$SKILL_COPY/templates/manifest.txt"
+  stage_copy
+  assert_unpublished
+  grep -F 'required template output AGENTS.md is missing' "$ERR"
+}
+
+@test "stage_rejects_plan_without_selected_protocol_readme" {
+  copy_skill_tree
+  printf '%s\n' 'AGENTS.md.tmpl AGENTS.md always managed' \
+    'ai-README.md.tmpl docs/ai/README.md build managed' > "$SKILL_COPY/templates/manifest.txt"
+  stage_copy
+  assert_unpublished
+  grep -F 'required template output docs/ai/README.md is missing' "$ERR"
+}
+
 @test "stage_refuses_oversized_agents_md" {
   set_policy production
   set_policy forbid_rule

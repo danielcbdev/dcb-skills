@@ -56,6 +56,14 @@ TMPDIR=${tmp_parent%"$nl."}
 case $TMPDIR in
   *"$nl"* | *"$cr"*) dcb_die 'stage: TMPDIR path must not contain a newline or carriage return' ;;
 esac
+# Discover the worktree containing the caller, including calls from a subdirectory.
+if project_root=$(dcb_repo_root . 2> /dev/null); then
+  case $TMPDIR in
+    "$project_root" | "${project_root%/}"/*)
+      dcb_die 'stage: TMPDIR must be outside the project worktree'
+      ;;
+  esac
+fi
 export TMPDIR
 
 staging=
@@ -143,6 +151,11 @@ while IFS=" $tab" read -r template rel condition ownership extra || [ -n "$templ
   [ -f "$templates/$src" ] || dcb_die "stage: missing template $src"
   printf '%s %s %s\n' "$src" "$rel" "$ownership" >> "$plan"
 done < "$templates/manifest.txt"
+
+for required in AGENTS.md docs/ai/README.md; do
+  awk -v required="$required" '$2 == required { found = 1; exit } END { exit !found }' < "$plan" ||
+    dcb_die "stage: required template output $required is missing from the selected manifest rows"
+done
 
 check_size() {
   size=$(wc -c < "$staging/$1")
