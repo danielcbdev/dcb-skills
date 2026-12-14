@@ -31,9 +31,14 @@
 #     smudge and process), which also covers $GIT_DIR/info/attributes on any git version. If a
 #     driver name has characters outside [A-Za-z0-9._-], git status is not run and repo.dirty is
 #     "unknown" (repo.dirty is yes, no or unknown).
-#     Not covered, out of the threat model: hooks and other commands defined in a LOCAL
-#     .git/config, and drivers defined in files the local config includes. A clone never
-#     carries .git/config, so a hostile repository cannot plant them; whoever can edit the local
+#     Defended: a repository can carry a directory that looks like a bare repository (HEAD,
+#     objects, refs) with its own config, includes and info/attributes. dcb_repo_root refuses any
+#     toplevel that has no ".git" entry (a file in a linked worktree counts), and every git call
+#     passes -c safe.bareRepository=explicit (git 2.38 and later), so such a directory is never
+#     used as the repository. The real .git/config of a clone is created by the user's own git,
+#     never by the repository.
+#     Not covered, out of the threat model: hooks and other commands set in the user's own local
+#     .git/config, and drivers defined in files that config includes. Whoever can edit that
 #     config can already run code with git.
 #   - A symlink is never followed for reading: CI files below a symlinked .github or
 #     .github/workflows, a symlinked .gitlab-ci.yml and every manifest that is a symlink are
@@ -137,7 +142,7 @@ cd -- "$root" || dcb_die "not a git repository"
 
 # dgit ARGS...: git for this repository. No fsmonitor, UTF-8 file names, never any network verb.
 dgit() {
-  git -c core.fsmonitor=false -c core.quotepath=off -C "$root" "$@"
+  git -c core.fsmonitor=false -c safe.bareRepository=explicit -c core.quotepath=off -C "$root" "$@"
 }
 
 tmp="$(dcb_tmpdir)" || exit 1

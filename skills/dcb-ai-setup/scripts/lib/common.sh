@@ -59,10 +59,16 @@ dcb_has_cmd() {
 # Normally called as root="$(dcb_repo_root "$dir")" || exit 1: the die only ends the
 # $(...) subshell, so the "|| exit 1" is required (never local root="$(dcb_repo_root)").
 dcb_repo_root() {
-  _dcb_root="$(git -c core.fsmonitor=false -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
+  _dcb_root="$(git -c core.fsmonitor=false -c safe.bareRepository=explicit -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
   [ -n "$_dcb_root" ] || dcb_die "not a git repository"
   # git for Windows prints C:/dir while the shell uses /c/dir: print the shell's own physical form.
   _dcb_root="$(cd -- "$_dcb_root" && pwd -P)" || dcb_die "not a git repository"
+  # A real work tree has ".git" (a directory, or a file in a linked worktree or submodule). A
+  # directory that only looks like a bare repository (HEAD, objects, refs) with a config that sets
+  # core.worktree is not one: its config, includes and info/attributes come from the repository
+  # being inspected, so git must never be run against it. safe.bareRepository=explicit (git 2.38
+  # and later) refuses it too; this check covers every git version.
+  [ -e "$_dcb_root/.git" ] || dcb_die "not a git repository"
   printf '%s\n' "$_dcb_root"
 }
 

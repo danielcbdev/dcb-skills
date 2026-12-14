@@ -316,3 +316,42 @@ y'
   [ "$status" -eq 0 ]
   [ "$output" = "/usr/bin:/bin" ]
 }
+
+@test "common_repo_root_refuses_bare_repository" {
+  local bare victim
+  bare="$(mktemp -d "$BATS_TEST_TMPDIR/bare.XXXXXX")"
+  dcb_test_env
+  git init -q --bare "$bare"
+  call dcb_repo_root "$bare"
+  [ "$status" -ne 0 ]
+  case "$output" in
+    *'not a git repository'*) ;;
+    *) false ;;
+  esac
+  # a bare-looking directory inside a work tree whose config says core.bare=false, worktree=.
+  make_repo empty
+  victim="$(mktemp -d "$BATS_TEST_TMPDIR/victim.XXXXXX")"
+  mkdir -p "$victim/emb"
+  cp -R "$REPO/.git/HEAD" "$REPO/.git/objects" "$REPO/.git/refs" "$REPO/.git/index" "$victim/emb/"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n' > "$victim/emb/config"
+  call dcb_repo_root "$victim/emb"
+  [ "$status" -ne 0 ]
+  case "$output" in
+    *'not a git repository'*) ;;
+    *) false ;;
+  esac
+}
+
+@test "common_repo_root_accepts_worktree_and_symlinked_root" {
+  local wt
+  make_repo empty
+  wt="$BATS_TEST_TMPDIR/linked wt"
+  git -C "$REPO" worktree add -q "$wt" -b wt-branch
+  call dcb_repo_root "$wt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$wt" && pwd -P)" ]
+  ln -s "$REPO" "$BATS_TEST_TMPDIR/rootlink" || skip "symlinks are not available on this system"
+  call dcb_repo_root "$BATS_TEST_TMPDIR/rootlink"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$REPO" && pwd -P)" ]
+}

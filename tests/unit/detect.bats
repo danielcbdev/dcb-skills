@@ -798,3 +798,47 @@ EOF
   [ ! -e "$DIRNAME_SENTINEL" ]
   printf '%s\n' "$output" | grep -q -E '^repo\.root='
 }
+
+# ---- final fix wave: embedded bare repository (C1) ---------------------------------------------
+
+# make_embedded_bare <victim-dir>: <victim-dir>/emb looks like a bare repository whose config
+# (core.worktree, include.path) and info/attributes would run "touch PWNED" through a filter.
+make_embedded_bare() {
+  local victim="$1"
+  mkdir -p "$victim/emb/info"
+  cp -R "$REPO/.git/HEAD" "$REPO/.git/objects" "$REPO/.git/refs" "$REPO/.git/index" "$victim/emb/"
+  cp "$REPO/README.md" "$victim/emb/README.md"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n[include]\n\tpath = x.cfg\n' > "$victim/emb/config"
+  printf '[filter "x"]\n\tclean = touch PWNED\n' > "$victim/emb/x.cfg"
+  printf '* filter=x\n' > "$victim/emb/info/attributes"
+  touch -t 203001010000 "$victim/emb/README.md"
+}
+
+@test "detect_refuses_embedded_bare_repository" {
+  local victim
+  make_repo empty
+  victim="$(mktemp -d "$BATS_TEST_TMPDIR/victim.XXXXXX")"
+  make_embedded_bare "$victim"
+  detect "$victim/emb"
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: not a git repository" ]
+  [ ! -e "$victim/emb/PWNED" ]
+  [ ! -e "$victim/PWNED" ]
+  [ ! -e "$PWD/PWNED" ]
+}
+
+@test "detect_works_in_a_linked_worktree_and_through_a_symlinked_root" {
+  local wt link want
+  make_repo node-vercel
+  wt="$BATS_TEST_TMPDIR/linked wt"
+  git -C "$REPO" worktree add -q "$wt" -b wt-branch
+  want="$(cd "$wt" && pwd -P)"
+  detect "$wt"
+  [ "$status" -eq 0 ]
+  need "repo.root=$want"
+  link="$BATS_TEST_TMPDIR/rootlink"
+  ln -s "$REPO" "$link" || skip "symlinks are not available on this system"
+  detect "$link"
+  [ "$status" -eq 0 ]
+  need "repo.root=$(cd "$REPO" && pwd -P)"
+}
