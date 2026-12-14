@@ -470,7 +470,9 @@ extract_config() {
     }
     function rule(    key, decision, pattern, justification, example, counterexample, id) {
       need("prefix_rule")
-      need("(")
+      while (pos <= size && char() ~ /[ \t]/) pos++
+      if (char() != "(") bad()
+      pos++
       id = ++rules
       for (;;) {
         space()
@@ -515,28 +517,34 @@ extract_config() {
   ' < "$1"
 }
 
-verify_config() {
-  : > "$work/original-config" || return 1
-  extract_config "$1" "$4" > "$work/staged-config" &&
-    extract_config "$3" "$4" > "$work/final-config" || return 1
-  if [ -f "$2" ]; then
-    extract_config "$2" "$4" > "$work/original-config" || return 1
-  fi
+compare_entries() {
   awk '
-    FILENAME == ARGV[1] {
-      # Schema metadata is not a generated protection. An existing schema
-      # setting still has to be preserved through the original comparison.
-      if ($0 !~ /^setting "\$schema" /) staged[$0] = 1
+    $1 == "posture" {
+      # Posture values may change within their strictness order, but the
+      # merge cannot introduce a posture field absent from both inputs.
+      if (FILENAME == ARGV[3] && !($2 in posture)) print "permissions"
+      else if (FILENAME != ARGV[3]) posture[$2] = 1
       next
     }
-    FILENAME == ARGV[2] { original[$0] = 1; next }
-    { final[$0] = 1 }
-    END {
-      for (record in staged) if (!(record in final)) print "generated"
-      for (record in original) if (!(record in final)) print "retained"
-      for (record in final) if (record ~ /^allow / && !(record in original)) print "permissions"
+    FILENAME == ARGV[1] {
+      staged[$0] = 1
+      next
     }
-  ' "$work/staged-config" "$work/original-config" "$work/final-config" > "$work/config-findings" || return 1
+    FILENAME == ARGV[2] { original[$0]++; next }
+    { final[$0]++ }
+    END {
+      # Generated schema metadata is optional. Preserve any original schema.
+      for (record in staged)
+        if (record !~ /^setting "\$schema" / && !(record in final)) print "generated"
+      for (record in original)
+        if (final[record] < original[record]) print "retained"
+      for (record in final) {
+        limit = original[record] + 0
+        if (record !~ /^allow / && !limit && (record in staged)) limit = 1
+        if (final[record] > limit) print "permissions"
+      }
+    }
+  ' "$1" "$2" "$3" > "$work/config-findings" || return 1
   while IFS= read -r finding; do
     case $finding in
       generated) generated=no ;;
@@ -546,10 +554,19 @@ verify_config() {
   done < "$work/config-findings"
 }
 
-# Recognize only unambiguous table boundaries and security key assignments.
-# Multiline or escaped keys/values in a position that could change scope are
-# outside the supported TOML subset, so they cannot establish posture.
-extract_posture() {
+verify_config() {
+  : > "$work/original-config" || return 1
+  extract_config "$1" "$4" > "$work/staged-config" &&
+    extract_config "$3" "$4" > "$work/final-config" || return 1
+  if [ -f "$2" ]; then
+    extract_config "$2" "$4" > "$work/original-config" || return 1
+  fi
+  compare_entries "$work/staged-config" "$work/original-config" "$work/final-config"
+}
+
+# Read unambiguous TOML assignments and their table scopes. Posture keys have
+# their own comparison, while all other named assignments retain their values.
+extract_toml() {
   file_has_no_byte "$1" 0 || return 1
   awk '
     function trim(s) { sub(/^[ \t]*/, "", s); sub(/[ \t]*$/, "", s); return s }
@@ -572,19 +589,64 @@ extract_posture() {
         return substr(s, 2, length(s)-2)
       return s
     }
-    function single_line_value(s,    i, c, q, depth) {
+    function scope(path) {
+      if (kind[path] == "value") exit 1
+      if (!(path in scopes)) print "scope " path
+      scopes[path] = 1
+    }
+    # Length-prefix each key component so a quoted literal dot stays distinct
+    # from a dotted path. Array table instances retain their order and scope.
+    function key_path(s, base, declaration,    path, part) {
+      path = base
+      for (;;) {
+        if (!match(s, "^" atom)) exit 1
+        part = bare(substr(s, 1, RLENGTH))
+        path = path length(part) ":" part
+        s = trim(substr(s, RLENGTH + 1))
+        if (s == "") break
+        if (substr(s, 1, 1) != ".") exit 1
+        s = trim(substr(s, 2))
+        if (kind[path] == "array") {
+          if (declaration == "value") exit 1
+          path = path "@" instances[path] ";"
+        } else if (declaration == "value") dotted[path] = 1
+        scope(path)
+      }
+      if (declaration == "array") {
+        if ((path in scopes) || (kind[path] != "" && kind[path] != "array")) exit 1
+        kind[path] = "array"
+        path = path "@" (++instances[path]) ";"
+        scope(path)
+      } else if (declaration == "table") {
+        if (kind[path] != "" || dotted[path]) exit 1
+        scope(path)
+        kind[path] = "table"
+      } else {
+        if (kind[path] != "" || (path in scopes)) exit 1
+        kind[path] = "value"
+      }
+      return path
+    }
+    function canonical_value(s,    i, c, q, depth, pending, previous, out) {
       for (i = 1; i <= length(s); i++) {
         c = substr(s, i, 1)
-        if (q == "" && (c == double || c == single)) q = c
-        else if (c == q) q = ""
-        else if (q == double && c == "\\") i++
-        else if (q == "") {
+        if (q != "") {
+          if (c == q) q = ""
+          else if (q == double && c == "\\") c = c substr(s, ++i, 1)
+        } else {
+          if (c ~ /[ \t]/) { pending = 1; continue }
+          if (pending && out != "" && !index("[]{}=,", previous) && !index("[]{}=,", c)) out = out " "
+          pending = 0
+          if (c == double || c == single) q = c
           if (c == "[" || c == "{") stack[++depth] = c
           else if ((c == "]" && stack[depth] == "[") || (c == "}" && stack[depth] == "{")) depth--
           else if (c == "]" || c == "}") exit 1
         }
+        out = out c
+        previous = c
       }
       if (depth || q != "") exit 1
+      return out
     }
     BEGIN {
       single = sprintf("%c", 39)
@@ -599,15 +661,16 @@ extract_posture() {
       if (line ~ /^\[/) {
         if (line ~ ("^\\[\\[[ \t]*" keyre "[ \t]*\\]\\]$")) {
           table = trim(substr(line, 3, length(line)-4))
-          if (bare(table) ~ /^(sandbox_workspace_write|sandbox_mode|approval_policy)$/) exit 1
-          area = "other"
-          next
+          declaration = "array"
+        } else {
+          if (line !~ ("^\\[[ \t]*" keyre "[ \t]*\\]$")) exit 1
+          table = trim(substr(line, 2, length(line)-2))
+          declaration = "table"
         }
-        if (line !~ ("^\\[[ \t]*" keyre "[ \t]*\\]$")) exit 1
-        table = bare(trim(substr(line, 2, length(line)-2)))
-        if (table ~ /^(sandbox_mode|approval_policy)$/) exit 1
-        area = (table == "sandbox_workspace_write" ? "workspace" : "other")
-        if (area == "workspace" && workspace++) exit 1
+        if (bare(table) ~ /^(sandbox_mode|approval_policy)$/) exit 1
+        if (bare(table) == "sandbox_workspace_write" && declaration != "table") exit 1
+        area = key_path(table, "", declaration)
+        workspace = (bare(table) == "sandbox_workspace_write")
         next
       }
       if (!match(line, "^" keyre "[ \t]*=")) exit 1
@@ -616,26 +679,28 @@ extract_posture() {
       if (val == "") exit 1
       if (!match(key, "^" atom)) exit 1
       head = bare(substr(key, 1, RLENGTH))
+      path = key_path(key, area, "value")
       if (area == "" && head ~ /^(sandbox_mode|approval_policy|sandbox_workspace_write)$/) {
-        if (head == "sandbox_workspace_write" || bare(key) != head || seen[head]++) exit 1
+        if (head == "sandbox_workspace_write" || bare(key) != head) exit 1
         if (val !~ /^"[A-Za-z-]+"$/ && val !~ ("^" single "[A-Za-z-]+" single "$")) exit 1
-        print head, bare(val)
-      } else if (area == "workspace" && head == "network_access") {
-        if (bare(key) != head || seen[head]++ || val !~ /^(true|false)$/) exit 1
-        print head, val
-      } else single_line_value(val)
+        print "posture", head, bare(val)
+      } else if (workspace && head == "network_access") {
+        if (bare(key) != head || val !~ /^(true|false)$/) exit 1
+        print "posture", head, val
+      } else print "setting " path " " canonical_value(val)
     }
   ' < "$1"
 }
 
 verify_posture() {
   : > "$work/original-posture" || return 1
-  extract_posture "$1" > "$work/staged-posture" &&
-    extract_posture "$3" > "$work/final-posture" || return 1
+  extract_toml "$1" > "$work/staged-posture" &&
+    extract_toml "$3" > "$work/final-posture" || return 1
   if [ -f "$2" ]; then
-    extract_posture "$2" > "$work/original-posture" || return 1
+    extract_toml "$2" > "$work/original-posture" || return 1
   fi
-  awk '
+  compare_entries "$work/staged-posture" "$work/original-posture" "$work/final-posture" || return 1
+  if ! awk '
     BEGIN {
       rank["sandbox_mode", "danger-full-access"] = 1
       rank["sandbox_mode", "workspace-write"] = 2
@@ -647,10 +712,11 @@ verify_posture() {
       rank["network_access", "true"] = 1
       rank["network_access", "false"] = 2
     }
-    !($1 SUBSEP $2 in rank) { bad = 1 }
-    FILENAME == ARGV[1] { staged[$1] = $2; next }
-    FILENAME == ARGV[2] { original[$1] = $2; next }
-    { final[$1] = $2 }
+    $1 != "posture" { next }
+    !($2 SUBSEP $3 in rank) { bad = 1 }
+    FILENAME == ARGV[1] { staged[$2] = $3; next }
+    FILENAME == ARGV[2] { original[$2] = $3; next }
+    { final[$2] = $3 }
     END {
       if (bad || staged["approval_policy"] == "untrusted") exit 1
       if (final["approval_policy"] == "untrusted" && original["approval_policy"] != "untrusted") exit 1
@@ -658,8 +724,11 @@ verify_posture() {
       for (key in original) if (rank[key, final[key]] < rank[key, original[key]]) exit 1
       if (final["approval_policy"] == "untrusted") print "untrusted"
     }
-  ' "$work/staged-posture" "$work/original-posture" "$work/final-posture" > "$work/posture-finding" || return 1
-  if [ -s "$work/posture-finding" ]; then untrusted=yes; fi
+  ' "$work/staged-posture" "$work/original-posture" "$work/final-posture" > "$work/posture-finding"; then
+    posture=no
+  elif [ -s "$work/posture-finding" ]; then
+    untrusted=yes
+  fi
 }
 
 json_validates() (
@@ -717,7 +786,14 @@ while read -r _ rel; do
     permissions=no
   fi
   case $rel in
-    .codex/config.toml) verify_posture "$staged" "$original" "$final" || posture=no ;;
+    .codex/config.toml)
+      if ! verify_posture "$staged" "$original" "$final"; then
+        posture=no
+        generated=no
+        retained=no
+        permissions=no
+      fi
+      ;;
     .cursorignore | .gitattributes) verify_block "$staged" "$original" "$final" || generated=no ;;
     .githooks/* | docs/ai/hooks/*.sh) cmp -s "$staged" "$final" || generated=no ;;
   esac
@@ -756,7 +832,7 @@ else
   emit ok generated_present 'generated entries present in their intended scopes'
 fi
 check_result "$retained" nothing_removed 'snapshotted entries and block surroundings retained' 'original entries were removed or could not be verified'
-check_result "$permissions" no_new_permissions 'no additional allow entries in checked configurations' 'new permission entries found or comparison failed'
+check_result "$permissions" no_new_permissions 'checked additions are within the staged and original configurations' 'unauthorized additions found or comparison failed'
 if [ "$posture" = no ]; then
   emit fail posture_not_weaker 'posture weakened or could not be verified'
 elif [ "$untrusted" = yes ]; then

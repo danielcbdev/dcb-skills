@@ -129,6 +129,52 @@ no_parsers() {
   result fail no_new_permissions
 }
 
+@test "verify_rejects_permission_entries_outside_scoped_source_union" {
+  json_stage
+  apply_stage
+  original "$CLAUDE" '{"permissions":{"deny":["Bash(generated)","Read(./mock)","Read(extra)","Write(./mock)"],"ask":["Write(./mock)"]}}'
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_new_permissions
+}
+
+@test "verify_rejects_new_json_settings_outside_sources" {
+  json_stage
+  apply_stage
+  original "$CLAUDE" '{"sandbox":{"enabled":false},"permissions":{"deny":["Bash(generated)","Read(./mock)"],"ask":["Write(./mock)"]}}'
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_new_permissions
+}
+
+@test "verify_rejects_new_deny_and_hook_duplicates" {
+  json_stage
+  stage_artifact .cursor/hooks.json '{"version":1,"hooks":{"sessionStart":[{"command":"example"}]}}'
+  apply_stage
+  original "$CLAUDE" '{"permissions":{"deny":["Bash(generated)","Read(./mock)","Read(./mock)"],"ask":["Write(./mock)"]}}'
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_new_permissions
+  original "$CLAUDE" "$(cat "$STAGE/$CLAUDE")"
+  original .cursor/hooks.json '{"version":1,"hooks":{"sessionStart":[{"command":"example"},{"command":"example"}]}}'
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_new_permissions
+}
+
+@test "verify_preserves_existing_multiplicity_and_adds_generated_rules_once" {
+  json_stage
+  original "$CLAUDE" '{"permissions":{"deny":["Read(./mock)","Bash(user)","Read(./mock)"],"allow":["Read(user)","Read(user)"]}}'
+  apply_stage
+  merge_artifact "$CLAUDE" '{"permissions":{"ask":["Write(./mock)"],"allow":["Read(user)","Read(user)"],"deny":["Read(./mock)","Bash(generated)","Read(./mock)","Bash(user)"]}}'
+  verify
+  [ "$status" -eq 0 ]
+  original "$CLAUDE" '{"permissions":{"ask":["Write(./mock)"],"allow":["Read(user)","Read(user)"],"deny":["Read(./mock)","Bash(generated)","Bash(user)"]}}'
+  verify
+  [ "$status" -eq 1 ]
+  result fail nothing_removed
+}
+
 @test "verify_rejects_moved_deny_and_new_allow_of_same_rule" {
   json_stage
   original "$CLAUDE" '{"permissions":{"deny":["Bash(user)"]}}'
@@ -211,6 +257,58 @@ network_access = false'
   result fail posture_not_weaker
 }
 
+@test "verify_rejects_removed_toml_settings_and_settings_moved_between_tables" {
+  codex_stage
+  original "$CODEX" 'model = "example"
+[profiles.local]
+model = "local"'
+  apply_stage
+  merge_artifact "$CODEX" "$(cat "$STAGE/$CODEX")
+[profiles.other]
+model = \"local\""
+  verify
+  [ "$status" -eq 1 ]
+  result fail nothing_removed
+  result fail no_new_permissions
+}
+
+@test "verify_rejects_toml_additions_outside_sources" {
+  codex_stage
+  apply_stage
+  printf 'writable_roots = ["extra"]\n' >> "$REPO/$CODEX"
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_new_permissions
+}
+
+@test "verify_accepts_reordered_additive_toml_with_stricter_posture" {
+  codex_stage
+  original "$CODEX" "model = 'example'
+sandbox_mode = 'read-only'
+[profiles.local]
+model = 'local'
+args = ['one','two']
+[[skills.config]]
+path = 'first'
+[[skills.config]]
+path = 'second'"
+  apply_stage
+  merge_artifact "$CODEX" "approval_policy = 'on-request'
+sandbox_mode = 'read-only'
+model = 'example'
+[sandbox_workspace_write]
+network_access = false
+[[skills.config]]
+path = 'first'
+[[skills.config]]
+path = 'second'
+['profiles'.local]
+args = [ 'one', 'two' ] # preserved
+'model' = 'local'"
+  verify
+  [ "$status" -eq 0 ]
+}
+
 @test "verify_keeps_original_untrusted_posture_and_stricter_sandbox" {
   codex_stage
   original "$CODEX" 'approval_policy = "untrusted"
@@ -241,6 +339,21 @@ network_access = false"
   stage_artifact "$RULES" "$rule"
   apply_stage
   original "$RULES" "$rule $rule"
+  verify
+  [ "$status" -eq 1 ]
+  result fail generated_present
+}
+
+@test "verify_rejects_codex_statement_boundary_after_rule_name" {
+  stage_artifact "$RULES" 'prefix_rule(pattern=["go", "run"], decision="forbidden")'
+  apply_stage
+  original "$RULES" 'prefix_rule
+(pattern=["go", "run"], decision="forbidden")'
+  verify
+  [ "$status" -eq 1 ]
+  result fail generated_present
+  original "$RULES" 'prefix_rule # standalone expression
+(pattern=["go", "run"], decision="forbidden")'
   verify
   [ "$status" -eq 1 ]
   result fail generated_present
