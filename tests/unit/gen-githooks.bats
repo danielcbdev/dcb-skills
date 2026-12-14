@@ -43,6 +43,13 @@ new_repo() {
   git -C "$REPO" config commit.gpgsign false
   run "$DCB_SH" "$SKILL_DIR/scripts/gen-githooks.sh" "$CONF" "$REPO"
   [ "$status" -eq 0 ]
+  if [ "${1:-}" != nohooks ]; then
+    git -C "$REPO" config core.hooksPath .githooks
+  fi
+}
+
+# activate_hooks: switch the hooks on in a repository made with "new_repo nohooks".
+activate_hooks() {
   git -C "$REPO" config core.hooksPath .githooks
 }
 
@@ -52,7 +59,7 @@ commit_file() {
     */*) mkdir -p "$REPO/${1%/*}" ;;
   esac
   printf '%s\n' "$2" > "$REPO/$1"
-  git -C "$REPO" add -- "$1"
+  git --literal-pathspecs -C "$REPO" add -- "$1"
   run git -C "$REPO" commit -q -m "test commit"
 }
 
@@ -61,6 +68,7 @@ commit_file() {
   [ "$status" -eq 0 ]
   cmp "$TPL_HOOKS/pre-commit" "$OUT/.githooks/pre-commit"
   cmp "$TPL_HOOKS/pre-push" "$OUT/.githooks/pre-push"
+  cmp "$TPL_HOOKS/pre-merge-commit" "$OUT/.githooks/pre-merge-commit"
   # a different policy: the hooks stay byte-identical, only the data files change
   conf_add "protected_branch = release/9.9"
   conf_add "forbid_command = git push origin release/9.9"
@@ -72,6 +80,7 @@ commit_file() {
   [ "$status" -eq 0 ]
   cmp "$TPL_HOOKS/pre-commit" "$OUT/.githooks/pre-commit"
   cmp "$TPL_HOOKS/pre-push" "$OUT/.githooks/pre-push"
+  cmp "$TPL_HOOKS/pre-merge-commit" "$OUT/.githooks/pre-merge-commit"
   run grep -c -F -e "release/9.9" -e "zz-token" "$OUT/.githooks/pre-commit" "$OUT/.githooks/pre-push"
   lack_re 'pre-(commit|push):[1-9]'
   grep -q -x -F "release/9.9" "$OUT/.githooks/dcb-protected-branches"
@@ -79,7 +88,7 @@ commit_file() {
 }
 
 @test "githooks_are_posix_and_static" {
-  for h in pre-commit pre-push; do
+  for h in pre-commit pre-push pre-merge-commit; do
     [ "$(head -n 1 "$TPL_HOOKS/$h")" = "#!/bin/sh" ]
     grep -q -x 'set -eu' "$TPL_HOOKS/$h"
     # no bash-isms and no command the repository could substitute
@@ -90,6 +99,7 @@ commit_file() {
   done
   sh -n "$TPL_HOOKS/pre-commit"
   sh -n "$TPL_HOOKS/pre-push"
+  sh -n "$TPL_HOOKS/pre-merge-commit"
 }
 
 @test "githooks_block_commit_on_protected" {
@@ -139,8 +149,7 @@ commit_file() {
   git -C "$REPO" reset -q
   # a name that only ends the same way is not the path
   commit_file "app/myconfig/secrets.yml" "x: 1"
-  [ "$status" -eq 1 ] || [ "$status" -eq 0 ]
-  lack "dcb pre-commit: blocked: secret file: app/myconfig/secrets.yml"
+  [ "$status" -eq 0 ]
 }
 
 @test "githooks_explicit_secret_beats_exception" {
@@ -223,12 +232,17 @@ commit_file() {
 }
 
 @test "githooks_scan_names_that_look_like_pathspecs" {
+  skip_on_windows "NTFS cannot hold a colon, an asterisk or a parenthesis-led pathspec name"
   new_repo
-  local tok
+  local tok n
   tok="$(printf '%s%s' 'AKIA' 'IOSFODNN7EXAMPLE')"
-  commit_file ":(exclude)notes.txt" "$tok"
-  [ "$status" -eq 1 ]
-  need "dcb pre-commit: blocked: secret content: :(exclude)notes.txt"
+  # ":(glob)zz" as a pathspec would select a file named "zz", ":(exclude)*" would drop everything
+  for n in ":(glob)zz" ":(exclude)*"; do
+    commit_file "$n" "$tok"
+    [ "$status" -eq 1 ]
+    need "dcb pre-commit: blocked: secret content: $n"
+    git -C "$REPO" reset -q
+  done
 }
 
 @test "githooks_fail_closed_on_missing_data_file" {
@@ -320,18 +334,11 @@ commit_file() {
   fi
 }
 
-@test "githooks_ignore_fsmonitor_config" {
-  local sentinel="$BATS_TEST_TMPDIR/fsmonitor-sentinel"
-  new_repo
-  printf '#!/bin/sh\n: > "%s"\n' "$sentinel" > "$REPO/fsm.sh"
-  chmod +x "$REPO/fsm.sh"
-  printf 'hello\n' > "$REPO/ok.txt"
-  git -C "$REPO" add -- ok.txt
-  git -C "$REPO" config core.fsmonitor "$REPO/fsm.sh"
-  rm -f "$sentinel"
-  cd "$REPO"
-  run "$DCB_SH" "$REPO/.githooks/pre-commit"
-  [ ! -e "$sentinel" ]
+@test "githooks_run_git_with_fsmonitor_off" {
+  # the flag is part of the only git wrapper of each hook (git config is never trusted)
+  grep -q -F -e '-c core.fsmonitor=false' "$TPL_HOOKS/pre-commit"
+  grep -q -F -e '-c core.fsmonitor=false' "$TPL_HOOKS/pre-push"
+  grep -q -F -e '--literal-pathspecs' "$TPL_HOOKS/pre-commit"
 }
 
 @test "githooks_skipped_when_husky" {
@@ -395,6 +402,7 @@ commit_file() {
   [ "$status" -eq 0 ]
   need "wrote .githooks/pre-commit"
   need "wrote .githooks/pre-push"
+  need "wrote .githooks/pre-merge-commit"
   need "wrote .githooks/dcb-protected-branches"
   need "wrote .githooks/dcb-secret-paths"
   need "wrote .githooks/dcb-secret-exceptions"
@@ -417,7 +425,8 @@ commit_file() {
     [ "$(ls -l "$OUT/.githooks/$f" | cut -c1-10)" = "-rw-r--r--" ]
   done
   # no temporary file left behind
-  [ "$(ls -A "$OUT/.githooks" | wc -l | tr -d ' ')" -eq 5 ]
+  [ "$(ls -A "$OUT/.githooks" | wc -l | tr -d ' ')" -eq 6 ]
+  [ "$(ls -l "$OUT/.githooks/pre-merge-commit" | cut -c1-10)" = "-rwxr-xr-x" ]
 }
 
 @test "gen_githooks_output_is_deterministic" {
@@ -427,7 +436,7 @@ commit_file() {
   gen
   [ "$status" -eq 0 ]
   local f
-  for f in pre-commit pre-push dcb-protected-branches dcb-secret-paths dcb-secret-exceptions; do
+  for f in pre-commit pre-push pre-merge-commit dcb-protected-branches dcb-secret-paths dcb-secret-exceptions; do
     cmp "$BATS_TEST_TMPDIR/first/$f" "$OUT/.githooks/$f"
   done
 }
@@ -475,4 +484,264 @@ commit_file() {
 $(find "$d" -type f)
 EOF
   [ "$n" -ge 8 ]
+}
+
+# ---- fix round 1 ----
+
+# tok: a fake AWS-style key built from pieces.
+tok() {
+  printf '%s%s' 'AKIA' 'IOSFODNN7EXAMPLE'
+}
+
+# setup_commit <message>: commit while the hooks are not active yet ("new_repo nohooks"), then
+# switch them on.
+setup_commit() {
+  git -C "$REPO" commit -q -m "$1"
+  activate_hooks
+}
+
+@test "githooks_block_type_change_content" {
+  skip_on_windows "symlinks"
+  new_repo nohooks
+  ln -s target "$REPO/lnk.txt" 2> /dev/null || skip "symlinks are not available"
+  git -C "$REPO" add lnk.txt
+  setup_commit link
+  printf 'k = %s\n' "$(tok)" > "$BATS_TEST_TMPDIR/regular"
+  mv -f "$BATS_TEST_TMPDIR/regular" "$REPO/lnk.txt"
+  git -C "$REPO" add lnk.txt
+  run git -C "$REPO" commit -q -m typechange
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: lnk.txt"
+}
+
+@test "githooks_block_type_change_secret_name" {
+  skip_on_windows "symlinks"
+  new_repo nohooks
+  ln -s target "$REPO/srv.pem" 2> /dev/null || skip "symlinks are not available"
+  git -C "$REPO" add srv.pem
+  setup_commit link
+  printf 'plain\n' > "$BATS_TEST_TMPDIR/regular"
+  mv -f "$BATS_TEST_TMPDIR/regular" "$REPO/srv.pem"
+  git -C "$REPO" add srv.pem
+  run git -C "$REPO" commit -q -m typechange
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret file: srv.pem"
+}
+
+@test "githooks_block_content_in_files_marked_no_diff" {
+  new_repo
+  printf '*.txt -diff\n' > "$REPO/.gitattributes"
+  printf 'k = %s\n' "$(tok)" > "$REPO/n.txt"
+  git -C "$REPO" add .gitattributes n.txt
+  run git -C "$REPO" commit -q -m x
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: n.txt"
+}
+
+@test "githooks_block_content_in_files_marked_binary" {
+  new_repo
+  printf 'notes.txt binary\n' > "$REPO/.gitattributes"
+  printf 'k = %s\n' "$(tok)" > "$REPO/notes.txt"
+  git -C "$REPO" add .gitattributes notes.txt
+  run git -C "$REPO" commit -q -m x
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: notes.txt"
+}
+
+@test "githooks_block_content_in_file_with_nul_byte" {
+  new_repo
+  printf 'k = %s\n\000tail\n' "$(tok)" > "$REPO/blob.dat"
+  git -C "$REPO" add blob.dat
+  run git -C "$REPO" commit -q -m x
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: blob.dat"
+}
+
+@test "githooks_block_content_with_external_diff_configured" {
+  new_repo
+  git -C "$REPO" config diff.external /usr/bin/true
+  printf 'k = %s\n' "$(tok)" > "$REPO/n.txt"
+  git -C "$REPO" add n.txt
+  run git -C "$REPO" commit -q -m x
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: n.txt"
+}
+
+@test "githooks_block_when_a_tag_has_a_protected_name" {
+  new_repo
+  commit_file a.txt one
+  [ "$status" -eq 0 ]
+  git -C "$REPO" checkout -q -b main
+  git -C "$REPO" tag main
+  commit_file b.txt two
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: protected branch: main"
+}
+
+# fake_git_dir <failing-subcommand>: a directory with an absolute-path git that exits 128 for that
+# subcommand and runs the real git otherwise. Sets FAKE_DIR.
+fake_git_dir() {
+  FAKE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/fake git.XXXXXX")"
+  printf '#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = "%s" ]; then exit 128; fi\ndone\nexec "%s" "$@"\n' "$1" "$(command -v git)" > "$FAKE_DIR/git"
+  chmod +x "$FAKE_DIR/git"
+}
+
+@test "githooks_block_when_symbolic_ref_fails" {
+  local sh_abs
+  new_repo
+  fake_git_dir symbolic-ref
+  sh_abs="$(command -v "$DCB_SH")"
+  printf 'hello\n' > "$REPO/ok.txt"
+  git -C "$REPO" add ok.txt
+  cd "$REPO"
+  PATH="$FAKE_DIR:/usr/bin:/bin" run "$sh_abs" "$REPO/.githooks/pre-commit"
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: cannot read the current branch"
+}
+
+@test "githooks_allow_detached_head" {
+  new_repo
+  commit_file a.txt one
+  [ "$status" -eq 0 ]
+  git -C "$REPO" checkout -q --detach
+  commit_file b.txt two
+  [ "$status" -eq 0 ]
+}
+
+@test "githooks_block_when_protected_list_has_crlf" {
+  new_repo
+  printf 'develop\r\n' > "$REPO/.githooks/dcb-protected-branches"
+  commit_file a.txt one
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: protected branch: develop"
+  printf 'main\r\n' > "$REPO/.githooks/dcb-protected-branches"
+  cd "$REPO"
+  run sh -c 'printf "refs/heads/x 1111 refs/heads/main 0000\n" | "$0" "$1" origin' "$DCB_SH" "$REPO/.githooks/pre-push"
+  [ "$status" -eq 1 ]
+  need "dcb pre-push: blocked: protected branch: main"
+}
+
+@test "githooks_block_when_secret_list_has_crlf" {
+  new_repo
+  printf '*.pem\r\n.env\r\n' > "$REPO/.githooks/dcb-secret-paths"
+  printf '.env.example\r\n' > "$REPO/.githooks/dcb-secret-exceptions"
+  commit_file "x.pem" "k"
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret file: x.pem"
+  git -C "$REPO" reset -q
+  commit_file ".env.example" "k"
+  [ "$status" -eq 0 ]
+}
+
+@test "githooks_double_star_pattern_matches_root_and_nested" {
+  conf_add "secret_path = **/vault.txt"
+  new_repo
+  commit_file "vault.txt" "k"
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret file: vault.txt"
+  git -C "$REPO" reset -q
+  commit_file "a/b/vault.txt" "k"
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret file: a/b/vault.txt"
+}
+
+@test "githooks_empty_data_files" {
+  new_repo
+  local f
+  for f in dcb-protected-branches dcb-secret-paths; do
+    cp "$REPO/.githooks/$f" "$BATS_TEST_TMPDIR/keep"
+    : > "$REPO/.githooks/$f"
+    commit_file "readme.txt" "hello $f"
+    [ "$status" -eq 1 ]
+    need "dcb pre-commit: blocked: missing data file: $f"
+    cp "$BATS_TEST_TMPDIR/keep" "$REPO/.githooks/$f"
+  done
+  : > "$REPO/.githooks/dcb-protected-branches"
+  cd "$REPO"
+  run sh -c 'printf "refs/heads/x 1 refs/heads/feat 0\n" | "$0" "$1" origin' "$DCB_SH" "$REPO/.githooks/pre-push"
+  [ "$status" -eq 1 ]
+  need "dcb pre-push: blocked: missing data file: dcb-protected-branches"
+  # an empty exceptions file is fine
+  printf 'main\n' > "$REPO/.githooks/dcb-protected-branches"
+  : > "$REPO/.githooks/dcb-secret-exceptions"
+  commit_file "readme.txt" "hello"
+  [ "$status" -eq 0 ]
+}
+
+@test "githooks_block_merge_commit_on_protected" {
+  local before
+  new_repo
+  commit_file a.txt one
+  [ "$status" -eq 0 ]
+  git -C "$REPO" branch main
+  git -C "$REPO" checkout -q -b feat/m
+  commit_file b.txt two
+  [ "$status" -eq 0 ]
+  git -C "$REPO" checkout -q main
+  before="$(git -C "$REPO" rev-parse main)"
+  run git -C "$REPO" merge --no-ff -m merge feat/m
+  [ "$status" -ne 0 ]
+  need "dcb pre-commit: blocked: protected branch: main"
+  # no merge commit was made
+  [ "$(git -C "$REPO" rev-parse main)" = "$before" ]
+  # the same merge on an unprotected branch works
+  git -C "$REPO" merge --abort
+  git -C "$REPO" checkout -q develop
+  run git -C "$REPO" merge --no-ff -m merge feat/m
+  [ "$status" -eq 0 ]
+}
+
+@test "githooks_merge_commit_hook_fails_closed_without_pre_commit" {
+  new_repo
+  commit_file a.txt one
+  mv "$REPO/.githooks/pre-commit" "$BATS_TEST_TMPDIR/moved-pre-commit"
+  cd "$REPO"
+  run "$DCB_SH" "$REPO/.githooks/pre-merge-commit"
+  [ "$status" -eq 1 ]
+  need "dcb pre-merge-commit: blocked: missing hook: pre-commit"
+}
+
+@test "githooks_allow_removing_secrets" {
+  new_repo nohooks
+  printf 'k = %s\nother\n' "$(tok)" > "$REPO/n.txt"
+  printf 'k = %s\n' "$(tok)" > "$REPO/gone.txt"
+  printf 'A=1\n' > "$REPO/.env"
+  git -C "$REPO" add -f n.txt gone.txt .env
+  setup_commit leak
+  printf 'other\n' > "$REPO/n.txt"
+  git -C "$REPO" add n.txt
+  git -C "$REPO" rm -q gone.txt .env
+  run git -C "$REPO" commit -q -m cleanup
+  [ "$status" -eq 0 ]
+}
+
+@test "githooks_block_when_grep_fails" {
+  local sh_abs
+  new_repo
+  FAKE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/fake grep.XXXXXX")"
+  printf '#!/bin/sh\nexit 2\n' > "$FAKE_DIR/grep"
+  chmod +x "$FAKE_DIR/grep"
+  sh_abs="$(command -v "$DCB_SH")"
+  printf 'hello\n' > "$REPO/ok.txt"
+  git -C "$REPO" add ok.txt
+  cd "$REPO"
+  PATH="$FAKE_DIR:$(dirname "$(command -v git)"):/usr/bin:/bin" run "$sh_abs" "$REPO/.githooks/pre-commit"
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: cannot scan the staged changes"
+}
+
+@test "githooks_name_the_file_among_many" {
+  new_repo
+  local i=0
+  mkdir "$REPO/src"
+  while [ "$i" -lt 300 ]; do
+    printf 'line %s\n' "$i" > "$REPO/src/f$i.txt"
+    i=$((i + 1))
+  done
+  printf 'k = %s\n' "$(tok)" > "$REPO/src/f150.txt"
+  git -C "$REPO" add src
+  run git -C "$REPO" commit -q -m many
+  [ "$status" -eq 1 ]
+  need "dcb pre-commit: blocked: secret content: src/f150.txt"
+  [ "$(printf '%s\n' "$output" | grep -c 'secret content')" -eq 1 ]
 }

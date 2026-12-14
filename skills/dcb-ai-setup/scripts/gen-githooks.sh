@@ -2,7 +2,8 @@
 # gen-githooks.sh POLICY OUTDIR [--hooks-manager NAME]
 #
 # Generates the protective git hooks (spec 05, Git hooks) below OUTDIR/.githooks/:
-#   pre-commit, pre-push          copies of templates/common/githooks/ (static, no policy value),
+#   pre-commit, pre-push,
+#   pre-merge-commit              copies of templates/common/githooks/ (static, no policy value),
 #                                 mode 0755
 #   dcb-protected-branches        the protected_branch values, one per line, mode 0644
 #   dcb-secret-paths              the secret_path values, one per line, mode 0644
@@ -19,10 +20,10 @@
 #     the project's hooks): prints "skip githooks <NAME>", writes nothing, exit 0. NAME must be
 #     made of [a-z0-9-] only, otherwise it is an error (exit 1, nothing written);
 #   - OUTDIR must be an existing directory and not a symlink, and no output path may have a
-#     symlinked component or be a non-regular file (lib/gen.sh); all five targets are checked
+#     symlinked component or be a non-regular file (lib/gen.sh); all six targets are checked
 #     before the first one is written;
 #   - each file is written by lib/gen.sh dcb_gen_write (temporary file, mv, mode, cleanup), the
-#     data files first (a hook never runs without its data), then pre-commit and pre-push;
+#     data files first (a hook never runs without its data), then pre-commit, pre-push and pre-merge-commit;
 #   - on success prints "wrote .githooks/<name>" for each file.
 # Output: LF only, trailing newline, deterministic.
 #
@@ -94,12 +95,12 @@ if [ -n "$manager" ] && [ "$manager" != none ]; then
 fi
 
 tpl="$script_dir/../templates/common/githooks"
-for _h in pre-commit pre-push; do
+for _h in pre-commit pre-push pre-merge-commit; do
   { cat < "$tpl/$_h" > "$tmp/$_h"; } 2> /dev/null || dcb_die "gen-githooks: cannot read templates/common/githooks/$_h"
 done
 
 # All targets are checked before anything is written.
-for _f in dcb-protected-branches dcb-secret-paths dcb-secret-exceptions pre-commit pre-push; do
+for _f in dcb-protected-branches dcb-secret-paths dcb-secret-exceptions pre-commit pre-push pre-merge-commit; do
   dcb_gen_check "$outdir" ".githooks/$_f" || exit 1
 done
 
@@ -134,3 +135,5 @@ dcb_gen_write "$outdir" .githooks/pre-commit 0755 < "$tmp/pre-commit" || exit 1
 printf 'wrote .githooks/pre-commit\n'
 dcb_gen_write "$outdir" .githooks/pre-push 0755 < "$tmp/pre-push" || exit 1
 printf 'wrote .githooks/pre-push\n'
+dcb_gen_write "$outdir" .githooks/pre-merge-commit 0755 < "$tmp/pre-merge-commit" || exit 1
+printf 'wrote .githooks/pre-merge-commit\n'

@@ -5,7 +5,7 @@
 # Git passes the remote name and URL as arguments and one line per ref on stdin:
 #   <local ref> <local sha> <remote ref> <remote sha>
 # A push is blocked when a remote ref is refs/heads/<protected branch> (a deletion has a remote
-# ref too). Contract (spec 05, Git hooks): fails closed on a missing or unreadable data file;
+# ref too). The data file may use LF or CRLF line ends and must hold at least one entry. Contract (spec 05, Git hooks): fails closed on a missing or unreadable data file;
 # messages go to stderr and name the reason and the branch; runs no command of the repository;
 # never uses the network. Exit status: 0 allowed, 1 blocked.
 set -eu
@@ -45,10 +45,22 @@ if [ ! -f "$list" ] || [ ! -r "$list" ]; then
   dcb_stop "missing data file: dcb-protected-branches"
 fi
 
+# At least one entry (CR ignored): an empty list would protect nothing, so it blocks.
+cr=$(printf '\r')
+found=0
+while IFS= read -r p || [ -n "$p" ]; do
+  p=${p%"$cr"}
+  if [ -n "$p" ]; then found=1; fi
+done < "$list"
+if [ "$found" -eq 0 ]; then
+  dcb_stop "missing data file: dcb-protected-branches"
+fi
+
 status=0
 while read -r _dcb_lref _dcb_lsha rref _dcb_rsha || [ -n "$rref" ]; do
   [ -n "$rref" ] || continue
   while IFS= read -r p || [ -n "$p" ]; do
+    p=${p%"$cr"}
     [ -n "$p" ] || continue
     if [ "$rref" = "refs/heads/$p" ]; then
       printf 'dcb pre-push: blocked: protected branch: %s\n' "$p" >&2
