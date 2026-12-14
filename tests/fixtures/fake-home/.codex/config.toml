@@ -1,0 +1,11 @@
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+
+[profiles.x]
+approval_policy = "on-request"
+
+[mcp_servers.x]
+command = "example-mcp"
+
+[mcp_servers.x.env]
+EXAMPLE_TOKEN = "@@CANARY@@"

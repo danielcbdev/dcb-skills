@@ -14,8 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Agent compatibility probes (P02): `tests/compat/` harness and probe scripts for Claude Code and Codex, a Cursor IDE checklist, and recorded results for Claude Code 2.1.325, Codex CLI 0.167.0 and Cursor 3.34.14.
 - `skills/dcb-ai-setup/scripts/lib/capabilities.sh`: verified agent capabilities, split into file gates and facts, with `DCB_CAP_UNVERIFIED`.
 - `skills/dcb-ai-setup/references/agents.md`: per-agent files, formats, merge rules and report gaps.
+- Detection: `detect.sh` describes a repository as `key=value` facts (repository state, stacks, package manager, verify candidates, deploy and CI markers, agent files, policy file, hook manager, tracked and untracked secret names, suggested mode). It never reads a secret, runs project code or uses the network.
+- Host inspection: `inspect-host.sh` reports installed agents, their global security posture (key-anchored reads) and credentials present (existence only), driven by `data/host-credentials.txt`.
+- Test fixtures for projects and a fake home, with random canary secrets, and shared test helpers (`make_repo`, `make_fake_home`, `hermetic_path`, `skip_on_windows`, `has`, `need`, `lack`, `lack_re`).
 
 ### Changed
 
+- `lib/common.sh`: sourcing sanitizes `PATH` (absolute entries only, falling back to `/usr/bin:/bin`); `dcb_repo_root` prints the shell's physical path, disables fsmonitor, and refuses bare or embedded bare repositories.
+- Script prologues use shell builtins only and never consult `CDPATH`; the lint gained a `no_dirname` rule.
 - Spec 04: branch names in `integration_branch` and `protected_branch` are limited to the charset `A-Za-z0-9._/-` (and must also pass `git check-ref-format --branch`, not be `@`, not start with `-`).
 - Specs 05, 06 and 08 follow the P02 results: no `.codex/hooks.json` and no `.cursor/cli.json`; the Cursor hook uses `sessionStart` with `session-start.sh --json`; `approval_policy = "untrusted"` leaves the strictness order; a global Codex `never` with `danger-full-access` is a `high` warning.
+
+### Contract notes
+
+- `detect.sh`: `repo.dirty` may be `unknown` (consumers treat it like `yes`); `agent.file` directories end with `/`; a remote host may be `unknown` when userinfo cannot be separated safely.
+- `inspect-host.sh`: warnings may have the `info` severity.
+
+### Known limits
+
+- File names that contain a newline are split into fragments in the line-oriented output.
+- There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
+- Local git configuration files pulled in with `include.path` are out of scope.

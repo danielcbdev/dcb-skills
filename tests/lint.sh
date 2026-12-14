@@ -143,6 +143,8 @@ check_file() {
   report git_global "${GIT}config[[:space:]]+([^;|&]*[[:space:]])?(--(global|system|file)|-f)([^A-Za-z0-9_-]|\$)" "$f"
   report nonportable '(^|[^A-Za-z0-9_])sed[[:space:]]+([^;|&]*[[:space:]])?(-[A-Za-z]*i[A-Za-z]*|--in-place)([^A-Za-z0-9_-]|$)' "$f"
   report nonportable '(^|[^A-Za-z0-9_])readlink[[:space:]]+-[A-Za-z]*f' "$f"
+  # dirname is an external command: scripts run before PATH is sanitized. Use ${0%/*} (or ${x%/*}).
+  report no_dirname "${P}dirname([^A-Za-z0-9_]|\$)" "$f"
   report nonportable '(^|[^A-Za-z0-9_])realpath([^A-Za-z0-9_]|$)' "$f"
   report nonportable '(^|[^A-Za-z0-9_])grep([[:space:]]+-[A-Za-z]+)*[[:space:]]+(-[A-Za-z]*P|--perl-regexp)' "$f"
   report nonportable "${P}stat([^A-Za-z0-9_]|\$)" "$f"

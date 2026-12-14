@@ -13,6 +13,89 @@ dcb_test_env() {
   : > "$GIT_CONFIG_GLOBAL"
   GIT_CONFIG_NOSYSTEM=1
   export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+  # Git must never read the developer's ~/.gitconfig or ~/.config/git: HOME and XDG_CONFIG_HOME
+  # point into the test directory (a HOME a test already moved there, such as a fake home, stays).
+  case "${HOME:-}" in
+    "$BATS_TEST_TMPDIR"/*) ;;
+    *)
+      HOME="$BATS_TEST_TMPDIR/test-home"
+      mkdir -p "$HOME"
+      export HOME
+      ;;
+  esac
+  XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/test-xdg"
+  mkdir -p "$XDG_CONFIG_HOME"
+  export XDG_CONFIG_HOME
+}
+
+# sys_bin: set SYS_BIN to a PATH fragment holding only the shell under test and git: a private
+# directory with symlinks to just those two (never the directory they live in, which may also hold
+# the developer's real claude, codex or cursor, for example /opt/homebrew/bin). Where symlinks
+# are unavailable (Windows), SYS_BIN falls back to the two directories.
+sys_bin() {
+  local dir="$BATS_TEST_TMPDIR/sys bin" sh_abs git_abs
+  # Already built (a later call has the private dir first on PATH, so command -v would find the
+  # links themselves): reuse it. Never true on Windows, where no links are made.
+  if [ -L "$dir/git" ] && [ -L "$dir/$(basename "$DCB_SH")" ]; then
+    SYS_BIN="$dir"
+    return 0
+  fi
+  sh_abs="$(command -v "$DCB_SH")"
+  git_abs="$(command -v git)"
+  # Windows (MSYS ln -s copies files without developer mode, and a copied git.exe cannot find its
+  # runtime): use the real tool directories, which hold no agent binaries on CI.
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      SYS_BIN="$(dirname "$sh_abs"):$(dirname "$git_abs")"
+      return 0
+      ;;
+  esac
+  mkdir -p "$dir"
+  if ln -sf "$sh_abs" "$dir/$(basename "$DCB_SH")" 2> /dev/null && ln -sf "$git_abs" "$dir/git" 2> /dev/null; then
+    SYS_BIN="$dir"
+  else
+    SYS_BIN="$(dirname "$sh_abs"):$(dirname "$git_abs")"
+  fi
+}
+
+# hermetic_path [stub-dir]: PATH = [stub-dir:]<sys bin>:/usr/bin:/bin.
+hermetic_path() {
+  sys_bin
+  PATH="${1:+$1:}$SYS_BIN:/usr/bin:/bin"
+  export PATH
+}
+
+# has <line>: status 0 if $output contains exactly that line.
+has() {
+  printf '%s\n' "$output" | grep -q -x -F -e "$1"
+}
+
+# need <line>: fail the test, showing the output, unless $output contains that line.
+need() {
+  has "$1" || {
+    echo "missing line: $1" >&2
+    echo "$output" >&2
+    return 1
+  }
+}
+
+# lack <line>: fail the test if $output contains that exact line.
+lack() {
+  if has "$1"; then
+    echo "unexpected line: $1" >&2
+    return 1
+  fi
+  return 0
+}
+
+# lack_re <ERE>: fail the test if any line of $output matches the expression.
+lack_re() {
+  if printf '%s\n' "$output" | grep -q -E -e "$1"; then
+    echo "unexpected match: $1" >&2
+    echo "$output" >&2
+    return 1
+  fi
+  return 0
 }
 
 # run_script <name> [args...]: run a skill script with the shell under test.
@@ -22,22 +105,78 @@ run_script() {
   run "$DCB_SH" "$SKILL_DIR/scripts/$name" "$@"
 }
 
-# make_repo <fixture>: new git repo (path contains a space) on branch develop, with main behind it.
+# ensure_canary: generate CANARY (CANARY_SECRET_<random>) once and export it; keep an existing one.
+ensure_canary() {
+  local rand
+  if [ -z "${CANARY:-}" ]; then
+    rand="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    CANARY="CANARY_SECRET_$rand"
+    export CANARY
+  fi
+}
+
+# dcb_substitute_canary <dir>: replace every @@CANARY@@ in the files under <dir> with $CANARY.
+# No sed -i (GNU and BSD differ): sed writes a temp file, cat writes it back (keeps the mode).
+dcb_substitute_canary() {
+  local dir="$1" f tmp hits rc=0
+  ensure_canary
+  hits="$(grep -r -l -F '@@CANARY@@' "$dir")" || rc=$?
+  [ "$rc" -le 1 ] || return 1
+  tmp="$(mktemp "${BATS_TEST_TMPDIR:-${TMPDIR:-/tmp}}/canary-sub.XXXXXX")" || return 1
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    sed "s/@@CANARY@@/$CANARY/g" "$f" > "$tmp" || return 1
+    cat "$tmp" > "$f" || return 1
+  done <<EOF
+$hits
+EOF
+  rm -f "$tmp"
+}
+
+# make_repo <fixture> [--commit-all]: new git repo (path contains a space) on branch develop,
+# with main behind it. Fixture files are copied, @@CANARY@@ becomes $CANARY, and everything is
+# committed, except the paths listed (one per line) in the fixture's optional .dcb-untracked
+# manifest: those stay on disk but are excluded through .git/info/exclude, so they are neither
+# tracked nor shown as dirty (like a git-ignored .env). The manifest itself is not copied into
+# the repo. --commit-all ignores the manifest: every file is committed (used by tracked-secret
+# style tests; fixtures without a manifest are unaffected).
 make_repo() {
-  local fixture="$DCB_TESTS_DIR/fixtures/$1"
+  local name="$1" commit_all=0 fxdir="${DCB_FIXTURES_DIR:-$DCB_TESTS_DIR/fixtures}" fixture line
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --commit-all) commit_all=1 ;;
+      *)
+        echo "make_repo: unexpected argument: $1" >&2
+        return 2
+        ;;
+    esac
+    shift
+  done
+  fixture="$fxdir/$name"
   if [ ! -d "$fixture" ]; then
-    echo "make_repo: unknown fixture: $1" >&2
+    echo "make_repo: unknown fixture: $name" >&2
     return 1
   fi
   dcb_test_env
   REPO="$(mktemp -d "$BATS_TEST_TMPDIR/repo dir.XXXXXX")" || return 1
   export REPO
   cp -R "$fixture/." "$REPO/" || return 1
+  dcb_substitute_canary "$REPO" || return 1
   git -C "$REPO" init -q || return 1
   git -C "$REPO" symbolic-ref HEAD refs/heads/main || return 1
   git -C "$REPO" config user.name dcb-test
   git -C "$REPO" config user.email dcb-test@example.invalid
   git -C "$REPO" config commit.gpgsign false
+  if [ -f "$REPO/.dcb-untracked" ]; then
+    if [ "$commit_all" -eq 0 ]; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        [ -n "$line" ] || continue
+        printf '/%s\n' "$line" >> "$REPO/.git/info/exclude"
+      done < "$REPO/.dcb-untracked"
+    fi
+    rm -f "$REPO/.dcb-untracked"
+  fi
   git -C "$REPO" add -A || return 1
   git -C "$REPO" -c commit.gpgsign=false -c core.hooksPath=/dev/null \
     commit -q -m "initial commit" || return 1
@@ -45,23 +184,58 @@ make_repo() {
   git -C "$REPO" checkout -q develop || return 1
 }
 
-# make_fake_home: HOME and APPDATA point at fresh temp dirs (fake-home fixture copied if present).
+# make_symlink_escape <repo>: <repo>/docs/ai becomes a symlink to a new directory outside <repo>.
+# Skips the test when symlinks are unavailable (Windows without developer mode).
+make_symlink_escape() {
+  local repo="$1" outside
+  outside="$(mktemp -d "$BATS_TEST_TMPDIR/outside dir.XXXXXX")" || return 1
+  mkdir -p "$repo/docs" || return 1
+  if ! ln -s "$outside" "$repo/docs/ai" 2> /dev/null || [ ! -L "$repo/docs/ai" ]; then
+    skip "symlinks are not available on this system"
+  fi
+  SYMLINK_OUTSIDE="$outside"
+  export SYMLINK_OUTSIDE
+}
+
+# skip_on_windows <reason>: skips the test on Git Bash / MSYS / Cygwin (uname -s MINGW*, MSYS*,
+# CYGWIN*), where NTFS and the path mapping change some file names.
+skip_on_windows() {
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) skip "${1:-not supported on Windows}" ;;
+  esac
+}
+
+# make_fake_home [fixture]: HOME and APPDATA point at fresh temp dirs. With a fixture, its tree is
+# copied into HOME (a top-level APPDATA/ subtree goes into APPDATA instead) and @@CANARY@@ becomes
+# $CANARY.
 make_fake_home() {
+  local fxdir="${DCB_FIXTURES_DIR:-$DCB_TESTS_DIR/fixtures}" src entry
   dcb_test_env
   HOME="$(mktemp -d "$BATS_TEST_TMPDIR/home dir.XXXXXX")" || return 1
   APPDATA="$(mktemp -d "$BATS_TEST_TMPDIR/appdata dir.XXXXXX")" || return 1
   export HOME APPDATA
-  if [ -d "$DCB_TESTS_DIR/fixtures/fake-home" ]; then
-    cp -R "$DCB_TESTS_DIR/fixtures/fake-home/." "$HOME/" || return 1
+  [ "$#" -gt 0 ] || return 0
+  src="$fxdir/$1"
+  if [ ! -d "$src" ]; then
+    echo "make_fake_home: unknown fixture: $1" >&2
+    return 1
   fi
+  for entry in "$src"/* "$src"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    if [ "$(basename "$entry")" = APPDATA ]; then
+      cp -R "$entry/." "$APPDATA/" || return 1
+    else
+      cp -R "$entry" "$HOME/" || return 1
+    fi
+  done
+  dcb_substitute_canary "$HOME" || return 1
+  dcb_substitute_canary "$APPDATA" || return 1
 }
 
 # plant_canary <file>: append a unique secret-looking line; value exported as CANARY.
+# Reuses CANARY when a fixture already created it, so planted and fixture secrets agree.
 plant_canary() {
-  local rand
-  rand="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-  CANARY="CANARY_SECRET_$rand"
-  export CANARY
+  ensure_canary
   printf '%s\n' "$CANARY" >> "$1"
 }
 
@@ -152,4 +326,45 @@ EOF
     esac
   fi
   return 0
+}
+
+# assert_no_canary_text <text>: fails (printing the offending lines) if $CANARY appears in the
+# text. The text is never treated as a path.
+assert_no_canary_text() {
+  local text="$1" hit
+  if [ -z "${CANARY:-}" ]; then
+    echo "assert_no_canary_text: CANARY is not set (call plant_canary first)" >&2
+    return 2
+  fi
+  case "$text" in
+    *"$CANARY"*)
+      while IFS= read -r hit; do
+        case "$hit" in
+          *"$CANARY"*) echo "canary found in text output: $hit" >&2 ;;
+        esac
+      done <<EOF
+$text
+EOF
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# run_with_dirname_trap <cwd> <script> [args...]: run a skill script from <cwd> (an existing
+# directory the test just created) with a planted executable "dirname" in <cwd> that touches
+# $DIRNAME_SENTINEL, and a PATH that lists empty and "." entries first. Stdin comes from
+# $TRAP_STDIN when set. Leaves the result in $status/$output; the caller asserts the sentinel
+# does not exist.
+run_with_dirname_trap() {
+  local cwd="$1" script="$2" sh_abs
+  shift 2
+  sh_abs="$(command -v "$DCB_SH")"
+  sys_bin
+  DIRNAME_SENTINEL="$cwd/dirname-ran"
+  export DIRNAME_SENTINEL
+  printf '#!/bin/sh\n: > "%s"\nexit 1\n' "$DIRNAME_SENTINEL" > "$cwd/dirname"
+  chmod +x "$cwd/dirname"
+  cd "$cwd" || return 1
+  PATH=":.:$SYS_BIN:/usr/bin:/bin:" run "$sh_abs" "$SKILL_DIR/scripts/$script" "$@" < "${TRAP_STDIN:-/dev/null}"
 }

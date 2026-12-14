@@ -330,3 +330,10 @@ expect_cleans() {
     'command -v curl >/dev/null' 'rm -rf "$staging"' 'cp "$src" "$root/dst"' \
     'git commit --no-edit -m x' 'printf "%s\n" "/dev/tcpdump is a tool"'
 }
+
+@test "dirname_detected_use_parameter_expansion" {
+  mk_dir 'script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)'
+  expect_hit no_dirname
+  mk_dir 'x=${0%/*}'
+  expect_clean
+}

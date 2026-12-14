@@ -28,9 +28,20 @@
 # must exist. On any error OUT is left untouched. Success prints nothing.
 #
 # Exit: 0 written, 1 refused or invalid.
+# PATH: the prologue below uses shell builtins only, so no external command runs before
+# lib/common.sh sanitizes PATH (dcb_safe_path); never add one before the source line.
 set -eu
 
-script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+case $0 in
+  */*) _d=${0%/*} ;;
+  *) _d=. ;;
+esac
+# A relative directory gets "./" so cd never consults CDPATH (which would also print the path).
+case $_d in
+  /*) ;;
+  *) _d=./$_d ;;
+esac
+script_dir=$(cd -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh
@@ -58,7 +69,11 @@ fi
 if [ -d "$out" ]; then
   dcb_die "refusing to overwrite a directory: $out"
 fi
-outdir=$(dirname -- "$out")
+case $out in
+  */*) outdir=${out%/*} ;;
+  *) outdir=. ;;
+esac
+if [ -z "$outdir" ]; then outdir=/; fi
 if [ ! -d "$outdir" ]; then
   dcb_die "directory does not exist: $outdir"
 fi

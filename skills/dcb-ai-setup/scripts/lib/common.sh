@@ -1,9 +1,18 @@
 # shellcheck shell=sh
 # Shared helpers for dcb-ai-setup scripts. POSIX sh. Source with: . "$DCB_LIB/common.sh"
 #
-# Sourcing only defines functions: no options are set and nothing is executed.
+# Sourcing defines functions and runs exactly one thing: dcb_safe_path (see "PATH hardening"
+# below), which rewrites PATH. No shell option is set and nothing else is executed.
 # The escaping and path-safety functions are security controls (format injection,
 # symlink, dotdot and .git writes): do not weaken them without updating the spec and tests.
+#
+# PATH hardening: sourcing this library calls dcb_safe_path, which rebuilds PATH from its absolute
+# entries only. An empty entry, ".", or a relative entry would make the shell find a program
+# planted in the current directory (for example an executable ./git in a hostile repository), so
+# every script that sources this file is covered. If no absolute entry is left, PATH becomes
+# /usr/bin:/bin (an empty PATH means the current directory in some shells). Scripts run only
+# shell builtins before sourcing this file (the script directory comes from ${0%/*}, never from
+# dirname), so nothing external runs before PATH is sanitized. Do not reorder PATH after it.
 #
 # Failure inside command substitution: $(...) runs in a subshell, so dcb_die (and every
 # function that calls it, such as dcb_repo_root) only exits that subshell. Always propagate:
@@ -46,11 +55,21 @@ dcb_has_cmd() {
   return 1
 }
 
-# dcb_repo_root [DIR]: print the git toplevel of DIR (default .); die if not a repository.
+# dcb_repo_root [DIR]: print the git toplevel of DIR (default .), in the shell's physical path
+# form (cd + pwd -P, so it matches $(pwd -P) on Windows Git Bash too); die if not a repository.
 # Normally called as root="$(dcb_repo_root "$dir")" || exit 1: the die only ends the
 # $(...) subshell, so the "|| exit 1" is required (never local root="$(dcb_repo_root)").
 dcb_repo_root() {
-  _dcb_root="$(git -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
+  _dcb_root="$(git -c core.fsmonitor=false -c safe.bareRepository=explicit -C "${1:-.}" rev-parse --show-toplevel 2> /dev/null)" || dcb_die "not a git repository"
+  [ -n "$_dcb_root" ] || dcb_die "not a git repository"
+  # git for Windows prints C:/dir while the shell uses /c/dir: print the shell's own physical form.
+  _dcb_root="$(cd -- "$_dcb_root" && pwd -P)" || dcb_die "not a git repository"
+  # A real work tree has ".git" (a directory, or a file in a linked worktree or submodule). A
+  # directory that only looks like a bare repository (HEAD, objects, refs) with a config that sets
+  # core.worktree is not one: its config, includes and info/attributes come from the repository
+  # being inspected, so git must never be run against it. safe.bareRepository=explicit (git 2.38
+  # and later) refuses it too; this check covers every git version.
+  [ -e "$_dcb_root/.git" ] || dcb_die "not a git repository"
   printf '%s\n' "$_dcb_root"
 }
 
@@ -169,3 +188,25 @@ dcb_kv() {
   _dcb_val="$(printf '%s' "$2" | LC_ALL=C tr '\r\n' '??')"
   printf '%s=%s\n' "$1" "$_dcb_val"
 }
+
+# dcb_safe_path: rebuild PATH keeping only absolute entries (starting with /), in order. Drops
+# empty, "." and relative entries (a trailing or leading ":" and "::" are empty entries), then
+# exports PATH (/usr/bin:/bin when nothing absolute is left). Restores IFS and the glob setting. Called when this library is sourced.
+dcb_safe_path() {
+  _dcb_new=""
+  _dcb_oldifs="$IFS"
+  case "$-" in *f*) _dcb_noglob=1 ;; *) _dcb_noglob=0 ;; esac
+  set -f
+  IFS=:
+  for _dcb_p in ${PATH:-}; do
+    case "$_dcb_p" in
+      /*) _dcb_new="${_dcb_new:+$_dcb_new:}$_dcb_p" ;;
+    esac
+  done
+  IFS="$_dcb_oldifs"
+  if [ "$_dcb_noglob" -eq 0 ]; then set +f; fi
+  PATH="${_dcb_new:-/usr/bin:/bin}"
+  export PATH
+}
+
+dcb_safe_path

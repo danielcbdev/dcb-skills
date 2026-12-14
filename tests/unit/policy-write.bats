@@ -389,3 +389,13 @@ leftovers() {
   [ ! -e "$OUT" ]
   [ -z "$(leftovers "$BATS_TEST_TMPDIR")" ]
 }
+
+@test "policy_write_prologue_never_runs_cwd_dirname" {
+  min_answers
+  local cwd="$BATS_TEST_TMPDIR/trap cwd"
+  mkdir -p "$cwd"
+  TRAP_STDIN="$ANS" run_with_dirname_trap "$cwd" policy-write.sh "$cwd/out.md"
+  [ "$status" -eq 0 ]
+  [ ! -e "$DIRNAME_SENTINEL" ]
+  [ -s "$cwd/out.md" ]
+}
