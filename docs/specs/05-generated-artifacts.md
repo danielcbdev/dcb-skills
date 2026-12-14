@@ -17,7 +17,7 @@ Everything `dcb-ai-setup` may write into a project. Nothing outside this list. P
 | `.claude/settings.json` | `gen-claude.sh` | `agent = claude` |
 | `.codex/config.toml`, `.codex/rules/dcb.rules` | `gen-codex.sh` | `agent = codex` (each file only if the feature is supported at project level, spec 06; no `.codex/hooks.json`: project hooks need the user's hook trust) |
 | `.cursor/hooks.json`, `.cursorignore` | `gen-cursor.sh` | `agent = cursor` (same; no `.cursor/cli.json`: the IDE agent ignores it) |
-| `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/dcb-protected-branches`, `.githooks/dcb-secret-paths`, `.githooks/dcb-secret-exceptions` | `gen-githooks.sh` | `git_hooks = yes` |
+| `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/pre-merge-commit`, `.githooks/dcb-protected-branches`, `.githooks/dcb-secret-paths`, `.githooks/dcb-secret-exceptions` | `gen-githooks.sh` | `git_hooks = yes` |
 | `.gitattributes` (block) | template | always (enforces LF for generated scripts) |
 
 Size limits enforced by tests: `AGENTS.md` ≤ 6 KB; `docs/ai/README.md` ≤ 8 KB; `session-start.sh` output ≤ 4 KB.
@@ -202,12 +202,15 @@ If the file exists it is class `block`: the delimited block is appended (or repl
 | `.githooks/dcb-secret-exceptions` | `.env.example`, `.env.sample`, `.env.template`, minus any overridden by an explicit `secret_path` (item 2) |
 
 `pre-commit`:
-1. Blocks the commit if the current branch is listed in `dcb-protected-branches`.
-2. Blocks added/modified files whose path or name matches `dcb-secret-paths` and does not match `dcb-secret-exceptions` (sh `case` matching on the full path, the basename, and `*/<p>`, that is the path anywhere below the root). A default exception is not written to `dcb-secret-exceptions` when any `secret_path` equals it or ends with `/<exception>`: an explicit secret beats a default exception, as in `.cursorignore` (spec 06).
-3. Blocks added content matching secret patterns: `-----BEGIN [A-Z ]*PRIVATE KEY-----`, `AKIA[0-9A-Z]{16}`, `ASIA[0-9A-Z]{16}`, `ghp_[A-Za-z0-9]{36}`, `gho_[A-Za-z0-9]{36}`, `github_pat_[A-Za-z0-9_]{20,}`, `xox[baprs]-[A-Za-z0-9-]{10,}`, `sk_live_[A-Za-z0-9]{16,}`, `rk_live_[A-Za-z0-9]{16,}`, `AIza[0-9A-Za-z_-]{35}`, `"private_key":`. The `.githooks/` directory is excluded from the content scan.
+1. Blocks the commit if the current branch is listed in `dcb-protected-branches`. The branch is read from the full ref (`git symbolic-ref -q HEAD`), so a tag with the same name cannot hide it. A detached HEAD has no branch (nothing to compare); any other failure blocks.
+2. Blocks added, copied, modified or type-changed files (`--diff-filter=ACMT`, renames counted as added) whose path or name matches `dcb-secret-paths` and does not match `dcb-secret-exceptions` (sh `case` matching on the full path, the basename, and `*/<p>`, that is the path anywhere below the root; a pattern that starts with `**/` also matches without that prefix, so it covers the root). A default exception is not written to `dcb-secret-exceptions` when any `secret_path` equals it or ends with `/<exception>`: an explicit secret beats a default exception, as in `.cursorignore` (spec 06). Two consequences are accepted: sh `case` lets `*` cross `/`, so the hook can block more than gitignore would (it errs on the side of blocking); and once an explicit `secret_path` ends with a default exception, that exception is dropped everywhere, not only for that path.
+3. Blocks added content matching secret patterns: `-----BEGIN [A-Z ]*PRIVATE KEY-----`, `AKIA[0-9A-Z]{16}`, `ASIA[0-9A-Z]{16}`, `ghp_[A-Za-z0-9]{36}`, `gho_[A-Za-z0-9]{36}`, `github_pat_[A-Za-z0-9_]{20,}`, `xox[baprs]-[A-Za-z0-9-]{10,}`, `sk_live_[A-Za-z0-9]{16,}`, `rk_live_[A-Za-z0-9]{16,}`, `AIza[0-9A-Za-z_-]{35}`, `"private_key":`. The `.githooks/` directory is excluded from the content scan. The diff is read as text (`-a`, no external diff, no textconv), so files that git or `.gitattributes` treat as binary are scanned too.
 4. Messages give the reason and the file, never the matched value.
+5. Fails closed: a missing, unreadable or empty `dcb-protected-branches` or `dcb-secret-paths`, a git failure, or a file name git had to quote blocks the commit. The data files may use LF or CRLF line ends.
 
-`pre-push`: blocks pushes whose remote ref is `refs/heads/<protected>`.
+`pre-merge-commit`: git does not run `pre-commit` for a merge commit; this hook runs the repository's `.githooks/pre-commit` (located with `git rev-parse --show-toplevel`) and exits with its status, so a local merge commit onto a protected branch is blocked as well. It blocks when `.githooks/pre-commit` is missing.
+
+`pre-push`: blocks pushes whose remote ref is `refs/heads/<protected>` (deletions included); the data file may use CRLF and must not be empty.
 
 Activation: `git config core.hooksPath .githooks` (local; `docs/ai/README.md` explains how each person enables it on their machine).
 
