@@ -592,13 +592,45 @@ EOF
   ! git -C "$REPO" config --local --get core.hooksPath || false
 }
 
-@test "apply_preserves_exe_sibling_of_a_generated_hook_for_git_for_windows" {
+@test "apply_refuses_windows_exe_alias_before_publication" {
   stage_all
   mkdir "$REPO/.githooks"
+  hook="$REPO/.githooks/pre-push.exe"
+  printf 'synthetic Windows hook fixture\n' > "$hook"
+  before="$(git -C "$REPO" status --short -uall)"
+  DCB_UNAME=MINGW64_NT-10.0 plan
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe .githooks/pre-push' ]
+  DCB_UNAME=MINGW64_NT-10.0 apply --enable-hooks
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe .githooks/pre-push' ]
+  [ ! -e "$STAGE/.orig" ]
+  [ ! -e "$STAGE/.dcb-applied" ]
+  [ ! -e "$REPO/.githooks/pre-push.dcb-new" ]
+  [ "$(git -C "$REPO" status --short -uall)" = "$before" ]
+  [ "$(cat "$hook")" = 'synthetic Windows hook fixture' ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_refuses_case_folded_windows_exe_alias" {
+  artifact managed path/123 generated
+  mkdir "$REPO/path"
+  printf 'synthetic Windows hook fixture\n' > "$REPO/path/123.ExE"
+  DCB_UNAME=MINGW64_NT-10.0 apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe path/123' ]
+  [ ! -e "$STAGE/.orig" ]
+  [ ! -e "$REPO/docs" ]
+}
+
+@test "apply_preserves_exe_sibling_of_a_literal_generated_hook_for_git_for_windows" {
+  stage_all
+  mkdir "$REPO/.githooks"
+  cp "$STAGE/.githooks/pre-push" "$REPO/.githooks/pre-push"
   printf 'synthetic Windows hook fixture\n' > "$REPO/.githooks/pre-push.exe"
   DCB_UNAME=MINGW64_NT-10.0 apply --enable-hooks
   [ "$status" -eq 0 ]
-  need 'created .githooks/pre-push'
+  need 'unchanged .githooks/pre-push'
   lack 'hooks-enabled .githooks'
   [[ "$output" == *'additional executable Git hook pre-push.exe'* ]]
   [ ! -e "$STAGE/.orig/.hooks-enabled" ]

@@ -35,6 +35,7 @@ export DCB_LIB
 
 LC_ALL=C
 export LC_ALL
+path_os=$(dcb_os)
 umask 077
 
 usage='apply: usage: apply.sh --plan STAGING ROOT | apply.sh STAGING ROOT [--enable-hooks]'
@@ -103,13 +104,35 @@ destination_matches_case() (
   while [ -d "$prefix" ]; do
     component=${remaining%%/*}
     pattern=${patterns%%/*}
-    # The unquoted pattern is built only from a validated relative path.
-    # shellcheck disable=SC2086
-    for match in "$prefix"/$pattern; do
-      if [ -e "$match" ] || [ -L "$match" ]; then
-        [ "${match##*/}" = "$component" ] || return 1
-      fi
-    done
+    if [ "$path_os" = windows ]; then
+      # Git Bash can stat NAME.exe through NAME. The wildcard always enumerates
+      # actual directory entries, even when the component contains no letters.
+      [ -r "$prefix" ] || return 1
+      literal=no
+      alias_entry=no
+      # shellcheck disable=SC2086,SC2231
+      for match in "$prefix"/$pattern*; do
+        leaf=${match##*/}
+        # The case-folded pattern comes from the validated component.
+        # shellcheck disable=SC2254
+        case $leaf in
+          $pattern)
+            [ "$leaf" = "$component" ] || return 1
+            literal=yes
+            ;;
+          $pattern.[Ee][Xx][Ee]) alias_entry=yes ;;
+        esac
+      done
+      [ "$literal:$alias_entry" != no:yes ] || return 1
+    else
+      # The unquoted pattern is built only from a validated relative path.
+      # shellcheck disable=SC2086
+      for match in "$prefix"/$pattern; do
+        if [ -e "$match" ] || [ -L "$match" ]; then
+          [ "${match##*/}" = "$component" ] || return 1
+        fi
+      done
+    fi
     [ "$remaining" != "$component" ] || break
     prefix="$prefix/$component"
     remaining=${remaining#*/}
@@ -471,6 +494,7 @@ while read -r class rel; do
   case $class:$rel in
     block:* | merge:* | migrate:* | unchanged:.cursorignore | unchanged:.gitattributes)
       dcb_is_artifact_file "$root" "$rel" && [ -f "$root/$rel" ] || unsafe "$rel"
+      destination_matches_case "$root" "$rel" || unsafe "$rel"
       can_read_original "$rel"
       dcb_is_artifact_file "$stage" ".orig/$rel" || unsafe ".orig/$rel"
       case $rel in
@@ -520,6 +544,7 @@ write_artifact() (
   fi
   [ "$(physical_dir .)" = "$parent" ] && [ "$(physical_dir "$parent")" = "$parent" ] || unsafe "$dest"
   dcb_is_artifact_file "$root" "$dest" || unsafe "$dest"
+  if [ "$path_os" = windows ]; then destination_matches_case "$root" "$dest" || unsafe "$dest"; fi
   if [ "$replace" = yes ]; then
     same_file "$orig/$dest" "./${dest##*/}" || dcb_die "apply: original changed for $dest"
     mv -f "$adjacent/file" "./${dest##*/}" || dcb_die "apply: cannot replace block $dest"
