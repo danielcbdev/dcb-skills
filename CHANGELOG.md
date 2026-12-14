@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Detection: `detect.sh` describes a repository as `key=value` facts (repository state, stacks, package manager, verify candidates, deploy and CI markers, agent files, policy file, hook manager, tracked and untracked secret names, suggested mode). It never reads a secret, runs project code or uses the network.
 - Host inspection: `inspect-host.sh` reports installed agents, their global security posture (key-anchored reads) and credentials present (existence only), driven by `data/host-credentials.txt`.
 - Test fixtures for projects and a fake home, with random canary secrets, and shared test helpers (`make_repo`, `make_fake_home`, `hermetic_path`, `skip_on_windows`, `has`, `need`, `lack`, `lack_re`).
+- Template renderer `render.sh` (P05): `@@key@@`, `@@each key@@` and `@@if cond@@` markers, Markdown escaping of policy values, and strict errors (unknown marker, bad policy).
+- English and pt-BR document templates (`AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `docs/ai/` READMEs and the decision, question and work templates), the template manifest and the `.gitattributes` block.
+- The static `session-start.sh` hook: plain text for Claude Code and one-line `--json` for Cursor, plain output capped at 4 KB with the pointer line always last, always exits 0, reads only `docs/ai/` and follows no symlink.
 
 ### Changed
 
@@ -24,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Script prologues use shell builtins only and never consult `CDPATH`; the lint gained a `no_dirname` rule.
 - Spec 04: branch names in `integration_branch` and `protected_branch` are limited to the charset `A-Za-z0-9._/-` (and must also pass `git check-ref-format --branch`, not be `@`, not start with `-`).
 - Specs 05, 06 and 08 follow the P02 results: no `.codex/hooks.json` and no `.cursor/cli.json`; the Cursor hook uses `sessionStart` with `session-start.sh --json`; `approval_policy = "untrusted"` leaves the strictness order; a global Codex `never` with `danger-full-access` is a `high` warning.
+- Spec 04: `production` and `forbid_rule` take at most 10 values of at most 120 characters and 240 bytes each; `owner` is at most 160 bytes.
+- Spec 05: a blank line before "Also never:"; the hook prints the language-neutral pointer `[dcb] follow section 3 of AGENTS.md before acting.`; the slug rule is bytewise (every byte outside `[A-Za-z0-9._-]` becomes `-`, then `/` becomes `--`) with an accented example; `AGENTS.md` names the work file `docs/ai/work/<slug>.md`; the hook strips control bytes in `--json` mode too, so the raw JSON is at most about 8.3 KB.
 
 ### Contract notes
 
@@ -35,3 +40,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File names that contain a newline are split into fragments in the line-oriented output.
 - There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
 - Local git configuration files pulled in with `include.path` are out of scope.
+- The final size check on the rendered `AGENTS.md` and `docs/ai/README.md` lands in P07.
+- Invisible Unicode (bidirectional and zero-width characters) in free-text policy values is not filtered yet.
