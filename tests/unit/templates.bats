@@ -113,10 +113,8 @@ manifest_rows() {
   local tpl out cond own dir
   manifest_rows > "$BATS_TEST_TMPDIR/rows"
   [ -s "$BATS_TEST_TMPDIR/rows" ]
-  # session-start.sh is added by a later task; every other template must exist.
   while read -r tpl out cond own; do
     case "$tpl" in
-      common:session-start.sh) continue ;;
       common:*)
         [ -f "$TPL_DIR/common/${tpl#common:}" ] || {
           echo "missing common template: $tpl" >&2
@@ -167,8 +165,8 @@ manifest_rows() {
 
 @test "manifest_has_the_agreed_rows" {
   manifest_rows | tr -s ' \t' '  ' > "$BATS_TEST_TMPDIR/norm"
-  # 14 rows in the brief, minus session-start.sh (added by a later task).
-  [ "$(grep -c . "$BATS_TEST_TMPDIR/norm")" -eq 13 ]
+  [ "$(grep -c . "$BATS_TEST_TMPDIR/norm")" -eq 14 ]
+  grep -q -x -F 'common:session-start.sh docs/ai/hooks/session-start.sh always managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'AGENTS.md.tmpl AGENTS.md always managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'CLAUDE.md.tmpl CLAUDE.md claude managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'ai-README.md.tmpl docs/ai/README.md always managed' "$BATS_TEST_TMPDIR/norm"

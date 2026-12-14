@@ -14,4 +14,5 @@ questions-README.md.tmpl      docs/ai/questions/README.md     always     seed
 questions-template.md.tmpl    docs/ai/questions/_template.md  always     managed
 specs-README.md.tmpl          docs/specs/README.md            build      seed
 plans-README.md.tmpl          docs/plans/README.md            build      seed
+common:session-start.sh       docs/ai/hooks/session-start.sh  always     managed
 common:gitattributes.block    .gitattributes                  always     block
