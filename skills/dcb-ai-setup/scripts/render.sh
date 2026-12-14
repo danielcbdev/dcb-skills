@@ -19,7 +19,8 @@
 #                      has_forbid_rule (non-empty list), claude, codex, cursor (that agent is in
 #                      the agent list). Any other condition is an error.
 #   Derived values:    protected_branches_inline  protected_branch names in backticks, joined by
-#                      ", " (verbatim: a backslash in a code span is literal, and the branch and command charsets hold no backtick);
+#                      ", " (verbatim: a backslash in a code span is literal, and the branch
+#                      and command charsets hold no backtick);
 #                      verify_or_none             `verify` in backticks (verbatim), or the
 #                      text "the project's checks (none configured yet: ask)".
 #   Any other "@@...@@", and any "@@" left unpaired, is "unknown marker".
@@ -27,6 +28,11 @@
 # Values are data. Each value is cleaned (C0 controls, DEL and C1 controls U+0080-U+009F become a
 # space; other bytes, including invalid UTF-8, pass through) and Markdown-escaped like
 # dcb_md_escape: backslash first, then ] ` * _ [ < > |. The substituted text is never scanned for
+# Also escaped: a leading # - + = and the . or ) after a leading run of digits (a value cannot
+# start a heading, rule or list), and ~ everywhere. A marker written directly in backticks in the
+# template (`@@k@@`) inserts the value verbatim for restricted-charset keys (none can hold a
+# backtick) and is an error for owner, production and forbid_rule ("free-text key inside code
+# span"). The substituted text is never scanned for
 # markers again, so a value that contains "@@owner@@" is printed literally. Values never reach a
 # shell or an awk program: they travel through a temporary file read by awk.
 #
@@ -78,11 +84,16 @@ policy=$2
 if [ ! -f "$template" ] || [ ! -r "$template" ]; then
   render_die "$template" 0 'cannot read template'
 fi
-dcb_policy_validate "$policy" || render_die "$policy" 0 'invalid policy'
 
 tmp=$(dcb_tmpdir) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
+
+# The policy is copied once; the copy is what gets validated and read, so the file cannot change
+# between validation and use (TOCTOU).
+cat -- "$policy" > "$tmp/policy.conf" 2> /dev/null || render_die "$policy" 0 'cannot read policy'
+policy_copy="$tmp/policy.conf"
+dcb_policy_validate "$policy_copy" || render_die "$policy" 0 'invalid policy'
 
 # Values file, one record per line: "S<TAB>key<TAB>value" (scalars; empty when unset) and
 # "L<TAB>key<TAB>value" (one per list value). The readers return validated values without TAB
@@ -90,22 +101,22 @@ trap 'exit 1' HUP INT TERM
 data="$tmp/data"
 : > "$data"
 for _k in $DCB_POLICY_SCALARS; do
-  _v=$(dcb_policy_get "$policy" "$_k") || exit 1
+  _v=$(dcb_policy_get "$policy_copy" "$_k") || exit 1
   printf 'S\t%s\t%s\n' "$_k" "$_v" >> "$data"
 done
 for _k in $DCB_POLICY_LISTS; do
-  dcb_policy_list "$policy" "$_k" > "$tmp/list" || exit 1
+  dcb_policy_list "$policy_copy" "$_k" > "$tmp/list" || exit 1
   while IFS= read -r _v; do
     printf 'L\t%s\t%s\n' "$_k" "$_v" >> "$data"
   done < "$tmp/list"
 done
 
 # CR becomes 034; NUL and real 034 bytes become 035 (so 034 means exactly CR; 035 and the other
-# control bytes are reported as "control character"). awk may read in text
-# mode (strips CR on Git for Windows) or truncate at NUL, so it must never see either.
-# awk only reads the values file (SC2094 cannot tell); nothing here writes the template.
-# shellcheck disable=SC2094
-tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
+# control bytes are reported as "control character"). awk may read in text mode (strips CR on
+# Git for Windows) or truncate at NUL, so it must never see either. The mapped template goes to
+# a temp file first, so a failing tr can never produce a truncated render.
+tr '\034\015\000' '\035\034\035' < "$template" > "$tmp/template" || exit 1
+DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
   DCB_RENDER_SCALARS="$DCB_POLICY_SCALARS" DCB_RENDER_LISTS="$DCB_POLICY_LISTS" awk '
   function fail(n, m) {
     printf "render: %s:%d: %s\n", name, n, m > "/dev/stderr"
@@ -120,18 +131,28 @@ tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB
   }
   # Markdown escape, byte-wise, same result as dcb_md_escape (a single pass is equivalent to
   # "backslash first": the backslashes added for the other characters are not escaped again).
-  function esc(v,   i, c, out, n) {
+  # On top of that (R10): a leading # - + = (after any spaces) and the . or ) after a leading run
+  # of digits are escaped so a value cannot start a heading, rule, list or setext line; ~ is
+  # escaped everywhere (strikethrough).
+  function esc(v,   i, c, out, n, p0, d) {
     out = ""
     n = length(v)
+    p0 = 1
+    while (substr(v, p0, 1) == " ") p0++
+    d = p0
+    while (substr(v, d, 1) ~ /^[0-9]$/) d++
     for (i = 1; i <= n; i++) {
       c = substr(v, i, 1)
       if (index(special, c) > 0) out = out "\\" c
+      else if (c == "~") out = out "\\" c
+      else if (i == p0 && index("#-+=", c) > 0) out = out "\\" c
+      else if (i == d && d > p0 && (c == "." || c == ")")) out = out "\\" c
       else out = out c
     }
     return out
   }
-  function load(   l, p, t, rest, k, v) {
-    while ((getline l < data) > 0) {
+  function load(   l, p, t, rest, k, v, r) {
+    while ((r = (getline l < data)) > 0) {
       p = index(l, "\t")
       t = substr(l, 1, p - 1)
       rest = substr(l, p + 1)
@@ -147,6 +168,7 @@ tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB
         if (k == "agent") ag[v] = 1
       }
     }
+    if (r < 0) fail(0, "cannot read values")
     close(data)
   }
   function branches(   i, out) {
@@ -168,29 +190,39 @@ tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB
     if (c == "claude" || c == "codex" || c == "cursor") return (c in ag)
     fail(n, "unknown condition" (is_ident(c) ? " " c : ""))
   }
-  function value_of(m, n, ck, cv) {
+  # verbatim(v, m, n): a value directly inside backticks in the template. Free-text keys are an
+  # error; the other charsets cannot hold a backtick (checked again here).
+  function verbatim(v, m, n) {
+    if (m in freetext) fail(n, "free-text key inside code span")
+    if (index(v, "`") > 0) fail(n, "backtick in a code-span value")
+    return v
+  }
+  function value_of(m, n, ck, cv, wrapped) {
     if (!is_ident(m)) fail(n, "unknown marker")
-    if (m in isscalar) return esc(sv[m])
+    if (m in isscalar) return wrapped ? verbatim(sv[m], m, n) : esc(sv[m])
     if (m == "protected_branches_inline") return branches()
     if (m == "verify_or_none") return verify_or_none()
     if (m in islist) {
-      if (m == ck) return esc(cv)
+      if (m == ck) return wrapped ? verbatim(cv, m, n) : esc(cv)
       fail(n, "list key @@" m "@@ used outside @@each " m "@@")
     }
     fail(n, "unknown marker @@" m "@@")
   }
   # expand(s): replace each @@key@@; the output is built left to right and never rescanned.
-  function expand(s, n, ck, cv,   out, rest, i, j, m) {
+  # A marker written directly between backticks in the template (`@@k@@`) is a code-span value.
+  function expand(s, n, ck, cv,   out, rest, i, j, m, wrapped) {
     out = ""
     rest = s
     while ((i = index(rest, "@@")) > 0) {
       out = out substr(rest, 1, i - 1)
+      wrapped = (i > 1 && substr(rest, i - 1, 1) == "`")
       rest = substr(rest, i + 2)
       j = index(rest, "@@")
       if (j == 0) fail(n, "unknown marker")
       m = substr(rest, 1, j - 1)
       rest = substr(rest, j + 2)
-      out = out value_of(m, n, ck, cv)
+      wrapped = (wrapped && substr(rest, 1, 1) == "`")
+      out = out value_of(m, n, ck, cv, wrapped)
     }
     return out rest
   }
@@ -224,6 +256,9 @@ tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB
     for (i = 1; i <= n; i++) isscalar[a[i]] = 1
     n = split(ENVIRON["DCB_RENDER_LISTS"], a, " ")
     for (i = 1; i <= n; i++) islist[a[i]] = 1
+    freetext["owner"] = 1
+    freetext["production"] = 1
+    freetext["forbid_rule"] = 1
     load()
   }
   {
@@ -261,4 +296,4 @@ tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB
     if (failed) exit 1
     for (i = 1; i <= nbuf; i++) print buf[i]
   }
-' || exit 1
+' < "$tmp/template" || exit 1

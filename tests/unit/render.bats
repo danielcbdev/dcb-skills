@@ -278,6 +278,7 @@ render_file() {
   new_conf
   render scalar.tmpl "$BATS_TEST_TMPDIR/none.conf"
   [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/none.conf:0: cannot read policy" ]
   render nope.tmpl
   [ "$status" -eq 1 ]
   need "render: $TMPL_DIR/nope.tmpl:0: cannot read template"
@@ -410,4 +411,80 @@ render_file() {
   TMPDIR="$BATS_TEST_TMPDIR/tmp" render unknown-marker.tmpl
   [ "$status" -eq 1 ]
   [ -z "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+}
+
+@test "render_escapes_block_starters" {
+  new_conf
+  conf_drop production
+  conf_add 'production = ---'
+  conf_add 'production = - -'
+  conf_add 'production = # Injected heading'
+  conf_add 'production = 1. x'
+  conf_add 'production = ~~x~~'
+  render each.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Production:\n   - \\---\n   - \\- -\n   - \\# Injected heading\n   - 1\\. x\n   - \\~\\~x\\~\\~\nend')" ]
+  conf_drop production
+  conf_add 'production = 12) x'
+  conf_add 'production = + y'
+  conf_add 'production = = z'
+  conf_add 'production = a-b 1.5 #c'
+  render each.tmpl
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Production:\n   - 12\\) x\n   - \\+ y\n   - \\= z\n   - a-b 1.5 #c\nend')" ]
+}
+
+@test "render_code_span_scalar_verbatim" {
+  new_conf
+  conf_set integration_branch 'integration_branch = feat_x'
+  render code-span.tmpl
+  [ "$status" -eq 0 ]
+  need 'From `feat_x` and `pt-BR`.'
+  need '- `claude` x'
+  # Outside backticks the same value is still escaped.
+  render scalar.tmpl
+  need 'Branch: feat\_x'
+}
+
+@test "render_free_text_in_code_span_fails" {
+  new_conf
+  render free-text-code-span.tmpl
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $TMPL_DIR/free-text-code-span.tmpl:2: free-text key inside code span" ]
+  printf 'x\n@@each production@@\n`@@production@@`\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:3: free-text key inside code span" ]
+}
+
+@test "render_lone_empty_marker_fails" {
+  new_conf
+  printf '@@@@\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker" ]
+}
+
+@test "render_each_with_inner_spaces_fails" {
+  new_conf
+  printf '@@each  production @@\nx\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown marker" ]
+}
+
+@test "render_adjacent_markers" {
+  new_conf
+  printf '@@owner@@@@language@@|@@mode@@@@team@@\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Example Ownerpt-BR|maintenancesolo" ]
+}
+
+@test "render_if_with_two_spaces_fails" {
+  new_conf
+  printf '@@if  build@@x\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:1: unknown condition" ]
 }
