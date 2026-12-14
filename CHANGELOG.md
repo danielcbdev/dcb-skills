@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The agent generators (P06): `gen-claude.sh`, `gen-codex.sh`, `gen-cursor.sh` and `gen-githooks.sh`, driven by the validated policy and `lib/capabilities.sh`, and the shared safe writer `lib/gen.sh` (`dcb_gen_check`, `dcb_gen_write`). They never write an `allow` and print `wrote`, `gap` and `skip` lines.
 - The static git hooks `pre-commit`, `pre-push` and `pre-merge-commit` (fail closed) with their data files `dcb-protected-branches`, `dcb-secret-paths` and `dcb-secret-exceptions`, plus `data/claude-midwildcard-flags.txt` and `data/block-markers.txt`.
 - Shared test helpers for the generator tests, and a lint rule that every negated assertion in a bats file ends in `|| false`.
+- `stage.sh` assembles the selected artifacts in private staging. `apply.sh` previews changes, preserves originals and publishes new files, delimited blocks or `.dcb-new` proposals.
+- Guarded branch and commit scripts select the policy's integration branch, keep unrelated staged work out of the setup commit and run the project's Git hooks.
+- `verify.sh` checks the applied policy, scoped permissions, retained configuration, hooks and artifact paths. The script pipeline is tested across seven project fixtures.
 
 ### Changed
 
@@ -36,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spec 05, git hooks: nested secret matching (`*/<p>`, `**/<p>` also at the root), an explicit secret beats a default exception, the new `pre-merge-commit` hook, and the fail-closed rules (missing, empty or whitespace-only data files, git failures, quoted file names).
 - Spec 06: no `.codex/hooks.json` or `.cursor/cli.json` is generated, `.cursorignore` gets nested `**/<path>` patterns, and an explicit secret beats a default read exception.
 - The plan's `gen_cursor_cli_deny` test is superseded by `gen_cursor_writes_no_cli_json` (spec 08).
+- Staging checks rendered `AGENTS.md` and `docs/ai/README.md` size limits. Policy validation rejects invisible and bidirectional format controls in free-text values.
+- The Windows CI job runs the unit files in three concurrent groups and reports failures from every group.
 
 ### Contract notes
 
@@ -51,5 +56,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The content scan reads binary files as text, so a rare false positive is possible.
 - There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
 - Local git configuration files pulled in with `include.path` are out of scope.
-- The final size check on the rendered `AGENTS.md` and `docs/ai/README.md` lands in P07.
-- Invisible Unicode (bidirectional and zero-width characters) in free-text policy values is not filtered yet.
+- Verification refuses TOML or Starlark forms whose guardrail settings and rules it cannot safely compare.
