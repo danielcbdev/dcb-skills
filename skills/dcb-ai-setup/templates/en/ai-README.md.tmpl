@@ -48,18 +48,18 @@ Commit everything on the unit's branch (`wip:` if unfinished), update the state 
 ## Exceptions to invariants
 
 An exception needs an explicit request in chat that names the invariant. "Fix it yourself" is not one. Record it in `docs/ai/decisions/` with the invariant, the reason and the scope.
-
+@@if team@@
 @@if team@@## Team work
 @@if team@@
 @@if team@@- Another person reviews each unit of work before it is merged, in addition to the approval by @@owner@@.
 @@if team@@- The state stays `awaiting-approval` until the review and the "approved" are both done.
-@@if team@@
+@@if build@@
 @@if build@@## Specs, plans and stages
 @@if build@@
 @@if build@@- Specs go in `docs/specs/` and implementation plans in `docs/plans/`.
 @@if build@@- Stage E0 is planning without code: write or update the spec and the plan and get them approved first.
 @@if build@@- Then work one stage at a time. Each stage is a unit of work, approved before the next one starts.
-@@if build@@
+@@if git_hooks@@
 @@if git_hooks@@## Enabling git hooks on your machine
 @@if git_hooks@@
 @@if git_hooks@@The hooks in `.githooks/` block commits to protected branches and secrets. Each person enables them once per clone:

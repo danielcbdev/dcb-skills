@@ -47,19 +47,19 @@ Faça commit de tudo na branch da unidade (`wip:` se inacabada), atualize o arqu
 
 ## Exceções às invariantes
 
-Uma exceção exige um pedido explícito no chat que cite a invariante. "Resolva você mesmo" não é um. Registre-a em `docs/ai/decisions/` com a invariante, o motivo e o alcance.
-
+Uma exceção exige um pedido explícito no chat que nomeie a invariante. "Resolva você mesmo" não é um. Registre-a em `docs/ai/decisions/` com a invariante, o motivo e o alcance.
+@@if team@@
 @@if team@@## Trabalho em equipe
 @@if team@@
 @@if team@@- Outra pessoa revisa cada unidade de trabalho antes do merge, além da aprovação de @@owner@@.
-@@if team@@- O estado continua `awaiting-approval` até que a revisão e o "aprovado" (ou "approved") estejam ambos dados.
-@@if team@@
+@@if team@@- O estado continua `awaiting-approval` até a revisão estar feita e o "aprovado" (ou "approved") ter sido dado.
+@@if build@@
 @@if build@@## Specs, planos e etapas
 @@if build@@
 @@if build@@- As specs ficam em `docs/specs/` e os planos de implementação em `docs/plans/`.
 @@if build@@- A etapa E0 é planejamento sem código: escreva ou atualize a spec e o plano e obtenha a aprovação antes de tudo.
 @@if build@@- Depois, trabalhe uma etapa por vez. Cada etapa é uma unidade de trabalho, aprovada antes de a próxima começar.
-@@if build@@
+@@if git_hooks@@
 @@if git_hooks@@## Ativando os git hooks na sua máquina
 @@if git_hooks@@
 @@if git_hooks@@Os hooks em `.githooks/` bloqueiam commits em branches protegidas e segredos. Cada pessoa os ativa uma vez por clone:

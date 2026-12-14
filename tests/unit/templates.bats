@@ -171,6 +171,9 @@ manifest_rows() {
   grep -q -x -F 'CLAUDE.md.tmpl CLAUDE.md claude managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'ai-README.md.tmpl docs/ai/README.md always managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'STATUS.md.tmpl docs/ai/STATUS.md always seed' "$BATS_TEST_TMPDIR/norm"
+  grep -q -x -F 'work-README.md.tmpl docs/ai/work/README.md always managed' "$BATS_TEST_TMPDIR/norm"
+  grep -q -x -F 'decisions-template.md.tmpl docs/ai/decisions/_template.md always managed' "$BATS_TEST_TMPDIR/norm"
+  grep -q -x -F 'questions-README.md.tmpl docs/ai/questions/README.md always seed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'work-template.md.tmpl docs/ai/work/_template.md always managed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'decisions-README.md.tmpl docs/ai/decisions/README.md always seed' "$BATS_TEST_TMPDIR/norm"
   grep -q -x -F 'questions-template.md.tmpl docs/ai/questions/_template.md always managed' "$BATS_TEST_TMPDIR/norm"
@@ -367,7 +370,7 @@ spec_block() {
     tpl_render "$lang" AGENTS.md.tmpl
     [ "$status" -eq 0 ]
     lack_re '^   - '
-    lack_re 'Specs / plans'
+    lack_re '^\| Specs / '
     case "$lang" in
       pt-BR) printf '%s\n' "$output" | grep -q -F "as verificações do projeto (nenhuma configurada ainda: pergunte)" ;;
       *) printf '%s\n' "$output" | grep -q -F "the project's checks (none configured yet: ask)" ;;
@@ -407,4 +410,96 @@ spec_block() {
     printf '%s\n' "$output" | grep -q -F -e '`make verify`'
     printf '%s\n' "$output" | grep -q -F -e '| Specs / '
   done
+}
+
+# conf_combo <team|solo> <build|maintenance> <yes|no>: all-off policy with the three switches set.
+conf_combo() {
+  conf_all_off
+  conf_drop team
+  conf_drop mode
+  conf_drop git_hooks
+  conf_add "team = $1"
+  conf_add "mode = $2"
+  conf_add "git_hooks = $3"
+}
+
+@test "agents_md_blank_line_precedes_the_forbid_rule_list" {
+  local lang marker
+  conf_all_on
+  for lang in $LANGS; do
+    case "$lang" in en) marker='   Also never:' ;; *) marker='   Além disso, nunca:' ;; esac
+    tpl_render "$lang" AGENTS.md.tmpl
+    [ "$status" -eq 0 ]
+    printf '%s\n' "$output" | awk -v m="$marker" '
+      $0 == m { found = 1; if (prev != "") bad = 1 }
+      { prev = $0 }
+      END { exit (found && !bad) ? 0 : 1 }'
+  done
+}
+
+@test "readme_never_ends_with_an_empty_line_in_any_combination" {
+  local lang team build hooks last
+  for lang in $LANGS; do
+    for team in team solo; do
+      for build in build maintenance; do
+        for hooks in yes no; do
+          conf_combo "$team" "$build" "$hooks"
+          run "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$TPL_DIR/$lang/ai-README.md.tmpl" "$CONF" > /dev/null
+          [ "$status" -eq 0 ]
+          "$DCB_SH" "$SKILL_DIR/scripts/render.sh" "$TPL_DIR/$lang/ai-README.md.tmpl" "$CONF" > "$BATS_TEST_TMPDIR/readme.out"
+          last="$(tail -n 1 "$BATS_TEST_TMPDIR/readme.out")"
+          [ -n "$last" ] || {
+            echo "README ends with an empty line: $lang $team $build $hooks" >&2
+            return 1
+          }
+          # No doubled blank lines either.
+          [ "$(awk 'NF == 0 && prev == 1 { n++ } { prev = NF == 0 } END { print n + 0 }' "$BATS_TEST_TMPDIR/readme.out")" -eq 0 ]
+        done
+      done
+    done
+  done
+}
+
+@test "readme_mixed_policy_team_on_build_off_hooks_off" {
+  local lang
+  conf_combo team maintenance no
+  for lang in $LANGS; do
+    tpl_render "$lang" ai-README.md.tmpl
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s\n' "$output" | grep -c '^## ')" -eq 9 ]
+    lack_re 'core\.hooksPath'
+    lack_re 'E0'
+    printf '%s\n' "$output" | grep -q -F 'awaiting-approval'
+  done
+}
+
+@test "readme_hooks_section_checks_the_global_setting_and_asks_the_owner" {
+  local lang
+  conf_all_on
+  for lang in $LANGS; do
+    tpl_render "$lang" ai-README.md.tmpl
+    [ "$status" -eq 0 ]
+    printf '%s\n' "$output" | grep -q -F 'git config --get core.hooksPath'
+    printf '%s\n' "$output" | grep -q -F 'Maria Fernanda'
+    case "$lang" in
+      en) printf '%s\n' "$output" | grep -q -F 'do not override it: ask Maria' ;;
+      *) printf '%s\n' "$output" | grep -q -F 'não o sobrescreva: pergunte antes a Maria' ;;
+    esac
+  done
+}
+
+@test "ptbr_readme_accepts_both_approval_words" {
+  conf_all_on
+  tpl_render pt-BR ai-README.md.tmpl
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c -F '"aprovado" (ou "approved")')" -eq 2 ]
+}
+
+@test "ptbr_work_template_keeps_english_keys" {
+  conf_all_on
+  tpl_render pt-BR work-template.md.tmpl
+  [ "$status" -eq 0 ]
+  need '- Type: <feat|fix|chore|docs|refactor|test>'
+  need '- State: in-progress'
+  need '- Started: YYYY-MM-DD'
 }

@@ -49,6 +49,7 @@ Breaking any of these is a serious failure. If a task seems to require it, stop 
 @@if has_production@@   Production here means:
 @@each production@@
    - @@production@@
+@@if has_forbid_rule@@
 @@if has_forbid_rule@@   Also never:
 @@each forbid_rule@@
    - @@forbid_rule@@
