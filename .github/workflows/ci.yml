@@ -55,7 +55,7 @@ jobs:
     name: test (${{ matrix.os }}, ${{ matrix.sh }})
     runs-on: ${{ matrix.os }}
     # Git Bash on Windows forks slowly; its full unit suite needs more than 15 minutes.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || 15 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -137,8 +137,16 @@ jobs:
           pids=()
           for shard in 0 1 2; do
             shard_files=()
-            for (( index = shard; index < ${#files[@]}; index += 3 )); do
-              shard_files+=("${files[index]}")
+            for index in "${!files[@]}"; do
+              # Move the measured long-running files off shard 1.
+              case ${files[index]} in
+                tests/unit/templates.bats) assigned=1 ;;
+                tests/unit/pipeline.bats) assigned=2 ;;
+                *) assigned=$((index % 3)) ;;
+              esac
+              if (( assigned == shard )); then
+                shard_files+=("${files[index]}")
+              fi
             done
             if (( ${#shard_files[@]} == 0 )); then
               continue

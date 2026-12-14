@@ -527,11 +527,29 @@ HOOK
   contains_output 'unsafe or missing regular file: tool'
   [ -z "$(g diff --cached --name-only)" ]
   [ "$(g rev-parse HEAD)" = "$before" ]
-  printf 'literal fixture\n' > "$REPO/tool"
-  DCB_UNAME=MINGW64_NT-10.0 new_commit setup.txt tool
+}
+
+@test "commit_includes_only_the_literal_windows_artifact_when_the_exe_sibling_exists" {
+  topic
+  literal="$BATS_TEST_TMPDIR/literal fixture"
+  suffix="$BATS_TEST_TMPDIR/suffix fixture"
+  printf 'literal fixture\n' > "$literal"
+  printf 'synthetic Windows artifact\n' > "$suffix"
+  # Create the unsuffixed name first. Git Bash can open tool.ExE through tool
+  # when only the suffixed name exists.
+  cp "$literal" "$REPO/tool"
+  cp "$suffix" "$REPO/tool.ExE"
+  entries=("$REPO"/tool*)
+  [ "$(printf '%s\n' "${entries[@]##*/}" | LC_ALL=C sort)" = "$(printf '%s\n' tool tool.ExE)" ]
+  cmp "$literal" "$REPO/tool"
+  cmp "$suffix" "$REPO/tool.ExE"
+
+  DCB_UNAME=MINGW64_NT-10.0 new_commit tool
   [ "$status" -eq 0 ]
-  [ "$(g show HEAD:tool)" = 'literal fixture' ]
-  [ -f "$REPO/tool.ExE" ]
+  [ "$(g diff-tree --no-commit-id --name-only -r HEAD)" = tool ]
+  g show HEAD:tool > "$BATS_TEST_TMPDIR/committed fixture"
+  cmp "$literal" "$BATS_TEST_TMPDIR/committed fixture"
+  cmp "$suffix" "$REPO/tool.ExE"
 }
 
 @test "secret_path_matcher_refuses_partial_list_reads" {
