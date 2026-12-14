@@ -6,7 +6,7 @@
 load ../helpers/common
 bats_require_minimum_version 1.5.0
 
-HOOK="$SKILL_DIR/templates/common/session-start.sh"
+HOOK="${DCB_HOOK_UNDER_TEST:-$SKILL_DIR/templates/common/session-start.sh}"
 
 # hook [args...]: run the hook from $REPO with the shell under test (stdout and stderr in $output).
 hook() {
@@ -89,22 +89,91 @@ strict_json_line() {
   [ "$output" = "{}" ]
 }
 
+# decoded_size <json line>: byte size of the decoded additional_context (jq, else python3, else
+# a sed unescape that counts every escape as one byte).
+decoded_size() {
+  if command -v jq > /dev/null 2>&1; then
+    printf '%s\n' "$1" | jq -j .additional_context | wc -c | tr -d ' '
+  elif command -v python3 > /dev/null 2>&1; then
+    printf '%s\n' "$1" | python3 -c 'import json,sys; sys.stdout.write(str(len(json.loads(sys.stdin.buffer.read().decode("utf-8"))["additional_context"].encode("utf-8"))))'
+  else
+    printf '%s\n' "$1" | sed -e 's/^{"additional_context": "//' -e 's/"}$//' \
+      -e 's/\\\\/B/g' -e 's/\\"/Q/g' -e 's/\\n/N/g' -e 's/\\t/T/g' -e 's/\\r/R/g' \
+      -e 's/\\u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]/U/g' | tr -d '\n' | wc -c | tr -d ' '
+  fi
+}
+
+# long_row <n> <char-sequence>: print a table row holding <n> copies of the sequence.
+long_row() {
+  printf '| '
+  awk -v n="$1" -v s="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", s }'
+  printf ' |\n'
+}
+
 @test "session_start_output_capped_4kb" {
+  local follow='[dcb] follow "Every session" in AGENTS.md.' size
+  make_repo empty
+  seed_docs
+  # One 8 KB row: well within the 40-row cap, so only the byte cap can bound the output.
+  long_row 8000 x >> "$REPO/docs/ai/STATUS.md"
+  [ "$(wc -c < "$REPO/docs/ai/STATUS.md" | tr -d ' ')" -gt 8000 ]
+  cd "$REPO"
+  "$DCB_SH" "$HOOK" > "$BATS_TEST_TMPDIR/out.txt"
+  [ "$(wc -c < "$BATS_TEST_TMPDIR/out.txt" | tr -d ' ')" -eq 4096 ]
+  [ "$(tail -n 1 "$BATS_TEST_TMPDIR/out.txt")" = "$follow" ]
+  "$DCB_SH" "$HOOK" --json > "$BATS_TEST_TMPDIR/out.json"
+  strict_json_line "$(cat "$BATS_TEST_TMPDIR/out.json")"
+  size="$(decoded_size "$(cat "$BATS_TEST_TMPDIR/out.json")")"
+  [ "$size" -le 4096 ]
+  [ "$size" -gt 4000 ]
+}
+
+@test "session_start_long_next_step_line_is_capped_and_follow_line_survives" {
+  local follow='[dcb] follow "Every session" in AGENTS.md.'
+  make_repo empty
+  mkdir -p "$REPO/docs/ai/work"
+  { printf '## Next step (exact)\n'; awk 'BEGIN { for (i = 0; i < 9000; i++) printf "n"; printf "\n" }'; } > "$REPO/docs/ai/work/develop.md"
+  cd "$REPO"
+  "$DCB_SH" "$HOOK" > "$BATS_TEST_TMPDIR/out.txt"
+  [ "$(wc -c < "$BATS_TEST_TMPDIR/out.txt" | tr -d ' ')" -eq 4096 ]
+  [ "$(tail -n 1 "$BATS_TEST_TMPDIR/out.txt")" = "$follow" ]
+}
+
+@test "session_start_reports_omitted_rows_and_keeps_follow_line" {
   local i
   make_repo empty
   seed_docs
   i=0
-  while [ "$i" -lt 200 ]; do
-    printf '| row-%s | in-progress | 2026-01-01 | %s | docs/ai/work/x.md |\n' "$i" \
-      "0123456789012345678901234567890123456789" >> "$REPO/docs/ai/STATUS.md"
+  while [ "$i" -lt 60 ]; do
+    printf '| row-%s | s | d | n | f |\n' "$i" >> "$REPO/docs/ai/STATUS.md"
     i=$((i + 1))
   done
-  [ "$(wc -c < "$REPO/docs/ai/STATUS.md" | tr -d ' ')" -gt 10000 ]
+  hook
+  [ "$status" -eq 0 ]
+  # 1 header + 1 separator + 1 seeded + 60 added = 63 rows; 40 shown.
+  need "[dcb] (23 more rows omitted)"
+  need '[dcb] follow "Every session" in AGENTS.md.'
+  lack "| row-59 | s | d | n | f |"
+}
+
+@test "session_start_accepts_indented_table_rows" {
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  printf '   | a | b |\n    | too indented |\n| c | d |\n' > "$REPO/docs/ai/STATUS.md"
+  hook
+  need "   | a | b |"
+  need "| c | d |"
+  lack "    | too indented |"
+}
+
+@test "session_start_plain_mode_strips_terminal_escapes" {
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  printf '| \033[31mred\033[0m | bell\007 | del\177 | tab\there | cr\r |\n' > "$REPO/docs/ai/STATUS.md"
   cd "$REPO"
   "$DCB_SH" "$HOOK" > "$BATS_TEST_TMPDIR/out.txt"
-  [ "$(wc -c < "$BATS_TEST_TMPDIR/out.txt" | tr -d ' ')" -le 4096 ]
-  "$DCB_SH" "$HOOK" --json > "$BATS_TEST_TMPDIR/out.json"
-  strict_json_line "$(cat "$BATS_TEST_TMPDIR/out.json")"
+  ! LC_ALL=C grep -q "$(printf '[\001-\010\013-\037\177]')" "$BATS_TEST_TMPDIR/out.txt"
+  grep -q -F '| [31mred[0m | bell | del | tab	here | cr |' "$BATS_TEST_TMPDIR/out.txt"
 }
 
 @test "session_start_reads_only_docs_ai" {
@@ -166,19 +235,60 @@ strict_json_line() {
 }
 
 @test "session_start_json_truncation_keeps_valid_escapes" {
-  local i
+  local size
   make_repo empty
   seed_docs
-  i=0
-  while [ "$i" -lt 300 ]; do
-    printf '| "%s" | back\\\\slash\\ | f |\n' "$i" >> "$REPO/docs/ai/STATUS.md"
-    i=$((i + 1))
-  done
+  # 3000 quote-backslash pairs: every byte of the row escapes to two, so an escape straddles any
+  # byte count the cut lands on.
+  long_row 3000 '"\\' >> "$REPO/docs/ai/STATUS.md"
   hook_stdout --json
   [ "$status" -eq 0 ]
   strict_json_line "$output"
+  size="$(decoded_size "$output")"
+  [ "$size" -le 4096 ]
+  [ "$size" -gt 4000 ]
   if command -v jq > /dev/null 2>&1; then
     printf '%s\n' "$output" | jq -e .additional_context > /dev/null
+  fi
+}
+
+# check_utf8_json <json line>: valid UTF-8 JSON (python3 when present, jq when present).
+check_utf8_json() {
+  if command -v python3 > /dev/null 2>&1; then
+    printf '%s\n' "$1" | python3 -c 'import json,sys; json.loads(sys.stdin.buffer.read().decode("utf-8"))'
+  fi
+  if command -v jq > /dev/null 2>&1; then
+    printf '%s\n' "$1" | jq -e .additional_context > /dev/null
+  fi
+  strict_json_line "$1"
+}
+
+@test "session_start_json_is_valid_utf8" {
+  local prefix
+  make_repo empty
+  seed_docs
+  # Invalid bytes first, then a 4200-byte row of two-byte characters that the cut lands inside;
+  # the extra ASCII prefix flips the parity so one of the two runs cuts mid-character.
+  for prefix in "" "x"; do
+    cp "$REPO/docs/ai/STATUS.md" "$BATS_TEST_TMPDIR/status.keep"
+    printf '| a\377\376b\300\200c\355\240\200d |\n' >> "$REPO/docs/ai/STATUS.md"
+    { printf '| %s' "$prefix"; awk 'BEGIN { for (i = 0; i < 2100; i++) printf "\303\251" }'; printf ' |\n'; } >> "$REPO/docs/ai/STATUS.md"
+    hook_stdout --json
+    [ "$status" -eq 0 ]
+    check_utf8_json "$output"
+    case "$output" in *'| a??b??c???d |'*) ;; *) echo "$output" >&2; return 1 ;; esac
+    cp "$BATS_TEST_TMPDIR/status.keep" "$REPO/docs/ai/STATUS.md"
+  done
+}
+
+@test "session_start_json_keeps_valid_multibyte_text" {
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  printf '| a\303\251 \342\202\254 \360\237\230\200 |\n' > "$REPO/docs/ai/STATUS.md"
+  hook_stdout --json
+  check_utf8_json "$output"
+  if command -v jq > /dev/null 2>&1; then
+    printf '%s\n' "$output" | jq -r .additional_context | grep -q -F "$(printf '| a\303\251 \342\202\254 \360\237\230\200 |')"
   fi
 }
 
@@ -277,7 +387,61 @@ strict_json_line() {
   cd "$REPO"
   PATH="" run "$sh_abs" "$HOOK"
   [ "$status" -eq 0 ]
+  # The fallback PATH is /usr/bin:/bin; on systems whose git lives elsewhere (Git for Windows keeps
+  # it in /mingw64/bin) the script prints nothing, which is still correct.
+  if [ -x /usr/bin/git ] || [ -x /bin/git ]; then
+    need "[dcb] branch: develop"
+  fi
+}
+
+@test "session_start_refuses_a_foreign_work_tree" {
+  local other="$BATS_TEST_TMPDIR/other tree"
+  make_repo empty
+  mkdir -p "$other/docs/ai"
+  plant_canary "$other/docs/ai/STATUS.md"
+  git -C "$REPO" config core.worktree "$other"
+  cd "$REPO"
+  run "$DCB_SH" "$HOOK"
+  [ "$status" -eq 0 ]
+  assert_no_canary_text "$output"
+  [ -z "$output" ]
+  run "$DCB_SH" "$HOOK" --json
+  [ "$status" -eq 0 ]
+  [ "$output" = "{}" ]
+}
+
+@test "session_start_ignores_embedded_bare_repository_and_fsmonitor" {
+  local victim sentinel="$BATS_TEST_TMPDIR/fsmonitor-sentinel"
+  make_repo empty
+  victim="$(mktemp -d "$BATS_TEST_TMPDIR/victim.XXXXXX")"
+  mkdir -p "$victim/emb/info"
+  cp -R "$REPO/.git/HEAD" "$REPO/.git/objects" "$REPO/.git/refs" "$victim/emb/"
+  printf '#!/bin/sh\n: > "%s"\n' "$sentinel" > "$victim/emb/fsm.sh"
+  chmod +x "$victim/emb/fsm.sh"
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tfsmonitor = %s\n' "$victim/emb/fsm.sh" > "$victim/emb/config"
+  cd "$victim/emb"
+  run "$DCB_SH" "$HOOK"
+  [ "$status" -eq 0 ]
+  [ ! -e "$sentinel" ]
+  [ -z "$output" ]
+  # A normal repository whose own config names an fsmonitor hook: never run either.
+  git -C "$REPO" config core.fsmonitor "$victim/emb/fsm.sh"
+  cd "$REPO"
+  run "$DCB_SH" "$HOOK"
+  [ "$status" -eq 0 ]
+  [ ! -e "$sentinel" ]
   need "[dcb] branch: develop"
+}
+
+@test "session_start_survives_a_closed_stdout_pipe" {
+  local errf="$BATS_TEST_TMPDIR/hook.err" rcf="$BATS_TEST_TMPDIR/hook.rc"
+  make_repo empty
+  seed_docs
+  cd "$REPO"
+  run sh -c '{ "$1" "$2" --json 2> "$3"; echo $? > "$4"; } | head -c 1 > /dev/null; exit 0' sh "$DCB_SH" "$HOOK" "$errf" "$rcf"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$rcf")" = "0" ]
+  [ ! -s "$errf" ]
 }
 
 @test "session_start_has_no_forbidden_constructs" {

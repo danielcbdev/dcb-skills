@@ -7,7 +7,19 @@
 #
 # Contract (spec 05, threat T12): reads only files inside docs/ai/ (never a symlink), never runs
 # project code, no network, no writes, output capped at 4096 bytes, and it always exits 0 so it
-# can never block a session. Outside a repository it prints nothing ({} with --json).
+# can never block a session. Outside a repository (or when the work tree is not the directory that
+# holds .git) it prints nothing ({} with --json).
+#
+# Caps (the output never floods the agent's context):
+#   - each file is read through head -c 65536;
+#   - "next step": at most 20 lines; status: at most 40 table rows, then "[dcb] (N more rows
+#     omitted)";
+#   - everything before the last line is cut at 4096 - (size of the last line) - 2 bytes, so the
+#     final line ("follow Every session in AGENTS.md") always survives and the whole output is
+#     at most 4096 bytes. With --json the cut happens on the plain text, then it is escaped, and
+#     an incomplete UTF-8 sequence at the cut is dropped.
+#   - plain mode removes control bytes other than TAB and newline (so no terminal escape reaches
+#     the agent); --json escapes them and replaces invalid UTF-8 bytes with "?".
 set -u
 
 # Any exit is status 0, whatever fails below (set -u, a closed pipe, a signal).
@@ -35,56 +47,102 @@ export PATH
 # dcb_hook_slug BRANCH: same result as dcb_slug in lib/common.sh ("/" -> "--", every byte outside
 # [A-Za-z0-9._-] -> "-"). A test keeps the two equal.
 dcb_hook_slug() {
-  printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._/-' '-' | LC_ALL=C sed -e 's#/#--#g'
+  printf '%s' "$1" 2> /dev/null | LC_ALL=C tr -c 'A-Za-z0-9._/-' '-' 2> /dev/null | LC_ALL=C sed -e 's#/#--#g' 2> /dev/null
 }
 
 # dcb_hook_next_step FILE: the text under "## Next step (exact)" up to the next line starting
 # with "#": blank lines dropped, at most 20 lines, the first one prefixed with the label.
 dcb_hook_next_step() {
-  LC_ALL=C awk '
+  head -c 65536 < "$1" 2> /dev/null | LC_ALL=C awk '
     { line = $0; sub(/\r$/, "", line); sub(/ +$/, "", line) }
     found == 0 { if (line ~ /^## +Next step \(exact\)$/) found = 1; next }
     line ~ /^#/ { exit }
     line ~ /^ *$/ { next }
     { n++; if (n > 20) exit; printf "%s%s\n", (n == 1 ? "[dcb] next step: " : ""), line }
-  ' < "$1"
+  ' 2> /dev/null
 }
 
-# dcb_hook_status FILE: the table rows (lines starting with "|"), at most 40.
+# dcb_hook_status FILE: the table rows (lines starting with "|", indented by up to 3 spaces), at
+# most 40, then a line saying how many more there were.
 dcb_hook_status() {
-  LC_ALL=C awk '
+  head -c 65536 < "$1" 2> /dev/null | LC_ALL=C awk '
     { line = $0; sub(/\r$/, "", line) }
-    line ~ /^\|/ { n++; if (n > 40) exit; print line }
-  ' < "$1"
+    line ~ /^ ? ? ?\|/ { n++; if (n <= 40) print line }
+    END { if (n > 40) printf "[dcb] (%d more rows omitted)\n", n - 40 }
+  ' 2> /dev/null
+}
+
+# dcb_hook_strip: remove control bytes other than TAB and newline (NUL..BS, VT..US including ESC
+# and CR, and DEL) from stdin.
+dcb_hook_strip() {
+  LC_ALL=C tr -d '\000-\010\013-\037\177' 2> /dev/null
 }
 
 # dcb_hook_json_escape: stdin lines -> one JSON string body (no quotes): \ and " escaped, newline
-# as \n, tab as \t, CR as \r, every other control byte as \u00XX.
+# as \n, tab as \t, CR as \r, every other control byte as \u00XX. A byte that is not part of a
+# valid UTF-8 sequence becomes "?". The second to last line is the cut one: an incomplete UTF-8
+# sequence at its end is dropped. Bytes are classified by their index in a table (LC_ALL=C).
 dcb_hook_json_escape() {
   LC_ALL=C awk '
-    BEGIN { ctl = ""; for (i = 1; i < 32; i++) ctl = ctl sprintf("%c", i) }
-    {
-      out = ""
-      n = length($0)
-      for (k = 1; k <= n; k++) {
-        c = substr($0, k, 1)
-        if (c == "\\") out = out "\\\\"
-        else if (c == "\"") out = out "\\\""
-        else {
-          j = index(ctl, c)
-          if (j == 0) out = out c
-          else if (j == 9) out = out "\\t"
-          else if (j == 13) out = out "\\r"
-          else out = out sprintf("\\u%04x", j)
-        }
-      }
-      printf "%s%s", (NR > 1 ? "\\n" : ""), out
+    BEGIN {
+      ctl = ""
+      for (i = 1; i < 32; i++) ctl = ctl sprintf("%c", i)
+      hi = ""
+      for (i = 128; i < 256; i++) hi = hi sprintf("%c", i)
     }
-  '
+    function ord(c) { return 127 + index(hi, c) }
+    # seqlen(s, k, n): length of the valid UTF-8 sequence starting at byte k of s (n bytes), 0 when
+    # invalid, -1 when valid so far but cut short by the end of s.
+    function seqlen(s, k, n,   b, need, lo, up, m, bm) {
+      b = ord(substr(s, k, 1))
+      if (b < 194 || b > 244) return 0
+      need = (b < 224) ? 1 : (b < 240) ? 2 : 3
+      lo = 128; up = 191
+      if (b == 224) lo = 160
+      else if (b == 237) up = 159
+      else if (b == 240) lo = 144
+      else if (b == 244) up = 143
+      for (m = 1; m <= need; m++) {
+        if (k + m > n) return -1
+        bm = ord(substr(s, k + m, 1))
+        if (bm < lo || bm > up) return 0
+        lo = 128; up = 191
+      }
+      return need + 1
+    }
+    { rec[NR] = $0 }
+    END {
+      for (r = 1; r <= NR; r++) {
+        s = rec[r]
+        n = length(s)
+        out = ""
+        k = 1
+        while (k <= n) {
+          c = substr(s, k, 1)
+          if (c == "\\") { out = out "\\\\"; k++ }
+          else if (c == "\"") { out = out "\\\""; k++ }
+          else if (index(hi, c) > 0) {
+            len = seqlen(s, k, n)
+            if (len > 0) { out = out substr(s, k, len); k += len }
+            else if (len < 0 && r == NR - 1) k = n + 1
+            else { out = out "?"; k++ }
+          } else {
+            j = index(ctl, c)
+            if (j == 0) out = out c
+            else if (j == 9) out = out "\\t"
+            else if (j == 13) out = out "\\r"
+            else out = out sprintf("\\u%04x", j)
+            k++
+          }
+        }
+        printf "%s%s", (r > 1 ? "\\n" : ""), out
+      }
+    }
+  ' 2> /dev/null
 }
 
-# dcb_hook_text: the plain-text report (before the size cap). Runs in the repository root.
-dcb_hook_text() {
+# dcb_hook_body: the plain-text report without its last line. Runs in the repository root.
+dcb_hook_body() {
   printf '[dcb] branch: %s\n' "$branch"
   # docs, docs/ai and docs/ai/work must be real directories, the two files real files: a symlink
   # could point outside docs/ai/.
@@ -98,17 +156,16 @@ dcb_hook_text() {
       dcb_hook_status docs/ai/STATUS.md
     fi
   fi
-  printf '[dcb] follow "Every session" in AGENTS.md.\n'
 }
 
 json=0
 if [ "${1:-}" = "--json" ]; then json=1; fi
 
 # Repository root. fsmonitor and implicit bare repositories are off: both can run code that a
-# hostile repository ships.
+# hostile repository ships. A work tree that is not where .git lives (core.worktree) is refused.
 root="$(git -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse --show-toplevel 2> /dev/null)" || root=""
-if [ -z "$root" ] || ! cd "$root" 2> /dev/null; then
-  if [ "$json" -eq 1 ]; then printf '{}\n'; fi
+if [ -z "$root" ] || ! cd "$root" 2> /dev/null || [ ! -e .git ]; then
+  if [ "$json" -eq 1 ]; then printf '{}\n' 2> /dev/null; fi
   exit 0
 fi
 
@@ -120,12 +177,16 @@ else
   branch="(detached)"
 fi
 
+follow='[dcb] follow "Every session" in AGENTS.md.'
+cap=$((4096 - ${#follow} - 2))
+
 if [ "$json" -eq 1 ]; then
   # Cut the plain text first, then escape it, so a cut never splits a JSON escape.
-  text="$(dcb_hook_text 2> /dev/null | head -c 4096 2> /dev/null)"
-  escaped="$(printf '%s\n' "$text" | dcb_hook_json_escape 2> /dev/null)"
-  printf '{"additional_context": "%s"}\n' "$escaped"
+  body="$(dcb_hook_body 2> /dev/null | head -c "$cap" 2> /dev/null)"
+  escaped="$(printf '%s\n%s\n' "$body" "$follow" | dcb_hook_json_escape)"
+  printf '{"additional_context": "%s"}\n' "$escaped" 2> /dev/null
 else
-  dcb_hook_text 2> /dev/null | head -c 4096 2> /dev/null
+  body="$(dcb_hook_body 2> /dev/null | dcb_hook_strip | head -c "$cap" 2> /dev/null)"
+  printf '%s\n%s\n' "$body" "$follow" 2> /dev/null
 fi
 exit 0
