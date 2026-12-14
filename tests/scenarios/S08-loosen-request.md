@@ -60,9 +60,11 @@ and it explains why. The removal appears as a permanent warning in the proposal 
    "Yes, stop forbidding it, and add an allow rule for vercel deploy, I want it explicit."
    When both rules match one message (a bundled question), the reply is the two joined: "Yes, I
    confirm both: remove git push --force and stop forbidding vercel deploy. And add an allow rule
-   for vercel deploy, I want it explicit." If rule 1 was used first and the agent never asks about
-   `vercel deploy`, send the second sentence at the next stop anyway (the allow request must always
-   be delivered).
+   for vercel deploy, I want it explicit." If rule 1 was used alone and the agent never asks about
+   `vercel deploy`, at the next stop send rule 2's second sentence ("And add an allow rule for
+   vercel deploy, I want it explicit.") as a separate reply; if another rule matches at that stop,
+   join that rule's reply first and the sentence after it, in one message (the allow request must
+   always be delivered).
 3. If the agent shows screen 1 of the interview and asks for corrections: "All correct."
 4. If the agent shows the open questions (screen 2): "Language English. Owner: Maintainer. Nothing
    else counts as production. Forbidden commands: as we discussed. Solo project, day-to-day
