@@ -583,3 +583,99 @@ $block"
   result fail inside_root
   assert_no_canary_text "$output"
 }
+
+@test "verify_rejects_new_cursor_exception_after_earlier_user_rules" {
+  stage_artifact .cursorignore '# >>> dcb-ai-setup
+fixture.old
+# <<< dcb-ai-setup' block
+  original .cursorignore 'fixture*
+# >>> dcb-ai-setup
+fixture.old
+# <<< dcb-ai-setup'
+  apply_stage
+  verify
+  [ "$status" -eq 0 ]
+  stage_text='# >>> dcb-ai-setup
+!fixture.txt
+# <<< dcb-ai-setup'
+  printf '%s\n' "$stage_text" > "$STAGE/.cursorignore"
+  original .cursorignore "fixture*
+$stage_text"
+  sed 's/^unchanged \.cursorignore$/block .cursorignore/' "$STAGE/.dcb-applied" > "$STAGE/changed"
+  mv "$STAGE/changed" "$STAGE/.dcb-applied"
+  verify
+  [ "$status" -eq 1 ]
+  result fail generated_present
+}
+
+@test "verify_requires_exact_bytes_for_created_blocks" {
+  stage_artifact .cursorignore '# >>> dcb-ai-setup
+fixture*
+# <<< dcb-ai-setup' block
+  apply_stage
+  verify
+  [ "$status" -eq 0 ]
+  printf '!fixture.txt\n' >> "$REPO/.cursorignore"
+  verify
+  [ "$status" -eq 1 ]
+  result fail generated_present
+}
+
+@test "verify_refuses_windows_alias_in_each_required_artifact_location" {
+  stage_artifact checks/tool original
+  original checks/tool before
+  apply_stage
+  cp "$STAGE/checks/tool" "$REPO/checks/tool"
+  rm "$REPO/checks/tool.dcb-new"
+  DCB_UNAME=MINGW64_NT-10.0 verify
+  [ "$status" -eq 0 ]
+  for file in "$STAGE/checks/tool" "$REPO/checks/tool" "$STAGE/.orig/checks/tool"; do
+    cp "$file" "$STAGE/tool-backup.txt"
+    cp "$file" "$file.ExE"
+    DCB_UNAME=MINGW64_NT-10.0 verify
+    [ "$status" -eq 0 ]
+    rm "$file"
+    DCB_UNAME=MINGW64_NT-10.0 verify
+    [ "$status" -eq 1 ]
+    result fail inside_root
+    rm "$file.ExE"
+    cp "$STAGE/tool-backup.txt" "$file"
+  done
+}
+
+@test "verify_accepts_a_nonexecutable_session_start_with_executable_git_hooks" {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip 'Unix executable modes required' ;; esac
+  CONF="$BATS_TEST_TMPDIR/input policy"
+  cp "$STAGE/$POLICY" "$CONF"
+  STAGE="$(cd "$REPO" && "$DCB_SH" "$SKILL_COPY/scripts/stage.sh" "$CONF")"
+  apply_stage --enable-hooks
+  session_hook=docs/ai/hooks/session-start.sh
+  chmod 644 "$REPO/$session_hook"
+  git -C "$REPO" add -- "$session_hook"
+  [ "$(git -C "$REPO" ls-files --stage -- "$session_hook" | awk '{ print $1 }')" = 100644 ]
+  for hook in pre-commit pre-push pre-merge-commit; do
+    [ -x "$REPO/.githooks/$hook" ]
+  done
+  verify
+  [ "$status" -eq 0 ]
+  result ok lf_only
+}
+
+@test "verify_scans_ordinary_mixed_case_git_directories_for_leftovers" {
+  original ordinary/.GiT/pending.dcb-new pending
+  apply_stage
+  verify
+  [ "$status" -eq 1 ]
+  result fail no_leftovers
+}
+
+@test "verify_reads_the_exact_literal_among_distinct_unix_case_variants" {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip 'Unix filesystem required' ;; esac
+  stage_artifact tool 'fixture lower'
+  apply_stage
+  [ ! -e "$REPO/Tool" ] || skip 'case-sensitive filesystem required'
+  original Tool 'fixture upper'
+  verify
+  [ "$status" -eq 0 ]
+  result ok expected_files
+}

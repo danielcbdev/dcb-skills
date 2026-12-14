@@ -17,6 +17,8 @@ export DCB_LIB
 . "$DCB_LIB/secret-paths.sh"
 # shellcheck disable=SC1091
 . "$DCB_LIB/git-ops.sh"
+# shellcheck disable=SC1091
+. "$DCB_LIB/cursor-block.sh"
 
 LC_ALL=C
 export LC_ALL
@@ -39,23 +41,16 @@ refuse() {
   exit 1
 }
 
-root=$(dcb_git_physical_dir "$1") || refuse inside_root 'invalid project root'
-stage=$(dcb_git_physical_dir "$2") || refuse inside_root 'invalid staging directory'
-cr=$(printf '\r')
-case $root:$stage in *"$cr"*) refuse inside_root 'unsafe directory name' ;; esac
+root=$(dcb_physical_dir "$1") || refuse inside_root 'invalid project root'
+stage=$(dcb_physical_dir "$2") || refuse inside_root 'invalid staging directory'
 case "$stage/" in "$root/"*) refuse inside_root 'staging overlaps project root' ;; esac
 case "$root/" in "$stage/"*) refuse inside_root 'project root overlaps staging' ;; esac
 [ "$root" != / ] && [ "$stage" != / ] || refuse inside_root 'staging overlaps project root'
 
 # Preserve command-scope config, which apply included in its effective hooks path.
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
-unset GIT_TRACE_PACK_ACCESS GIT_TRACE_PACKET GIT_TRACE_PACKFILE
-unset GIT_TRACE_PERFORMANCE GIT_TRACE_SHALLOW GIT_TRACE_REFS GIT_TRACE_FSMONITOR
-unset GIT_TRACE GIT_TRACE_SETUP GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
+dcb_git_use_worktree_environment
 export DCB_GIT_ROOT="$root"
-if ! { [ ! -L "$root/.git" ] && { [ -d "$root/.git" ] || [ -f "$root/.git" ]; }; }; then
-  refuse inside_root 'invalid project worktree'
-fi
+dcb_git_has_worktree_marker "$root" || refuse inside_root 'invalid project worktree'
 git_root=$(dcb_repo_root "$root") || refuse inside_root 'invalid project worktree'
 [ "$root" = "$git_root" ] || refuse inside_root 'ROOT is not the worktree top level'
 
@@ -70,8 +65,14 @@ policy=docs/ai/policy.conf
 manifest=.dcb-manifest
 orig="$stage/.orig"
 
+os=$(dcb_os)
+safe_artifact() {
+  dcb_is_artifact_file "$1" "$2" &&
+    { [ "$os" != windows ] || dcb_artifact_spelling "$1" "$2" "$os"; }
+}
+
 safe_regular() {
-  dcb_is_artifact_file "$1" "$2" && [ -f "$1/$2" ] && [ -r "$1/$2" ]
+  safe_artifact "$1" "$2" && [ -f "$1/$2" ] && [ -r "$1/$2" ]
 }
 
 safe_to_read() {
@@ -150,8 +151,8 @@ awk '
 missing=no
 while read -r class rel; do
   if ! { safe_regular "$stage" "$rel" &&
-         dcb_is_artifact_file "$root" "$rel" &&
-         dcb_is_artifact_file "$stage" ".orig/$rel" &&
+         safe_artifact "$root" "$rel" &&
+         safe_artifact "$stage" ".orig/$rel" &&
          safe_to_read "$rel"; }; then
     refuse inside_root 'unsafe, secret-matched, or unreadable artifact'
   fi
@@ -185,7 +186,7 @@ verify_hookspath() {
   marker="$orig/.hooks-enabled"
   safe_regular "$stage" .orig/.hookspath &&
     safe_to_read .orig/.hookspath &&
-    dcb_is_artifact_file "$stage" .orig/.hooks-enabled || return 1
+    safe_artifact "$stage" .orig/.hooks-enabled || return 1
   hook_status=0
   dcb_git config --get core.hooksPath > "$work/hookspath" 2> "$work/git-error" || hook_status=$?
   case $hook_status in
@@ -266,6 +267,9 @@ verify_block() {
      ! read -r start stop length file_lf < "$work/offsets"; then
     retained=no
     return 0
+  fi
+  if [ "$rel" = .cursorignore ] && [ "$start" -gt 0 ]; then
+    dcb_cursor_exceptions_preserved "$staged" "$original" "$start" "$stop" "$work" || return 1
   fi
   if ! {
     if [ "$start" -ge 0 ]; then
@@ -760,9 +764,7 @@ validator=
 for tool in jq python3 node; do
   if dcb_has_cmd "$tool"; then validator=$tool; break; fi
 done
-os=$(dcb_os)
-
-while read -r _ rel; do
+while read -r class rel; do
   staged="$stage/$rel"
   original="$orig/$rel"
   final="$root/$rel"
@@ -794,18 +796,21 @@ while read -r _ rel; do
         permissions=no
       fi
       ;;
-    .cursorignore | .gitattributes) verify_block "$staged" "$original" "$final" || generated=no ;;
+    .cursorignore | .gitattributes)
+      if [ "$class" = create ]; then cmp -s "$staged" "$final" || generated=no; fi
+      verify_block "$staged" "$original" "$final" || generated=no
+      ;;
     .githooks/* | docs/ai/hooks/*.sh) cmp -s "$staged" "$final" || generated=no ;;
   esac
   case $rel in
     .githooks/* | docs/ai/hooks/*.sh | docs/ai/policy.conf) file_has_no_byte "$final" 13 || lf=no ;;
   esac
   case $rel in
-    .githooks/pre-commit | .githooks/pre-push | .githooks/pre-merge-commit | docs/ai/hooks/*.sh)
+    .githooks/pre-commit | .githooks/pre-push | .githooks/pre-merge-commit)
       [ "$os" = windows ] || [ -x "$final" ] || lf=no
       ;;
   esac
-done < "$work/manifest"
+done < "$work/applied"
 
 if dcb_policy_validate "$root/$policy" > /dev/null && cmp -s "$work/policy" "$root/$policy"; then
   emit ok policy 'installed policy matches the validated staging policy'
@@ -817,7 +822,7 @@ if [ "$missing" = no ]; then
 else
   emit fail expected_files 'a manifest artifact is missing or unreadable'
 fi
-if ! find "$root" -name '.[Gg][Ii][Tt]' -prune -o -name '*.dcb-new' -print > "$work/leftovers"; then
+if ! find "$root" -name .git -prune -o -name '*.dcb-new' -print > "$work/leftovers"; then
   emit fail no_leftovers 'project tree scan failed'
 elif [ -s "$work/leftovers" ]; then
   emit fail no_leftovers 'a pending .dcb-new proposal remains'

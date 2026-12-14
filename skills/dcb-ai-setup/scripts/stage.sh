@@ -11,7 +11,7 @@ case $_d in
   /*) ;;
   *) _d=./$_d ;;
 esac
-script_dir=$(cd -- "$_d" && pwd -P)
+script_dir=$(cd -P -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 # shellcheck source=lib/common.sh
 # shellcheck disable=SC1091
@@ -22,6 +22,8 @@ DCB_LIB="$script_dir/lib"
 
 LC_ALL=C
 export LC_ALL
+nl='
+'
 usage='stage: usage: stage.sh POLICY [--hooks-manager NAME]'
 case $# in
   1) ;;
@@ -41,25 +43,12 @@ cleanup() {
   if [ -n "$staging" ]; then rm -rf "$staging"; fi
 }
 
-# Resolve the physical parent before creating any directory. The sentinel keeps command
-# substitution from hiding a newline at the end of the path (including through a symlink).
-nl='
-'
-cr=$(printf '\r')
-tmp_parent=${TMPDIR:-/tmp}
-case $tmp_parent in
-  /*) ;;
-  *) tmp_parent=./$tmp_parent ;;
-esac
-tmp_parent=$(cd -- "$tmp_parent" && pwd -P && printf '.') || dcb_die 'stage: cannot enter TMPDIR'
-TMPDIR=${tmp_parent%"$nl."}
-case $TMPDIR in
-  *"$nl"* | *"$cr"*) dcb_die 'stage: TMPDIR path must not contain a newline or carriage return' ;;
-esac
+# Resolve the physical parent before creating any directory.
+TMPDIR=$(dcb_physical_dir "${TMPDIR:-/tmp}") ||
+  dcb_die 'stage: cannot resolve TMPDIR as a directory without newline or carriage return'
 # Check physical ancestors without relying on Git discovery. A .git file,
 # directory or symlink marks a boundary without needing to read its contents.
-ancestor=$(pwd -P && printf '.') || dcb_die 'stage: cannot resolve working directory'
-ancestor=${ancestor%"$nl."}
+ancestor=$(dcb_physical_dir .) || dcb_die 'stage: cannot resolve working directory'
 while :; do
   case $TMPDIR in
     "$ancestor" | "${ancestor%/}"/*)
@@ -195,11 +184,13 @@ run_generator() {
   generator=$1
   shift
   rc=0
+  found_fact=no
   sh "$script_dir/$generator" "$policy" "$staging" "$@" < /dev/null > "$work/facts" || rc=$?
   while IFS= read -r fact || [ -n "$fact" ]; do
     case $fact in
       'gap '* | 'skip '*)
         if printf '%s\n' "$fact" | grep -Eqx '(gap|skip) [a-z0-9-]+ [a-z0-9-]+'; then
+          found_fact=yes
           printf '%s\n' "$fact" >&2
         elif [ "$rc" -eq 0 ]; then
           dcb_die "stage: $generator returned an invalid fact"
@@ -215,11 +206,13 @@ run_generator() {
           *) owner=managed ;;
         esac
         printf '%s %s\n' "$owner" "$wrote" >> "$artifacts"
+        found_fact=yes
         ;;
       *) [ "$rc" -ne 0 ] || dcb_die "stage: $generator returned an invalid fact" ;;
     esac
   done < "$work/facts"
   [ "$rc" -eq 0 ] || dcb_die "stage: $generator failed (status $rc)"
+  [ "$found_fact" = yes ] || dcb_die "stage: $generator returned no facts"
 }
 
 while IFS= read -r agent; do

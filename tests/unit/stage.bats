@@ -325,3 +325,38 @@ SH
   grep -F 'invalid fact' "$ERR"
   ! grep -Fq 'unstructured generator stdout' "$ERR" || false
 }
+
+@test "stage_checks_physical_tmpdir_before_creating_scratch" {
+  copy_skill_tree
+  make_repo empty
+  mkdir "$REPO/inside"
+  ln -s "$REPO/inside" "$TMPDIR/link" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$TMPDIR/link" ] || skip 'symlinks are not available'
+  tools="$BATS_TEST_TMPDIR/recording tools"
+  mkdir "$tools"
+  export FIXTURE_MKTEMP_LOG="$BATS_TEST_TMPDIR/mktemp log"
+  cat > "$tools/mktemp" <<'SH'
+#!/bin/sh
+printf '%s\n' 'mktemp called' > "$FIXTURE_MKTEMP_LOG"
+exit 1
+SH
+  chmod +x "$tools/mktemp"
+  cd "$REPO"
+  PATH="$tools:$PATH" TMPDIR="$TMPDIR/link/.." stage_copy
+  [ ! -e "$FIXTURE_MKTEMP_LOG" ]
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+  grep -Fxq 'dcb: error: stage: TMPDIR must be outside the project worktree' "$ERR"
+}
+
+@test "stage_discards_partial_tree_when_successful_generator_returns_no_facts" {
+  copy_skill_tree
+  cat > "$SKILL_COPY/scripts/gen-codex.sh" <<'SH'
+#!/bin/sh
+set -eu
+printf 'partial\n' > "$2/partial"
+SH
+  stage_copy
+  assert_unpublished
+  grep -Fq 'stage: gen-codex.sh returned no facts' "$ERR"
+}

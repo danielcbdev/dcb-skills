@@ -241,7 +241,10 @@ EOF
   [ "$(cat "$scratch/commit.out")" = "$(git rev-parse --short "$head")" ]
   [ "$(git rev-parse HEAD^)" = "$integration_base" ]
   [ "$(git rev-list --count "$integration_base..$head")" -eq 1 ]
-  [ "$(git log -1 --format=%s "$head")" = "$message" ]
+  git log -1 --format=format:%B "$head" > "$scratch/commit-message"
+  printf '%s\n' "$message" > "$scratch/commit-message.expected"
+  cmp "$scratch/commit-message.expected" "$scratch/commit-message"
+  assert_no_canary "$staging"
   [ "$(git rev-parse "refs/heads/$integration")" = "$integration_base" ]
   [ "$(git rev-parse "refs/heads/$protected")" = "$protected_base" ]
   printf '%s\n' "${targets[@]}" | sort > "$scratch/targets"
@@ -309,4 +312,41 @@ EOF
 
 @test "pipeline_husky" {
   pipeline husky node 'npm test' '' create husky
+}
+
+@test "pipeline_respects_a_rejecting_effective_custom_hooks_path" {
+  make_fake_home fake-home
+  make_repo empty
+  cd "$REPO"
+  scratch="$BATS_TEST_TMPDIR/custom hook evidence"
+  TMPDIR="$BATS_TEST_TMPDIR/custom hook temp"
+  export TMPDIR
+  mkdir "$scratch" "$TMPDIR" "$REPO/custom-hooks"
+  cat > "$REPO/custom-hooks/pre-commit" <<'SH'
+#!/bin/sh
+printf '%s\n' 'Fixture custom hook rejected the commit' >&2
+exit 1
+SH
+  chmod +x "$REPO/custom-hooks/pre-commit"
+  git config --local core.hooksPath custom-hooks
+  git switch -q -c chore/dcb-ai-setup
+  before="$(git rev-parse HEAD)"
+  policy="$BATS_TEST_TMPDIR/custom hook policy"
+  cp "$DCB_TESTS_DIR/fixtures/policy/valid.conf" "$policy"
+  pipeline_step stage stage.sh "$policy"
+  staging="$(cat "$scratch/stage.out")"
+  pipeline_step apply apply.sh "$staging" "$REPO" --enable-hooks
+  pipeline_step verify verify.sh "$REPO" "$staging"
+  [ "$(git config --get core.hooksPath)" = custom-hooks ]
+  ! grep -q '^hooks-enabled ' "$scratch/apply.out" || false
+  rc=0
+  "$DCB_SH" "$SKILL_DIR/scripts/commit.sh" --policy "$REPO/docs/ai/policy.conf" \
+    "$REPO" 'chore: synthetic setup' AGENTS.md > "$scratch/commit.out" 2> "$scratch/commit.err" || rc=$?
+  assert_no_canary "$scratch/commit.out"
+  assert_no_canary "$scratch/commit.err"
+  assert_no_canary "$staging"
+  [ "$rc" -eq 1 ]
+  [ ! -s "$scratch/commit.out" ]
+  grep -Fxq 'Fixture custom hook rejected the commit' "$scratch/commit.err"
+  [ "$(git rev-parse HEAD)" = "$before" ]
 }

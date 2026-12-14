@@ -2,25 +2,11 @@
 # Plan or apply the generated artifact manifest without overwriting user-managed files.
 set -eu
 
-# Keep a sentinel after pwd so command substitution preserves the exact physical path.
-# The line-oriented staging and plan interfaces cannot represent embedded newlines.
-physical_dir() (
-  resolved=$(CDPATH='' cd -- "$1" && pwd -P && printf '.') || return 1
-  newline='
-'
-  resolved=${resolved%?}
-  resolved=${resolved%"$newline"}
-  case $resolved in
-    *"$newline"*) return 1 ;;
-  esac
-  printf '%s\n' "$resolved"
-)
-
 case $0 in
   */*) script_dir=${0%/*} ;;
   *) script_dir=. ;;
 esac
-script_dir=$(physical_dir "$script_dir") || exit 1
+script_dir=$(CDPATH='' cd -P -- "$script_dir" && pwd -P) || exit 1
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh
@@ -32,6 +18,10 @@ export DCB_LIB
 # shellcheck source=lib/secret-paths.sh
 # shellcheck disable=SC1091
 . "$DCB_LIB/secret-paths.sh"
+# shellcheck disable=SC1091
+. "$DCB_LIB/git-ops.sh"
+# shellcheck disable=SC1091
+. "$DCB_LIB/cursor-block.sh"
 
 LC_ALL=C
 export LC_ALL
@@ -59,19 +49,18 @@ unsafe() {
   exit 1
 }
 
-stage=$(physical_dir "$1") || dcb_die 'apply: staging must be a directory'
-root=$(physical_dir "$2") || dcb_die 'apply: root must be a directory'
+stage=$(dcb_physical_dir "$1") || dcb_die 'apply: staging must be a directory'
+root=$(dcb_physical_dir "$2") || dcb_die 'apply: root must be a directory'
 case "$stage/" in "$root/"*) dcb_die 'apply: staging must be outside the repository' ;; esac
 case "$root/" in "$stage/"*) dcb_die 'apply: root must be outside staging' ;; esac
 [ "$root" != / ] || dcb_die 'apply: staging must be outside the repository'
 
 # Use the supplied worktree, even when invoked from a Git hook or another repository.
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
+dcb_git_use_worktree_environment
+dcb_git_has_worktree_marker "$root" || dcb_die 'apply: root must be the repository top level'
+export DCB_GIT_ROOT="$root"
 git_root=$(dcb_repo_root "$root") || exit 1
 [ "$git_root" = "$root" ] || dcb_die 'apply: root must be the repository top level'
-apply_git() {
-  git -c core.fsmonitor=false -c safe.bareRepository=explicit -C "$root" "$@"
-}
 
 work=
 cleanup() {
@@ -85,60 +74,13 @@ work=$(mktemp -d "$stage/.dcb-apply.XXXXXX") || dcb_die 'apply: cannot create pr
 
 manifest=.dcb-manifest
 policy=docs/ai/policy.conf
-dcb_is_artifact_file "$stage" "$manifest" && [ -f "$stage/$manifest" ] || unsafe "$manifest"
-dcb_is_artifact_file "$stage" "$policy" && [ -f "$stage/$policy" ] || unsafe "$policy"
+safe_staged_artifact() {
+  dcb_is_artifact_file "$stage" "$1" && [ -f "$stage/$1" ] &&
+    { [ "$path_os" != windows ] || dcb_artifact_spelling "$stage" "$1" "$path_os"; }
+}
 
-# Even on a case-sensitive filesystem, do not introduce a spelling that aliases an
-# existing component on another supported filesystem.
-destination_matches_case() (
-  prefix="$1"
-  remaining="$2"
-  patterns=$(printf '%s\n' "$2" | awk '{
-    for (i = 1; i <= length($0); i++) {
-      c = substr($0, i, 1)
-      if (c ~ /[A-Za-z]/) printf "[%s%s]", tolower(c), toupper(c)
-      else printf "%s", c
-    }
-  }') || return 1
-  IFS=''
-  while [ -d "$prefix" ]; do
-    component=${remaining%%/*}
-    pattern=${patterns%%/*}
-    if [ "$path_os" = windows ]; then
-      # Git Bash can stat NAME.exe through NAME. The wildcard always enumerates
-      # actual directory entries, even when the component contains no letters.
-      [ -r "$prefix" ] || return 1
-      literal=no
-      alias_entry=no
-      # shellcheck disable=SC2086,SC2231
-      for match in "$prefix"/$pattern*; do
-        leaf=${match##*/}
-        # The case-folded pattern comes from the validated component.
-        # shellcheck disable=SC2254
-        case $leaf in
-          $pattern)
-            [ "$leaf" = "$component" ] || return 1
-            literal=yes
-            ;;
-          $pattern.[Ee][Xx][Ee]) alias_entry=yes ;;
-        esac
-      done
-      [ "$literal:$alias_entry" != no:yes ] || return 1
-    else
-      # The unquoted pattern is built only from a validated relative path.
-      # shellcheck disable=SC2086
-      for match in "$prefix"/$pattern; do
-        if [ -e "$match" ] || [ -L "$match" ]; then
-          [ "${match##*/}" = "$component" ] || return 1
-        fi
-      done
-    fi
-    [ "$remaining" != "$component" ] || break
-    prefix="$prefix/$component"
-    remaining=${remaining#*/}
-    patterns=${patterns#*/}
-  done
-)
+safe_staged_artifact "$manifest" || unsafe "$manifest"
+safe_staged_artifact "$policy" || unsafe "$policy"
 
 while IFS= read -r row || [ -n "$row" ]; do
   case $row in *' '*) ;; *) dcb_die 'apply: invalid manifest row' ;; esac
@@ -154,9 +96,9 @@ while IFS= read -r row || [ -n "$row" ]; do
     block:* | *:.cursorignore | *:.gitattributes) unsafe "$rel" ;;
   esac
   case "${rel%%/*}" in .[Dd][Cc][Bb]-* | .[Oo][Rr][Ii][Gg]) unsafe "$rel" ;; esac
-  dcb_is_artifact_file "$stage" "$rel" && [ -f "$stage/$rel" ] || unsafe "$rel"
+  safe_staged_artifact "$rel" || unsafe "$rel"
   dcb_is_artifact_file "$root" "$rel" || unsafe "$rel"
-  destination_matches_case "$root" "$rel" || unsafe "$rel"
+  dcb_artifact_spelling "$root" "$rel" "$path_os" || unsafe "$rel"
 done < "$stage/$manifest"
 
 # Check files and directory prefixes together. This also covers a proposed path that would
@@ -263,6 +205,10 @@ prepare_block() (
 
   block_offsets "$current" > "$work/offsets" || dcb_die "apply: malformed original block $rel"
   read -r a b length lf < "$work/offsets"
+  if [ "$rel" = .cursorignore ] && [ "$a" -gt 0 ]; then
+    dcb_cursor_exceptions_preserved "$staged" "$current" "$a" "$b" "$work" ||
+      dcb_die 'apply: cannot verify new Cursor exceptions after earlier ignore rules'
+  fi
   {
     if [ "$a" -ge 0 ]; then
       dd bs=1 count="$a" < "$current" 2> /dev/null || return 1
@@ -314,7 +260,7 @@ while read -r owner rel; do
     migrate | merge)
       proposal="$rel.dcb-new"
       dcb_is_artifact_file "$root" "$proposal" || unsafe "$proposal"
-      destination_matches_case "$root" "$proposal" || unsafe "$proposal"
+      dcb_artifact_spelling "$root" "$proposal" "$path_os" || unsafe "$proposal"
       [ ! -e "$root/$proposal" ] || dcb_die "apply: proposal already exists: $proposal"
       printf 'proposal %s\n' "$proposal" >> "$work/paths"
       case $rel in .githooks/*) pending_hooks=yes ;; esac
@@ -354,7 +300,7 @@ publish_new_file() {
 
 capture_hookspath() {
   config_rc=0
-  apply_git config --get core.hooksPath > "$1" 2> "$work/git-error" || config_rc=$?
+  dcb_git config --get core.hooksPath > "$1" 2> "$work/git-error" || config_rc=$?
   case $config_rc in
     0) ;;
     1) [ ! -s "$work/git-error" ] || return 1 ;;
@@ -400,7 +346,7 @@ hooks_dir_clear() {
 }
 
 default_hooks_clear() {
-  path=$(apply_git rev-parse --git-path hooks 2> "$work/git-error") ||
+  path=$(dcb_git rev-parse --git-path hooks 2> "$work/git-error") ||
     dcb_die 'apply: cannot determine default hooks directory'
   # An explicitly empty core.hooksPath causes Git to search the worktree root.
   if [ -s "$1" ]; then
@@ -413,7 +359,7 @@ default_hooks_clear() {
 
 local_hookspath_can_take_effect() {
   scope_rc=0
-  apply_git config --show-scope --get core.hooksPath > "$work/git-scope" 2> "$work/git-error" || scope_rc=$?
+  dcb_git config --show-scope --get core.hooksPath > "$work/git-scope" 2> "$work/git-error" || scope_rc=$?
   case $scope_rc in
     0)
       tab=$(printf '\t')
@@ -444,7 +390,7 @@ hooks_match() {
   mode=$(dcb_os)
   for name in pre-commit pre-push pre-merge-commit dcb-protected-branches dcb-secret-paths dcb-secret-exceptions; do
     grep -qxF "managed .githooks/$name" "$work/manifest" || return 1
-    dcb_is_artifact_file "$stage" ".githooks/$name" || return 1
+    safe_staged_artifact ".githooks/$name" || return 1
     cmp -s "$generated/.githooks/$name" "$stage/.githooks/$name" || return 1
     case $mode:$name in
       windows:* | *:dcb-*) ;;
@@ -481,6 +427,7 @@ if [ "$enable_hooks" = yes ]; then
   printf '\n' > "$work/empty-value"
   if { [ ! -s "$work/hookspath" ] || cmp -s "$work/empty-value" "$work/hookspath"; } &&
      local_hookspath_can_take_effect && default_hooks_clear "$work/hookspath" && hooks_ready; then
+    dcb_git_safe_local_config || dcb_die 'apply: unsafe local Git config destination'
     activate=yes
   else
     dcb_log info 'apply: preserving current Git hooks configuration'
@@ -494,7 +441,7 @@ while read -r class rel; do
   case $class:$rel in
     block:* | merge:* | migrate:* | unchanged:.cursorignore | unchanged:.gitattributes)
       dcb_is_artifact_file "$root" "$rel" && [ -f "$root/$rel" ] || unsafe "$rel"
-      destination_matches_case "$root" "$rel" || unsafe "$rel"
+      dcb_artifact_spelling "$root" "$rel" "$path_os" || unsafe "$rel"
       can_read_original "$rel"
       dcb_is_artifact_file "$stage" ".orig/$rel" || unsafe ".orig/$rel"
       case $rel in
@@ -518,10 +465,10 @@ write_artifact() (
   trap 'if [ -n "$adjacent" ]; then rm -rf -- "$adjacent"; fi' EXIT
 
   dcb_is_artifact_file "$root" "$dest" || unsafe "$dest"
-  destination_matches_case "$root" "$dest" || unsafe "$dest"
+  dcb_artifact_spelling "$root" "$dest" "$path_os" || unsafe "$dest"
   parent=$root
   cd -- "$parent" || dcb_die "apply: cannot open repository root"
-  [ "$(physical_dir .)" = "$parent" ] || unsafe "$dest"
+  [ "$(dcb_physical_dir .)" = "$parent" ] || unsafe "$dest"
   remaining=$dest
   # Traverse using single components from a pinned directory. A symlink substituted before
   # cd cannot redirect the following mkdir or publication.
@@ -531,7 +478,7 @@ write_artifact() (
     [ ! -L "./$component" ] || unsafe "$dest"
     cd -- "./$component" || dcb_die "apply: cannot open parent for $dest"
     parent="$parent/$component"
-    [ "$(physical_dir .)" = "$parent" ] || unsafe "$dest"
+    [ "$(dcb_physical_dir .)" = "$parent" ] || unsafe "$dest"
     remaining=${remaining#*/}
   done
   adjacent=$(mktemp -d './.dcb-apply.XXXXXX') || dcb_die "apply: cannot prepare $dest"
@@ -542,9 +489,9 @@ write_artifact() (
   else
     cp -p "$from" "$adjacent/file" || dcb_die "apply: cannot copy staged content for $dest"
   fi
-  [ "$(physical_dir .)" = "$parent" ] && [ "$(physical_dir "$parent")" = "$parent" ] || unsafe "$dest"
+  [ "$(dcb_physical_dir .)" = "$parent" ] && [ "$(dcb_physical_dir "$parent")" = "$parent" ] || unsafe "$dest"
   dcb_is_artifact_file "$root" "$dest" || unsafe "$dest"
-  if [ "$path_os" = windows ]; then destination_matches_case "$root" "$dest" || unsafe "$dest"; fi
+  if [ "$path_os" = windows ]; then dcb_artifact_spelling "$root" "$dest" "$path_os" || unsafe "$dest"; fi
   if [ "$replace" = yes ]; then
     same_file "$orig/$dest" "./${dest##*/}" || dcb_die "apply: original changed for $dest"
     mv -f "$adjacent/file" "./${dest##*/}" || dcb_die "apply: cannot replace block $dest"
@@ -601,7 +548,8 @@ if [ "$activate" = yes ]; then
      hooks_dir_clear "$root/.githooks" additional; then
     dcb_is_artifact_file "$stage" .orig/.hooks-enabled && [ ! -e "$orig/.hooks-enabled" ] ||
       unsafe .orig/.hooks-enabled
-    apply_git config --local core.hooksPath .githooks || dcb_die 'apply: cannot enable Git hooks'
+    dcb_git_safe_local_config || dcb_die 'apply: unsafe local Git config destination'
+    dcb_git config --local core.hooksPath .githooks || dcb_die 'apply: cannot enable Git hooks'
     printf '%s\n' .githooks > "$work/hookspath.expected"
     capture_hookspath "$work/hookspath.effective" || dcb_die 'apply: cannot confirm effective core.hooksPath'
     cmp -s "$work/hookspath.expected" "$work/hookspath.effective" ||

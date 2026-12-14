@@ -55,6 +55,19 @@ dcb_has_cmd() {
   return 1
 }
 
+# Keep pwd's final newline until we can remove it exactly. Git and the manifest use
+# line-oriented output, so reject embedded line terminators.
+dcb_physical_dir() (
+  resolved=$(CDPATH='' cd -P -- "$1" && pwd -P && printf '.') || return 1
+  newline='
+'
+  resolved=${resolved%?}
+  resolved=${resolved%"$newline"}
+  cr=$(printf '\r')
+  case $resolved in *"$newline"* | *"$cr"*) return 1 ;; esac
+  printf '%s\n' "$resolved"
+)
+
 # dcb_repo_root [DIR]: print the git toplevel of DIR (default .), in the shell's physical path
 # form (cd + pwd -P, so it matches $(pwd -P) on Windows Git Bash too); die if not a repository.
 # Normally called as root="$(dcb_repo_root "$dir")" || exit 1: the die only ends the
@@ -231,4 +244,62 @@ dcb_is_artifact_file() (
     rest=${rest#*/}
   done
   [ ! -e "$prefix/$rest" ] || [ -f "$prefix/$rest" ]
+)
+
+# dcb_artifact_spelling ROOT REL OS: check the spelling and .exe fallback of a
+# pre-validated relative path, allowing paths whose components are still absent.
+# Even on a case-sensitive filesystem, do not introduce a spelling that aliases an
+# existing component on another supported filesystem.
+dcb_artifact_spelling() (
+  prefix="$1"
+  remaining="$2"
+  patterns=$(printf '%s\n' "$2" | awk '{
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      if (c ~ /[A-Za-z]/) printf "[%s%s]", tolower(c), toupper(c)
+      else printf "%s", c
+    }
+  }') || return 1
+  IFS=''
+  set +f
+  while [ -d "$prefix" ]; do
+    component=${remaining%%/*}
+    pattern=${patterns%%/*}
+    if [ "$3" = windows ]; then
+      # Git Bash can stat NAME.exe through NAME. The wildcard always enumerates
+      # actual directory entries, even when the component contains no letters.
+      [ -r "$prefix" ] || return 1
+      literal=no
+      alias_entry=no
+      # shellcheck disable=SC2086,SC2231
+      for match in "$prefix"/$pattern*; do
+        leaf=${match##*/}
+        # The case-folded pattern comes from the validated component.
+        # shellcheck disable=SC2254
+        case $leaf in
+          $pattern)
+            [ "$leaf" = "$component" ] || return 1
+            literal=yes
+            ;;
+          $pattern.[Ee][Xx][Ee]) alias_entry=yes ;;
+        esac
+      done
+      if [ "$literal" = no ]; then
+        [ "$alias_entry" = no ] && [ ! -e "$prefix/$component" ] &&
+          [ ! -L "$prefix/$component" ] || return 1
+      fi
+    else
+      # The unquoted pattern is built only from a validated relative path.
+      # shellcheck disable=SC2086
+      for match in "$prefix"/$pattern; do
+        if [ -e "$match" ] || [ -L "$match" ]; then
+          [ "${match##*/}" = "$component" ] || return 1
+        fi
+      done
+    fi
+    [ "$remaining" != "$component" ] || break
+    prefix="$prefix/$component"
+    remaining=${remaining#*/}
+    patterns=${patterns#*/}
+  done
 )

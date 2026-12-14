@@ -1,20 +1,24 @@
 # shellcheck shell=sh
 # Shared branch/commit policy checks and Git invocation. Load common.sh and policy.sh first.
 
-# Keep pwd's final newline until we can remove it exactly. Git and the manifest use
-# line-oriented output, so paths that contain a newline cannot be represented here.
-dcb_git_physical_dir() (
-  resolved=$(CDPATH='' cd -P -- "$1" && pwd -P && printf '.') || return 1
-  newline='
-'
-  resolved=${resolved%?}
-  resolved=${resolved%"$newline"}
-  case $resolved in *"$newline"*) return 1 ;; esac
-  printf '%s\n' "$resolved"
-)
-
 dcb_git() {
   git -c core.fsmonitor=false -c safe.bareRepository=explicit -C "$DCB_GIT_ROOT" "$@"
+}
+
+# Retain effective system, global, local, worktree and command configuration.
+dcb_git_use_worktree_environment() {
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
+  dcb_git_clear_traces
+}
+
+dcb_git_clear_traces() {
+  unset GIT_TRACE GIT_TRACE_PACK_ACCESS GIT_TRACE_PACKET GIT_TRACE_PACKFILE
+  unset GIT_TRACE_PERFORMANCE GIT_TRACE_SETUP GIT_TRACE_SHALLOW GIT_TRACE_REFS
+  unset GIT_TRACE_FSMONITOR GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
+}
+
+dcb_git_has_worktree_marker() {
+  [ ! -L "$1/.git" ] && { [ -d "$1/.git" ] || [ -f "$1/.git" ]; }
 }
 
 # dcb_git_setup OP POLICY ROOT: validate the inputs and set the shared Git context.
@@ -50,17 +54,15 @@ dcb_git_setup() {
   unset GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_PREFIX GIT_INTERNAL_SUPER_PREFIX
   unset GIT_SHALLOW_FILE GIT_REPLACE_REF_BASE GIT_GRAFT_FILE GIT_ATTR_SOURCE
   unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
-  unset GIT_TRACE GIT_TRACE_PACK_ACCESS GIT_TRACE_PACKET GIT_TRACE_PACKFILE
-  unset GIT_TRACE_PERFORMANCE GIT_TRACE_SETUP GIT_TRACE_SHALLOW GIT_TRACE_REFS
-  unset GIT_TRACE_FSMONITOR GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
+  dcb_git_clear_traces
   GIT_NO_LAZY_FETCH=1
   GIT_NO_REPLACE_OBJECTS=1
   LC_ALL=C
   export GIT_NO_LAZY_FETCH GIT_NO_REPLACE_OBJECTS LC_ALL
 
-  DCB_GIT_ROOT=$(dcb_git_physical_dir "$3") || dcb_die "$1: root must be a directory"
+  DCB_GIT_ROOT=$(dcb_physical_dir "$3") || dcb_die "$1: root must be a directory"
   # Check for a worktree marker before running Git and discovering a parent repository.
-  [ -e "$DCB_GIT_ROOT/.git" ] && [ ! -L "$DCB_GIT_ROOT/.git" ] ||
+  dcb_git_has_worktree_marker "$DCB_GIT_ROOT" ||
     dcb_die "$1: root must be the repository top level"
   dcb_git_top=$(dcb_repo_root "$DCB_GIT_ROOT") || exit 1
   [ "$dcb_git_top" = "$DCB_GIT_ROOT" ] || dcb_die "$1: root must be the repository top level"
@@ -124,4 +126,28 @@ dcb_git_branch_commit() (
   type=$(dcb_git cat-file -t "$object") || return 2
   [ "$type" = commit ] || return 2
   printf '%s\n' "$object"
+)
+
+# --local writes to the common repository config, including from a linked worktree.
+# Ask Git for that exact path and inspect the leaf and lock without opening either.
+dcb_git_safe_local_config() (
+  destination=$(dcb_git rev-parse --path-format=absolute --git-path config && printf '.') || return 1
+  newline='
+'
+  destination=${destination%"$newline."}
+  cr=$(printf '\r')
+  case $destination in
+    *"$newline"* | *"$cr"*) return 1 ;;
+    /*/config | [A-Za-z]:/*/config) ;;
+    *) return 1 ;;
+  esac
+  parent=$(dcb_physical_dir "${destination%/*}") || return 1
+  dcb_is_artifact_file "$parent" config &&
+    dcb_is_artifact_file "$parent" config.lock &&
+    [ ! -e "$parent/config.lock" ] || return 1
+  os=$(dcb_os)
+  if [ "$os" = windows ]; then
+    dcb_artifact_spelling "$parent" config "$os" &&
+      dcb_artifact_spelling "$parent" config.lock "$os"
+  fi
 )

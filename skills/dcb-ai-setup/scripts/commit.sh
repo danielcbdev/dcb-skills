@@ -42,7 +42,7 @@ unmerged=$(dcb_git ls-files --unmerged) || dcb_die 'commit: cannot inspect the i
 [ -z "$unmerged" ] || dcb_die 'commit: unmerged paths in the index'
 
 umask 077
-scratch_parent=$(dcb_git_physical_dir "${TMPDIR:-/tmp}") || dcb_die 'commit: invalid temporary directory'
+scratch_parent=$(dcb_physical_dir "${TMPDIR:-/tmp}") || dcb_die 'commit: invalid temporary directory'
 case "$scratch_parent/" in "${DCB_GIT_ROOT%/}/"*) dcb_die 'commit: temporary directory must be outside the repository' ;; esac
 work=$(mktemp -d "$scratch_parent/dcb-commit.XXXXXX") || dcb_die 'commit: cannot create private work directory'
 trap 'rm -rf -- "$work"' EXIT
@@ -52,9 +52,15 @@ dcb_policy_read_exceptions > "$work/default-exceptions" || dcb_die 'commit: cann
 dcb_effective_read_exceptions "$work/secrets" "$work/default-exceptions" > "$work/exceptions" ||
   dcb_die 'commit: cannot prepare read exceptions'
 
+os=$(dcb_os)
+artifact_exists() {
+  dcb_is_artifact_file "$DCB_GIT_ROOT" "$1" && [ -f "$DCB_GIT_ROOT/$1" ] &&
+    { [ "$os" != windows ] || dcb_artifact_spelling "$DCB_GIT_ROOT" "$1" "$os"; }
+}
+
 for rel do
   case $rel in *.[Dd][Cc][Bb]-[Nn][Ee][Ww]) dcb_die "commit: unresolved proposal: $rel" ;; esac
-  dcb_is_artifact_file "$DCB_GIT_ROOT" "$rel" && [ -f "$DCB_GIT_ROOT/$rel" ] ||
+  artifact_exists "$rel" ||
     dcb_die "commit: unsafe or missing regular file: $rel"
   result=0
   dcb_is_secret_path "$rel" "$work/secrets" "$work/exceptions" || result=$?
@@ -103,6 +109,9 @@ check_ignored() {
 }
 
 add_files() {
+  for rel do
+    artifact_exists "$rel" || dcb_die "commit: unsafe or missing regular file: $rel"
+  done
   dcb_git --literal-pathspecs add -- "$@" >&2 || return 1
   for rel do
     case $rel in

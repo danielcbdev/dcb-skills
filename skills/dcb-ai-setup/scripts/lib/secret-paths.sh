@@ -7,23 +7,25 @@ dcb_matches_path_list() (
   rel="$1"
   list="$2"
   [ -f "$list" ] && [ -r "$list" ] || return 2
-  exec 3< "$list" || return 2
-  {
-    while IFS= read -r pattern || [ -n "$pattern" ]; do
-      [ -n "$pattern" ] || continue
-      bare=${pattern#\*\*/}
-      # Patterns come from the validated policy and must retain shell wildcard semantics.
-      # shellcheck disable=SC2254
-      case $rel in
-        $pattern | */$pattern | $bare | */$bare) return 0 ;;
-      esac
-      # shellcheck disable=SC2254
-      case ${rel##*/} in
-        $pattern | $bare) return 0 ;;
-      esac
-    done
-    return 1
-  } <&3
+  # Check the complete read before matching. Unchecked read EOF also signals
+  # I/O errors and could otherwise turn a partial list into a false absence.
+  patterns=$(cat < "$list") || return 2
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    bare=${pattern#\*\*/}
+    # Patterns come from the validated policy and must retain shell wildcard semantics.
+    # shellcheck disable=SC2254
+    case $rel in
+      $pattern | */$pattern | $bare | */$bare) return 0 ;;
+    esac
+    # shellcheck disable=SC2254
+    case ${rel##*/} in
+      $pattern | $bare) return 0 ;;
+    esac
+  done <<EOF_PATTERNS
+$patterns
+EOF_PATTERNS
+  return 1
 )
 
 # dcb_effective_read_exceptions SECRETS DEFAULTS: one effective exception per stdout line.

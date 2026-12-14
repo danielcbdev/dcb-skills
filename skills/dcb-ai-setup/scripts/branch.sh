@@ -101,7 +101,7 @@ check_dirty() (
     return 0
   fi
 
-  stage_dir=$(dcb_git_physical_dir "$stage") || dcb_die 'branch: staging must be a directory'
+  stage_dir=$(dcb_physical_dir "$stage") || dcb_die 'branch: staging must be a directory'
   case "$stage_dir/" in "${DCB_GIT_ROOT%/}/"*) dcb_die 'branch: staging must be outside the repository' ;; esac
   manifest=.dcb-manifest
   dcb_is_artifact_file "$stage_dir" "$manifest" && [ -f "$stage_dir/$manifest" ] ||

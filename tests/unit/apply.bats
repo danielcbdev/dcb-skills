@@ -636,3 +636,152 @@ EOF
   [ ! -e "$STAGE/.orig/.hooks-enabled" ]
   ! git -C "$REPO" config --local --get core.hooksPath || false
 }
+
+@test "apply_resolves_physical_root_and_staging_through_symlink_parent" {
+  actual_repo="$REPO"
+  make_repo empty
+  mkdir "$actual_repo/inner" "$STAGE/inner"
+  alternate_stage="$BATS_TEST_TMPDIR/alternate stage"
+  cp -R "$STAGE" "$alternate_stage"
+  artifact managed physical.txt physical
+  printf 'managed logical.txt\n' >> "$alternate_stage/.dcb-manifest"
+  printf 'logical\n' > "$alternate_stage/logical.txt"
+  ln -s "$actual_repo/inner" "$REPO/link" 2>/dev/null || skip 'symlinks are not available'
+  ln -s "$STAGE/inner" "$alternate_stage/link" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$REPO/link" ] && [ -L "$alternate_stage/link" ] || skip 'symlinks are not available'
+  run_script_copy apply.sh "$alternate_stage/link/.." "$REPO/link/.."
+  [ "$status" -eq 0 ]
+  need 'created physical.txt'
+  [ -f "$actual_repo/physical.txt" ]
+  [ ! -e "$REPO/physical.txt" ]
+  [ ! -e "$REPO/logical.txt" ]
+  [ ! -e "$alternate_stage/.orig" ]
+}
+
+@test "apply_refuses_carriage_return_in_physical_root_and_staging_paths" {
+  skip_on_windows 'carriage returns in directory names'
+  bad_root="$REPO"$'\r'
+  bad_stage="$STAGE"$'\r'
+  mkdir "$bad_root"
+  cp -R "$REPO/.git" "$bad_root/.git"
+  cp -R "$STAGE" "$bad_stage"
+  run_script_copy apply.sh --plan "$STAGE" "$bad_root"
+  [ "$status" -eq 1 ]
+  run_script_copy apply.sh --plan "$bad_stage" "$REPO"
+  [ "$status" -eq 1 ]
+  [ ! -e "$bad_stage/.orig" ]
+}
+
+@test "apply_refuses_a_symlinked_git_marker_before_discovery" {
+  metadata="$BATS_TEST_TMPDIR/scratch metadata"
+  mv "$REPO/.git" "$metadata"
+  ln -s "$metadata" "$REPO/.git" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$REPO/.git" ] || skip 'symlinks are not available'
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/docs" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_refuses_a_symlinked_local_config_before_publishing" {
+  stage_all
+  config="$REPO/.git/config"
+  outside="$BATS_TEST_TMPDIR/scratch metadata config"
+  mv "$config" "$outside"
+  cp "$outside" "$outside.before"
+  ln -s "$outside" "$config" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$config" ] || skip 'symlinks are not available'
+  apply --enable-hooks
+  [ "$status" -eq 1 ]
+  [ -L "$config" ]
+  cmp "$outside" "$outside.before"
+  [ ! -e "$REPO/.githooks" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_checks_common_config_and_activates_in_a_linked_worktree" {
+  main="$REPO"
+  REPO="$BATS_TEST_TMPDIR/linked worktree"
+  git -C "$main" worktree add --detach "$REPO" HEAD
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'hooks-enabled .githooks'
+  [ "$(git -C "$main" config --local --get core.hooksPath)" = .githooks ]
+  run_script_copy verify.sh "$REPO" "$STAGE"
+  [ "$status" -eq 0 ]
+}
+
+@test "apply_refuses_a_symlinked_common_config_in_a_linked_worktree" {
+  main="$REPO"
+  REPO="$BATS_TEST_TMPDIR/linked worktree"
+  git -C "$main" worktree add --detach "$REPO" HEAD
+  stage_all
+  config="$main/.git/config"
+  outside="$BATS_TEST_TMPDIR/common scratch config"
+  mv "$config" "$outside"
+  cp "$outside" "$outside.before"
+  ln -s "$outside" "$config" 2>/dev/null || skip 'symlinks are not available'
+  [ -L "$config" ] || skip 'symlinks are not available'
+  apply --enable-hooks
+  [ "$status" -eq 1 ]
+  [ -L "$config" ]
+  cmp "$outside" "$outside.before"
+  [ ! -e "$REPO/.githooks" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_clears_inherited_git_trace_before_discovery_and_activation" {
+  stage_all
+  trace="$BATS_TEST_TMPDIR/git trace"
+  GIT_TRACE="$trace" GIT_TRACE2_EVENT="$trace" apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'hooks-enabled .githooks'
+  [ ! -e "$trace" ]
+}
+
+@test "apply_refuses_new_cursor_exceptions_after_user_rules" {
+  stage_block .cursorignore
+  block '!fixture.txt' > "$STAGE/.cursorignore"
+  { printf 'fixture*\n'; block 'fixture.old'; } > "$REPO/.cursorignore"
+  cp "$REPO/.cursorignore" "$STAGE/original"
+  plan
+  [ "$status" -eq 1 ]
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$STAGE/.orig" ]
+  [ ! -e "$REPO/docs" ]
+  cmp "$REPO/.cursorignore" "$STAGE/original"
+}
+
+@test "apply_updates_cursor_block_in_place_when_existing_negation_is_unchanged" {
+  stage_block .cursorignore
+  block $'fixture.new\n!fixture.txt' > "$STAGE/.cursorignore"
+  { printf 'fixture*\n'; block $'fixture.old\n!fixture.txt'; printf 'user.txt\n'; } > "$REPO/.cursorignore"
+  apply
+  [ "$status" -eq 0 ]
+  need 'block-updated .cursorignore'
+  { printf 'fixture*\n'; cat "$STAGE/.cursorignore"; printf 'user.txt\n'; } > "$STAGE/expected"
+  cmp "$REPO/.cursorignore" "$STAGE/expected"
+}
+
+@test "apply_adds_cursor_exception_after_comments_without_moving_the_block" {
+  stage_block .cursorignore
+  block '!fixture.txt' > "$STAGE/.cursorignore"
+  { printf '# user comment\n\n'; block 'fixture.old'; printf 'user.txt\n'; } > "$REPO/.cursorignore"
+  apply
+  [ "$status" -eq 0 ]
+  need 'block-updated .cursorignore'
+  { printf '# user comment\n\n'; cat "$STAGE/.cursorignore"; printf 'user.txt\n'; } > "$STAGE/expected"
+  cmp "$REPO/.cursorignore" "$STAGE/expected"
+}
+
+@test "apply_preserves_an_empty_command_scope_hooks_path" {
+  stage_all
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'command configuration overrides local Git hooks'* ]]
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}

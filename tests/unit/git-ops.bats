@@ -517,3 +517,60 @@ HOOK
   [ "$(g ls-tree HEAD:.githooks | cut -d' ' -f1)" = "$(printf '%s\n' 100755 100755 100755)" ]
   [ -z "$(g diff --cached --name-only)" ]
 }
+
+@test "commit_requires_literal_windows_artifact_entries_before_index_mutation" {
+  topic
+  before="$(g rev-parse HEAD)"
+  printf 'synthetic Windows artifact\n' > "$REPO/tool.ExE"
+  DCB_UNAME=MINGW64_NT-10.0 new_commit setup.txt tool
+  [ "$status" -eq 1 ]
+  contains_output 'unsafe or missing regular file: tool'
+  [ -z "$(g diff --cached --name-only)" ]
+  [ "$(g rev-parse HEAD)" = "$before" ]
+  printf 'literal fixture\n' > "$REPO/tool"
+  DCB_UNAME=MINGW64_NT-10.0 new_commit setup.txt tool
+  [ "$status" -eq 0 ]
+  [ "$(g show HEAD:tool)" = 'literal fixture' ]
+  [ -f "$REPO/tool.ExE" ]
+}
+
+@test "secret_path_matcher_refuses_partial_list_reads" {
+  mkdir "$BATS_TEST_TMPDIR/read tools"
+  list="$BATS_TEST_TMPDIR/harmless patterns"
+  printf 'public-fixture\nother-fixture\n' > "$list"
+  cat > "$BATS_TEST_TMPDIR/read tools/cat" <<'SH'
+#!/bin/sh
+printf 'public-fixture\n'
+exit 1
+SH
+  chmod +x "$BATS_TEST_TMPDIR/read tools/cat"
+  PATH="$BATS_TEST_TMPDIR/read tools:$PATH" run "$DCB_SH" -c '
+    . "$1"
+    dcb_matches_path_list "$2" "$3"
+  ' sh "$SKILL_COPY/scripts/lib/secret-paths.sh" other-fixture "$list"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+}
+
+@test "commit_refuses_windows_case_alias_of_a_file" {
+  topic
+  before="$(g rev-parse HEAD)"
+  printf 'different spelling\n' > "$REPO/Tool"
+  DCB_UNAME=MINGW64_NT-10.0 new_commit setup.txt tool
+  [ "$status" -eq 1 ]
+  contains_output 'unsafe or missing regular file: tool'
+  [ -z "$(g diff --cached --name-only)" ]
+  [ "$(g rev-parse HEAD)" = "$before" ]
+}
+
+@test "commit_can_select_an_exact_literal_among_distinct_unix_case_variants" {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip 'Unix filesystem required' ;; esac
+  topic
+  printf 'fixture lower\n' > "$REPO/tool"
+  [ ! -e "$REPO/Tool" ] || skip 'case-sensitive filesystem required'
+  printf 'fixture upper\n' > "$REPO/Tool"
+  new_commit tool
+  [ "$status" -eq 0 ]
+  [ "$(g show HEAD:tool)" = 'fixture lower' ]
+  [ "$(g status --porcelain -- Tool)" = '?? Tool' ]
+}
