@@ -19,8 +19,8 @@
 #                      has_forbid_rule (non-empty list), claude, codex, cursor (that agent is in
 #                      the agent list). Any other condition is an error.
 #   Derived values:    protected_branches_inline  protected_branch names in backticks, joined by
-#                      ", " (the names are escaped, the backticks are not);
-#                      verify_or_none             `verify` in backticks (escaped inside), or the
+#                      ", " (verbatim: a backslash in a code span is literal, and the branch and command charsets hold no backtick);
+#                      verify_or_none             `verify` in backticks (verbatim), or the
 #                      text "the project's checks (none configured yet: ask)".
 #   Any other "@@...@@", and any "@@" left unpaired, is "unknown marker".
 #
@@ -100,11 +100,12 @@ for _k in $DCB_POLICY_LISTS; do
   done < "$tmp/list"
 done
 
-# CR and NUL become the control bytes 034/035 before awk sees the template: awk may read in text
+# CR becomes 034; NUL and real 034 bytes become 035 (so 034 means exactly CR; 035 and the other
+# control bytes are reported as "control character"). awk may read in text
 # mode (strips CR on Git for Windows) or truncate at NUL, so it must never see either.
 # awk only reads the values file (SC2094 cannot tell); nothing here writes the template.
 # shellcheck disable=SC2094
-tr '\015\000' '\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
+tr '\034\015\000' '\035\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_DATA="$data" \
   DCB_RENDER_SCALARS="$DCB_POLICY_SCALARS" DCB_RENDER_LISTS="$DCB_POLICY_LISTS" awk '
   function fail(n, m) {
     printf "render: %s:%d: %s\n", name, n, m > "/dev/stderr"
@@ -151,11 +152,11 @@ tr '\015\000' '\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_
   function branches(   i, out) {
     out = ""
     for (i = 1; i <= ln["protected_branch"]; i++)
-      out = out (i > 1 ? ", " : "") "`" esc(lv["protected_branch", i]) "`"
+      out = out (i > 1 ? ", " : "") "`" lv["protected_branch", i] "`"
     return out
   }
   function verify_or_none() {
-    if (sv["verify"] != "") return "`" esc(sv["verify"]) "`"
+    if (sv["verify"] != "") return "`" sv["verify"] "`"
     return "the project" q "s checks (none configured yet: ask)"
   }
   function cond_holds(c, n) {
@@ -217,6 +218,7 @@ tr '\015\000' '\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_
     q = "\047"
     special = "\\]`*_[<>|"
     re_c0 = "[\001-\037\177]"
+    re_tctl = "[\001-\010\013-\037\177]"
     re_c1 = "\302[\200-\237]"
     n = split(ENVIRON["DCB_RENDER_SCALARS"], a, " ")
     for (i = 1; i <= n; i++) isscalar[a[i]] = 1
@@ -226,7 +228,7 @@ tr '\015\000' '\034\035' < "$template" | DCB_RENDER_NAME="$template" DCB_RENDER_
   }
   {
     if (index($0, "\034") > 0) fail(NR, "CR in template; convert to LF")
-    if (index($0, "\035") > 0) fail(NR, "NUL in template")
+    if ($0 ~ re_tctl) fail(NR, "control character in template")
     t = trim($0)
     if (pending != "") {
       if (is_each(t)) fail(NR, "@@each@@ cannot be the line after @@each@@")

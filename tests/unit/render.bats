@@ -164,7 +164,28 @@ render_file() {
   [ "$status" -eq 0 ]
   need 'Branch: feat\_x'
   render derived.tmpl
-  need 'Protected: `main`, `rel\_1`'
+  need 'Protected: `main`, `rel_1`'
+}
+
+@test "render_code_span_values_not_escaped" {
+  new_conf
+  conf_protect rel_1
+  conf_set verify 'verify = make check_all'
+  render derived.tmpl
+  [ "$status" -eq 0 ]
+  need 'Protected: `main`, `rel_1`'
+  need 'Verify: `make check_all`'
+}
+
+@test "render_rejects_control_character_in_template" {
+  new_conf
+  printf 'ok\nbad \001 here\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$status" -eq 1 ]
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:2: control character in template" ]
+  printf 'a\034b\n' > "$BATS_TEST_TMPDIR/t.tmpl"
+  render_file "$BATS_TEST_TMPDIR/t.tmpl"
+  [ "$output" = "render: $BATS_TEST_TMPDIR/t.tmpl:1: control character in template" ]
 }
 
 @test "render_unknown_marker_fails" {
