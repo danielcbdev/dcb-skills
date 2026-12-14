@@ -14,19 +14,23 @@
 # written and "gap cursor project-hooks" is printed.
 #
 # .cursorignore (always written for a configured cursor) holds only the block:
-#   # >>> dcb-ai-setup
-#   <every secret_path, in policy order, without duplicates>
-#   !<each default read exception, in data-file order>
-#   # <<< dcb-ai-setup
+#   <first line of data/block-markers.txt>
+#   <every secret_path, in policy order; a path with "/" that does not start with "**/" is
+#    followed by "**/<path>" (nested copies); no duplicates>
+#   !<each default read exception, in data-file order, except those an explicit secret_path
+#    names (equal to it or ending in "/<exception>")>
+#   <second line of data/block-markers.txt>
 # The "!" lines come after every pattern, so gitignore last-match-wins un-ignores them. Merging the
 # block into a .cursorignore the user already has is the stage script's job, not the generator's.
 # Glob patterns are written although DCB_CAP_CURSOR_IGNORE_GLOB=no (not verified): it is the only
-# native read block, so "gap cursor ignore-glob" is printed while the flag is not "yes".
+# native read block, so "gap cursor ignore-glob" is printed while the flag is not "yes". The file is
+# written even when DCB_CAP_CURSOR_IGNORE_BLOCKS_AGENT_READ is "no" (fail closed); then
+# "gap cursor ignore-blocks-agent-read" is printed.
 #
 # No .cursor/cli.json is ever written, whatever DCB_CAP_CURSOR_CLI_SHELL_DENY says (the IDE agent
-# ignores it, spec 06): "gap cursor cli-shell-deny" is printed unless that flag is "yes", and even
-# then no file is produced. "gap cursor ide-command-list" is always printed: the command deny list
-# is a setting of Cursor's UI, not a project file.
+# ignores it, spec 06): "gap cursor cli-shell-deny" is always printed. "gap cursor
+# ide-command-list" is always printed too: the command deny list is a setting of Cursor's UI, not a
+# project file.
 #
 # The flags come only from lib/capabilities.sh: the environment cannot change them (tests edit a
 # copy of the file).
@@ -37,8 +41,9 @@
 #   - OUTDIR must be an existing directory and not a symlink, and no output path may have a
 #     symlinked component or be a non-regular file (lib/gen.sh); both files are checked before the
 #     first one is written;
-#   - each file is written by lib/gen.sh dcb_gen_write (temporary file, mv, 0644, cleanup);
-#   - on success prints "wrote .cursor/hooks.json" and "wrote .cursorignore" (those written), then
+#   - each file is written by lib/gen.sh dcb_gen_write (temporary file, mv, 0644, cleanup),
+#     .cursorignore first (the security-relevant file), then hooks.json;
+#   - on success prints "wrote .cursorignore" and "wrote .cursor/hooks.json" (those written), then
 #     the gap lines.
 # Output: LF only, trailing newline, deterministic.
 #
@@ -100,9 +105,8 @@ fi
 
 # Spec 06: no .cursor/cli.json is generated, whatever the capability says; the IDE command deny
 # list is a UI-only setting.
-gaps=""
-if [ "$DCB_CAP_CURSOR_CLI_SHELL_DENY" != yes ]; then gaps="$gaps cli-shell-deny"; fi
-gaps="$gaps ide-command-list"
+gaps=" cli-shell-deny ide-command-list"
+if [ "$DCB_CAP_CURSOR_IGNORE_BLOCKS_AGENT_READ" != yes ]; then gaps="$gaps ignore-blocks-agent-read"; fi
 
 want_hooks=0
 if [ "$DCB_CAP_CURSOR_PROJECT_HOOKS" = yes ] && [ -n "$DCB_CAP_CURSOR_SESSION_EVENT" ]; then
@@ -133,25 +137,49 @@ if [ "$want_hooks" -eq 1 ]; then
 fi
 
 dcb_policy_list "$pc" secret_path > "$tmp/secrets" || exit 1
-dcb_policy_read_exceptions > "$tmp/exceptions" || exit 1
+{ dcb_policy_read_exceptions > "$tmp/exceptions"; } 2> /dev/null || dcb_die "gen-cursor: cannot read data/secret-read-exceptions.txt"
+markers="$DCB_LIB/../data/block-markers.txt"
+{ cat < "$markers" > "$tmp/markers"; } 2> /dev/null || dcb_die "gen-cursor: cannot read data/block-markers.txt"
+begin_marker=$(sed -n 1p "$tmp/markers")
+end_marker=$(sed -n 2p "$tmp/markers")
+if [ -z "$begin_marker" ] || [ -z "$end_marker" ]; then dcb_die "gen-cursor: cannot read data/block-markers.txt"; fi
 {
-  printf '# >>> dcb-ai-setup\n'
-  # Duplicates dropped, first occurrence kept.
-  awk 'NF && !seen[$0]++' "$tmp/secrets"
-  # Exceptions last: gitignore last-match-wins un-ignores them.
-  awk 'NF && !seen[$0]++ { print "!" $0 }' "$tmp/exceptions"
-  # The closing marker is "# " + three "<" + " dcb-ai-setup" (built so no here-string lookalike
-  # appears in the code, which the lint rejects).
-  _lt='<'
-  printf '# %s%s%s dcb-ai-setup\n' "$_lt" "$_lt" "$_lt"
+  printf '%s\n' "$begin_marker"
+  # Patterns: each secret_path, then (when it has a "/" and does not start with "**/") its nested
+  # copy "**/<path>"; duplicates dropped, first occurrence kept.
+  awk '
+    NF {
+      if (!seen[$0]++) print $0
+      if (index($0, "/") > 0 && substr($0, 1, 3) != "**/") {
+        n = "**/" $0
+        if (!seen[n]++) print n
+      }
+    }' "$tmp/secrets"
+  # Exceptions last (gitignore last-match-wins un-ignores them), except those an explicit
+  # secret_path names: equal to it or ending in "/<exception>".
+  awk '
+    FNR == NR { if (NF) sec[++ns] = $0; next }
+    NF && !seen[$0]++ {
+      skip = 0
+      for (i = 1; i <= ns; i++) {
+        s = sec[i]
+        if (s == $0) skip = 1
+        else {
+          sfx = "/" $0
+          if (length(s) > length(sfx) && substr(s, length(s) - length(sfx) + 1) == sfx) skip = 1
+        }
+      }
+      if (!skip) print "!" $0
+    }' "$tmp/secrets" "$tmp/exceptions"
+  printf '%s\n' "$end_marker"
 } > "$tmp/cursorignore" || exit 1
 
+dcb_gen_write "$outdir" .cursorignore 0644 < "$tmp/cursorignore" || exit 1
+printf 'wrote .cursorignore\n'
 if [ "$want_hooks" -eq 1 ]; then
   dcb_gen_write "$outdir" .cursor/hooks.json 0644 < "$tmp/hooks.json" || exit 1
   printf 'wrote .cursor/hooks.json\n'
 fi
-dcb_gen_write "$outdir" .cursorignore 0644 < "$tmp/cursorignore" || exit 1
-printf 'wrote .cursorignore\n'
 for _g in $gaps; do
   printf 'gap cursor %s\n' "$_g"
 done

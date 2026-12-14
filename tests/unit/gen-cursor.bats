@@ -39,6 +39,7 @@ ignore() {
   set_cap CURSOR_CLI_SHELL_DENY yes
   gen_copy
   [ "$status" -eq 0 ]
+  need "gap cursor cli-shell-deny"
   [ ! -e "$OUT/.cursor/cli.json" ]
   [ -f "$(hooks)" ]
 }
@@ -152,12 +153,110 @@ EOT
   need "gap cursor ignore-glob"
 }
 
-@test "gen_cursor_ignore_drops_duplicate_secret_paths" {
-  printf 'secret_path = .env\nsecret_path = *.pem\n' >> "$CONF"
+@test "gen_cursor_ignore_dedups_generated_nested_patterns" {
+  printf 'secret_path = **/.env\nsecret_path = .env\nsecret_path = *.pem\nsecret_path = config/secrets.yml\nsecret_path = **/config/secrets.yml\n' >> "$CONF"
   gen
   [ "$status" -eq 0 ]
+  [ "$(grep -c -x -F '**/.env' "$(ignore)")" -eq 1 ]
   [ "$(grep -c -x -F '.env' "$(ignore)")" -eq 1 ]
   [ "$(grep -c -x -F '*.pem' "$(ignore)")" -eq 1 ]
+  [ "$(grep -c -x -F 'config/secrets.yml' "$(ignore)")" -eq 1 ]
+  [ "$(grep -c -x -F '**/config/secrets.yml' "$(ignore)")" -eq 1 ]
+  grep -v '^#' "$(ignore)" | sort | uniq -d > "$BATS_TEST_TMPDIR/dups"
+  [ ! -s "$BATS_TEST_TMPDIR/dups" ]
+}
+
+@test "gen_cursor_nested_secret_path_gets_a_recursive_copy_right_after_it" {
+  printf 'secret_path = config/secrets.yml\n' >> "$CONF"
+  gen
+  [ "$status" -eq 0 ]
+  n="$(grep -n -x -F 'config/secrets.yml' "$(ignore)" | cut -d: -f1)"
+  [ -n "$n" ]
+  [ "$(sed -n "$((n + 1))p" "$(ignore)")" = "**/config/secrets.yml" ]
+  # a plain pattern gets no copy
+  ! grep -q -x -F '**/.env' "$(ignore)" || false
+}
+
+@test "gen_cursor_explicit_secret_beats_default_exception" {
+  printf 'secret_path = deploy/.env.template\n' >> "$CONF"
+  gen
+  [ "$status" -eq 0 ]
+  ! grep -q -x -F '!.env.template' "$(ignore)" || false
+  grep -q -x -F '!.env.example' "$(ignore)"
+  grep -q -x -F '!.env.sample' "$(ignore)"
+  # an equal secret_path also wins
+  printf 'secret_path = .env.sample\n' >> "$CONF"
+  gen
+  [ "$status" -eq 0 ]
+  ! grep -q -x -F '!.env.sample' "$(ignore)" || false
+}
+
+@test "gen_cursor_ignore_semantics_with_git_check_ignore" {
+  command -v git > /dev/null 2>&1 || skip "git is not available"
+  printf 'secret_path = config/secrets.yml\n' >> "$CONF"
+  gen
+  [ "$status" -eq 0 ]
+  repo="$BATS_TEST_TMPDIR/semrepo"
+  mkdir -p "$repo"
+  (cd "$repo" && git init -q .) || skip "git init failed"
+  cp "$(ignore)" "$repo/.gitignore"
+  for p in .env .env.local sub/.env a/b/x.pem config/secrets.yml app/config/secrets.yml; do
+    (cd "$repo" && git check-ignore --no-index -q "$p") || { echo "should be ignored: $p"; false; }
+  done
+  for p in .env.example sub/.env.example; do
+    if (cd "$repo" && git check-ignore --no-index -q "$p"); then
+      echo "should not be ignored: $p"
+      false
+    fi
+  done
+}
+
+@test "gen_cursor_block_markers_come_from_the_data_file_and_match_gitattributes" {
+  data="$SKILL_DIR/scripts/data/block-markers.txt"
+  [ "$(wc -l < "$data" | tr -d ' ')" -eq 2 ]
+  [ "$(sed -n 1p "$data")" = "# >>> dcb-ai-setup" ]
+  [ "$(sed -n 2p "$data")" = "# <<< dcb-ai-setup" ]
+  ga="$SKILL_DIR/templates/common/gitattributes.block"
+  [ "$(sed -n 1p "$ga")" = "$(sed -n 1p "$data")" ]
+  [ "$(tail -n 1 "$ga")" = "$(sed -n 2p "$data")" ]
+  gen
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$(ignore)")" = "$(sed -n 1p "$data")" ]
+  [ "$(tail -n 1 "$(ignore)")" = "$(sed -n 2p "$data")" ]
+}
+
+@test "gen_cursor_dies_cleanly_without_block_markers_or_exceptions_data" {
+  copy_skill_tree
+  rm "$SKILL_COPY/scripts/data/block-markers.txt"
+  gen_copy
+  [ "$status" -eq 1 ]
+  [ ! -e "$OUT/.cursorignore" ]
+  [ ! -e "$OUT/.cursor" ]
+  copy_skill_tree
+  rm "$SKILL_COPY/scripts/data/secret-read-exceptions.txt"
+  gen_copy
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q -F "gen-cursor: cannot read data/secret-read-exceptions.txt"
+  [ ! -e "$OUT/.cursorignore" ]
+  [ ! -e "$OUT/.cursor" ]
+}
+
+@test "gen_cursor_reports_when_ignore_does_not_block_agent_reads" {
+  gen
+  lack "gap cursor ignore-blocks-agent-read"
+  copy_skill_tree
+  set_cap CURSOR_IGNORE_BLOCKS_AGENT_READ no
+  gen_copy
+  [ "$status" -eq 0 ]
+  need "gap cursor ignore-blocks-agent-read"
+  [ -f "$(ignore)" ]
+}
+
+@test "gen_cursor_writes_the_ignore_file_before_hooks" {
+  gen
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "wrote .cursorignore" ]
+  [ "$(printf '%s\n' "$output" | sed -n 2p)" = "wrote .cursor/hooks.json" ]
 }
 
 @test "gen_cursor_refuses_invalid_policy" {
@@ -232,6 +331,7 @@ EOT
 @test "gen_cursor_ignores_exported_capability_variables" {
   DCB_CAP_CURSOR_SESSION_EVENT="" DCB_CAP_CURSOR_CLI_SHELL_DENY=yes gen
   [ "$status" -eq 0 ]
+  need "gap cursor ignore-glob"
   [ -f "$(hooks)" ]
   [ ! -e "$OUT/.cursor/cli.json" ]
 }
