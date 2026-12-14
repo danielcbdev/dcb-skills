@@ -5,11 +5,13 @@
 #
 # dcb_gen_check OUTDIR REL
 #   Status 0 only if REL could be written below OUTDIR; touches nothing. Checks:
-#     - OUTDIR is an existing directory and not a symlink (trailing slashes are ignored; a
-#       relative OUTDIR gets "./" so a leading "-" is never an option and CDPATH is never used);
+#     - OUTDIR has no newline in its name, is an existing directory and not a symlink (trailing
+#       slashes are ignored; a relative OUTDIR gets "./" so a leading "-" is never an option and
+#       CDPATH is never used);
 #     - dcb_is_safe_path OUTDIR REL (no ".." or ".git" component, no symlinked component);
 #     - REL does not name an existing directory or other non-regular file.
-#   A reason goes to stderr ("gen: ...") on failure.
+#   A reason goes to stderr on failure, in the common format: "dcb: error: gen: <reason>"
+#   (dcb_log, so lib/common.sh must be sourced first).
 #
 # dcb_gen_write OUTDIR REL MODE
 #   Reads the content from stdin and writes OUTDIR/REL (REL may be nested: the missing
@@ -19,7 +21,7 @@
 #   file; write a relative mktemp file in that directory, chmod MODE, mv -f into place.
 #   Side-effect free on failure: the temporary file is removed, and every directory this call
 #   created is removed again (rmdir, deepest first), so a failed run leaves no new directory.
-#   Status 0 on success, 1 on failure (reason on stderr).
+#   Status 0 on success, 1 on failure (reason on stderr, same format).
 #
 # dcb_gen_cleanup
 #   For an EXIT trap: removes the directories of a dcb_gen_write that was interrupted before it
@@ -72,25 +74,32 @@ _dcb_gen_canon() {
 
 dcb_gen_check() {
   if [ "$#" -ne 2 ]; then
-    printf 'gen: usage: dcb_gen_check OUTDIR REL\n' >&2
+    dcb_log error "gen: usage: dcb_gen_check OUTDIR REL"
     return 1
   fi
+  case $1 in
+    *"
+"*)
+      dcb_log error "gen: OUTDIR must not contain a newline"
+      return 1
+      ;;
+  esac
   _dcb_gen_outdir "$1"
   if [ ! -d "$_dcb_gen_o" ] || [ -L "$_dcb_gen_o" ]; then
-    printf 'gen: OUTDIR must be an existing directory and not a symlink\n' >&2
+    dcb_log error "gen: OUTDIR must be an existing directory and not a symlink"
     return 1
   fi
   if ! _dcb_gen_canon "$2"; then
-    printf 'gen: bad output path %s\n' "$2" >&2
+    dcb_log error "gen: bad output path $2"
     return 1
   fi
   if ! dcb_is_safe_path "$_dcb_gen_o" "$_dcb_gen_c"; then
-    printf 'gen: unsafe output path %s\n' "$2" >&2
+    dcb_log error "gen: unsafe output path $2"
     return 1
   fi
   if [ -e "$_dcb_gen_o/$_dcb_gen_c" ] || [ -L "$_dcb_gen_o/$_dcb_gen_c" ]; then
     if [ -L "$_dcb_gen_o/$_dcb_gen_c" ] || [ ! -f "$_dcb_gen_o/$_dcb_gen_c" ]; then
-      printf 'gen: %s is not a regular file\n' "$2" >&2
+      dcb_log error "gen: $2 is not a regular file"
       return 1
     fi
   fi
@@ -115,7 +124,7 @@ dcb_gen_cleanup() {
 
 dcb_gen_write() {
   if [ "$#" -ne 3 ]; then
-    printf 'gen: usage: dcb_gen_write OUTDIR REL MODE\n' >&2
+    dcb_log error "gen: usage: dcb_gen_write OUTDIR REL MODE"
     return 1
   fi
   dcb_gen_check "$1" "$2" || return 1
@@ -160,19 +169,19 @@ $_DCB_GEN_MADE"
   if [ -n "$_dcb_gen_w_par" ]; then
     if ! mkdir -p "$_dcb_gen_w_out/$_dcb_gen_w_par"; then
       _dcb_gen_undo
-      printf 'gen: cannot create the directory of %s\n' "$2" >&2
+      dcb_log error "gen: cannot create the directory of $2"
       return 1
     fi
   fi
   # Checked again now that the directories exist: no component may be a symlink.
   if ! dcb_is_safe_path "$_dcb_gen_w_out" "$_dcb_gen_w_rel"; then
     _dcb_gen_undo
-    printf 'gen: unsafe output path %s\n' "$2" >&2
+    dcb_log error "gen: unsafe output path $2"
     return 1
   fi
   if ! _dcb_gen_w_want=$(cd "$_dcb_gen_w_out" && pwd -P); then
     _dcb_gen_undo
-    printf 'gen: cannot enter OUTDIR\n' >&2
+    dcb_log error "gen: cannot enter OUTDIR"
     return 1
   fi
   _dcb_gen_w_want=${_dcb_gen_w_want%/}
@@ -205,6 +214,6 @@ $_DCB_GEN_MADE"
     return 0
   fi
   _dcb_gen_undo
-  printf 'gen: cannot write %s\n' "$2" >&2
+  dcb_log error "gen: cannot write $2"
   return 1
 }

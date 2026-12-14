@@ -200,3 +200,41 @@ chk() {
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/out dir/a b/c d.txt" ]
 }
+
+@test "gen_lib_refuses_an_outdir_with_a_newline" {
+  nl='
+'
+  d="$BATS_TEST_TMPDIR/new${nl}line"
+  if ! mkdir -p "$d" 2> /dev/null || [ ! -d "$d" ]; then
+    skip "a directory name with a newline cannot be created here"
+  fi
+  chk "$d" f.txt
+  [ "$status" -eq 1 ]
+  case "$output" in
+    *"dcb: error: gen: OUTDIR must not contain a newline"*) : ;;
+    *) printf 'unexpected output: %s\n' "$output" >&2; false ;;
+  esac
+  wr "$d" f.txt 0644
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "$d")" ]
+}
+
+# One stderr format for the whole skill: "dcb: error: gen: <reason>".
+@test "gen_lib_errors_use_the_common_log_format" {
+  chk "$BATS_TEST_TMPDIR/nope" f.txt
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: gen: OUTDIR must be an existing directory and not a symlink" ]
+  chk "$OUT" ../escape
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: gen: unsafe output path ../escape" ]
+  chk "$OUT"
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: gen: usage: dcb_gen_check OUTDIR REL" ]
+  wr "$OUT" f.txt
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: gen: usage: dcb_gen_write OUTDIR REL MODE" ]
+  mkdir "$OUT/d"
+  wr "$OUT" d 0644
+  [ "$status" -eq 1 ]
+  [ "$output" = "dcb: error: gen: d is not a regular file" ]
+}
