@@ -197,6 +197,16 @@ validate() {
   pol dcb_policy_validate "$1"
 }
 
+# has_line <text>: $output contains exactly that line.
+has_line() {
+  printf '%s\n' "$output" | grep -x -F -q -- "$1"
+}
+
+# last_line_no: number of the last line of $CONF.
+last_line_no() {
+  wc -l < "$CONF" | tr -d ' '
+}
+
 # has <text>: $output contains the literal text.
 has() {
   printf '%s\n' "$output" | grep -F -q -- "$1"
@@ -416,7 +426,7 @@ has() {
   conf_set owner "owner = ${_o}$(printf '\303\251')"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'owner longer than 80 characters'
+  has_line "policy.conf:$(last_line_no): owner longer than 80 characters"
 }
 
 # rep_chars <char> <n>: print <char> repeated <n> times (the char may be multibyte), no newline.
@@ -442,7 +452,7 @@ rep_chars() {
   conf_add "production = extra 9"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'more than 10 production values'
+  has_line "policy.conf:$(last_line_no): more than 10 production values"
 }
 
 @test "policy_rejects_eleven_forbid_rule_values" {
@@ -457,7 +467,7 @@ rep_chars() {
   conf_add "forbid_rule = rule 10"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'more than 10 forbid_rule values'
+  has_line "policy.conf:$(last_line_no): more than 10 forbid_rule values"
 }
 
 @test "policy_duplicate_values_do_not_count_toward_the_limit" {
@@ -478,12 +488,47 @@ rep_chars() {
   conf_set production "production = $(rep_chars a 121)"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'production value longer than 120 characters'
+  has_line "policy.conf:$(last_line_no): production value longer than 120 characters"
   new_conf
   conf_add "forbid_rule = $(rep_chars a 121)"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'forbid_rule value longer than 120 characters'
+  has_line "policy.conf:$(last_line_no): forbid_rule value longer than 120 characters"
+}
+
+@test "policy_free_text_byte_caps" {
+  new_conf
+  # 80 three-byte characters = 240 bytes: valid for production and forbid_rule, too long for owner.
+  _e="$(printf '\342\202\254')"
+  conf_set production "production = $(rep_chars "$_e" 80)"
+  conf_add "forbid_rule = $(rep_chars "$_e" 80)"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_set production "production = $(rep_chars "$_e" 81)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has_line "policy.conf:$(last_line_no): production value longer than 240 bytes"
+  new_conf
+  conf_add "forbid_rule = $(rep_chars "$_e" 81)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has_line "policy.conf:$(last_line_no): forbid_rule value longer than 240 bytes"
+  new_conf
+  conf_set owner "owner = $(rep_chars "$_e" 53)"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_set owner "owner = $(rep_chars "$_e" 54)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has_line "policy.conf:$(last_line_no): owner longer than 160 bytes"
+}
+
+@test "policy_bare_continuation_bytes_are_capped_by_bytes" {
+  new_conf
+  conf_set production "production = $(rep_chars "$(printf '\200')" 400)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has_line "policy.conf:$(last_line_no): production value longer than 240 bytes"
 }
 
 @test "policy_accepts_ten_values_of_120_chars" {
@@ -509,7 +554,7 @@ rep_chars() {
   conf_set production "production = $(rep_chars "$(printf '\303\251')" 121)"
   validate "$CONF"
   [ "$status" -eq 1 ]
-  has 'production value longer than 120 characters'
+  has_line "policy.conf:$(last_line_no): production value longer than 120 characters"
 }
 
 @test "policy_rejects_bad_language" {

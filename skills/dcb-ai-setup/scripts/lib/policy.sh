@@ -184,11 +184,14 @@ dcb_policy_validate() {
         t = v
         gsub(re_cont, "", t)
         if (length(t) > 80) err(n, "owner longer than 80 characters")
+        # length(v) counts bytes here (LC_ALL=C): the byte cap also bounds bare continuation bytes.
+        if (length(v) > 160) err(n, "owner longer than 160 bytes")
       } else if (k == "production" || k == "forbid_rule") {
-        # Characters, not bytes: continuation bytes (0x80-0xBF) are not counted.
+        # Characters: continuation bytes (0x80-0xBF) are not counted. Bytes are capped as well.
         t = v
         gsub(re_cont, "", t)
         if (length(t) > 120) err(n, k " value longer than 120 characters")
+        if (length(v) > 240) err(n, k " value longer than 240 bytes")
       } else if (k == "team") {
         if (v != "solo" && v != "team") err(n, "invalid team (expected solo or team)")
       } else if (k == "mode") {
