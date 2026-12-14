@@ -2,11 +2,25 @@
 # Plan or apply the generated artifact manifest without overwriting user-managed files.
 set -eu
 
+# Keep a sentinel after pwd so command substitution preserves the exact physical path.
+# The line-oriented staging and plan interfaces cannot represent embedded newlines.
+physical_dir() (
+  resolved=$(CDPATH='' cd -- "$1" && pwd -P && printf '.') || return 1
+  newline='
+'
+  resolved=${resolved%?}
+  resolved=${resolved%"$newline"}
+  case $resolved in
+    *"$newline"*) return 1 ;;
+  esac
+  printf '%s\n' "$resolved"
+)
+
 case $0 in
   */*) script_dir=${0%/*} ;;
   *) script_dir=. ;;
 esac
-script_dir=$(CDPATH='' cd -- "$script_dir" && pwd -P)
+script_dir=$(physical_dir "$script_dir") || exit 1
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh
@@ -42,10 +56,6 @@ esac
 unsafe() {
   printf 'unsafe %s\n' "$1"
   exit 1
-}
-
-physical_dir() {
-  CDPATH='' cd -- "$1" && pwd -P
 }
 
 stage=$(physical_dir "$1") || dcb_die 'apply: staging must be a directory'
@@ -329,6 +339,35 @@ capture_hookspath() {
   esac
 }
 
+# Git invokes a hook by name. Checking those names directly also works in a
+# searchable directory that does not allow enumeration.
+git_hooks='applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit
+prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge pre-push
+pre-receive update proc-receive post-receive post-update reference-transaction push-to-checkout
+pre-auto-gc post-rewrite sendemail-validate fsmonitor-watchman p4-changelist p4-prepare-changelist
+p4-post-changelist p4-pre-submit post-index-change'
+
+hooks_dir_clear() {
+  [ -e "$1" ] || return 0
+  if ! [ -d "$1" ] || ! [ -x "$1" ]; then
+    dcb_log warn 'apply: cannot inspect Git hooks directory'
+    return 1
+  fi
+  for hook_name in $git_hooks; do
+    case $2:$hook_name in
+      additional:pre-commit | additional:pre-push | additional:pre-merge-commit) continue ;;
+    esac
+    # Both tests follow symlinks, just as Git does when running its hooks.
+    if [ -f "$1/$hook_name" ] && [ -x "$1/$hook_name" ]; then
+      if [ "$2" = additional ]; then
+        dcb_log warn "apply: additional executable Git hook $hook_name leaves current configuration in place"
+      fi
+      return 1
+    fi
+  done
+  return 0
+}
+
 default_hooks_clear() {
   path=$(apply_git rev-parse --git-path hooks 2> "$work/git-error") ||
     dcb_die 'apply: cannot determine default hooks directory'
@@ -338,22 +377,29 @@ default_hooks_clear() {
   else
     case $path in /* | [A-Za-z]:/*) ;; *) path="$root/$path" ;; esac
   fi
-  for hook in "$path"/*; do
-    case $hook in *.sample) continue ;; esac
-    if [ "$path" = "$root" ]; then
-      case "${hook##*/}" in
-        applypatch-msg | pre-applypatch | post-applypatch | pre-commit | pre-merge-commit | \
-          prepare-commit-msg | commit-msg | post-commit | pre-rebase | post-checkout | \
-          post-merge | pre-push | pre-receive | update | proc-receive | post-receive | \
-          post-update | reference-transaction | push-to-checkout | pre-auto-gc | \
-          post-rewrite | sendemail-validate | fsmonitor-watchman | p4-changelist | \
-          p4-prepare-changelist | p4-post-changelist | p4-pre-submit | post-index-change) ;;
-        *) continue ;;
+  hooks_dir_clear "$path" default
+}
+
+local_hookspath_can_take_effect() {
+  scope_rc=0
+  apply_git config --show-scope --get core.hooksPath > "$work/git-scope" 2> "$work/git-error" || scope_rc=$?
+  case $scope_rc in
+    0)
+      tab=$(printf '\t')
+      IFS="$tab" read -r scope _scope_value < "$work/git-scope" ||
+        dcb_die 'apply: cannot read effective core.hooksPath scope'
+      case $scope in
+        local | global | system) return 0 ;;
+        worktree | command)
+          dcb_log warn "apply: $scope configuration overrides local Git hooks"
+          return 1
+          ;;
+        *) dcb_die 'apply: unknown effective core.hooksPath scope' ;;
       esac
-    fi
-    if [ -f "$hook" ] && [ -x "$hook" ]; then return 1; fi
-  done
-  return 0
+      ;;
+    1) [ ! -s "$work/git-error" ] && return 0 ;;
+  esac
+  dcb_die 'apply: cannot determine effective core.hooksPath scope'
 }
 
 no_pending_hook_proposals() {
@@ -393,7 +439,7 @@ hooks_ready() {
   mkdir "$generated" || dcb_die 'apply: cannot prepare hook verification'
   TMPDIR="$work" sh "$script_dir/gen-githooks.sh" "$work/policy" "$generated" > /dev/null ||
     dcb_die 'apply: cannot reconstruct generated hooks for verification'
-  hooks_match optional
+  hooks_match optional && hooks_dir_clear "$root/.githooks" additional
 }
 
 capture_hookspath "$work/hookspath" || dcb_die 'apply: cannot read effective core.hooksPath'
@@ -403,7 +449,7 @@ if [ "$enable_hooks" = yes ]; then
   # Avoid command substitution here because it strips meaningful newlines in the value.
   printf '\n' > "$work/empty-value"
   if { [ ! -s "$work/hookspath" ] || cmp -s "$work/empty-value" "$work/hookspath"; } &&
-     default_hooks_clear "$work/hookspath" && hooks_ready; then
+     local_hookspath_can_take_effect && default_hooks_clear "$work/hookspath" && hooks_ready; then
     activate=yes
   else
     dcb_log info 'apply: preserving current Git hooks configuration'
@@ -443,7 +489,7 @@ write_artifact() (
   destination_matches_case "$root" "$dest" || unsafe "$dest"
   parent=$root
   cd -- "$parent" || dcb_die "apply: cannot open repository root"
-  [ "$(pwd -P)" = "$parent" ] || unsafe "$dest"
+  [ "$(physical_dir .)" = "$parent" ] || unsafe "$dest"
   remaining=$dest
   # Traverse using single components from a pinned directory. A symlink substituted before
   # cd cannot redirect the following mkdir or publication.
@@ -453,7 +499,7 @@ write_artifact() (
     [ ! -L "./$component" ] || unsafe "$dest"
     cd -- "./$component" || dcb_die "apply: cannot open parent for $dest"
     parent="$parent/$component"
-    [ "$(pwd -P)" = "$parent" ] || unsafe "$dest"
+    [ "$(physical_dir .)" = "$parent" ] || unsafe "$dest"
     remaining=${remaining#*/}
   done
   adjacent=$(mktemp -d './.dcb-apply.XXXXXX') || dcb_die "apply: cannot prepare $dest"
@@ -464,7 +510,7 @@ write_artifact() (
   else
     cp -p "$from" "$adjacent/file" || dcb_die "apply: cannot copy staged content for $dest"
   fi
-  [ "$(pwd -P)" = "$parent" ] && [ "$(physical_dir "$parent")" = "$parent" ] || unsafe "$dest"
+  [ "$(physical_dir .)" = "$parent" ] && [ "$(physical_dir "$parent")" = "$parent" ] || unsafe "$dest"
   dcb_is_artifact_file "$root" "$dest" || unsafe "$dest"
   if [ "$replace" = yes ]; then
     same_file "$orig/$dest" "./${dest##*/}" || dcb_die "apply: original changed for $dest"
@@ -518,10 +564,15 @@ done < "$work/plan"
 if [ "$activate" = yes ]; then
   capture_hookspath "$work/hookspath.now" || dcb_die 'apply: cannot recheck core.hooksPath'
   if cmp -s "$work/hookspath" "$work/hookspath.now" && default_hooks_clear "$work/hookspath.now" &&
-     no_pending_hook_proposals && hooks_match required; then
+     local_hookspath_can_take_effect && no_pending_hook_proposals && hooks_match required &&
+     hooks_dir_clear "$root/.githooks" additional; then
     dcb_is_artifact_file "$stage" .orig/.hooks-enabled && [ ! -e "$orig/.hooks-enabled" ] ||
       unsafe .orig/.hooks-enabled
     apply_git config --local core.hooksPath .githooks || dcb_die 'apply: cannot enable Git hooks'
+    printf '%s\n' .githooks > "$work/hookspath.expected"
+    capture_hookspath "$work/hookspath.effective" || dcb_die 'apply: cannot confirm effective core.hooksPath'
+    cmp -s "$work/hookspath.expected" "$work/hookspath.effective" ||
+      dcb_die 'apply: local core.hooksPath was written but the effective value is still overridden'
     (set -C; : > "$orig/.hooks-enabled") || dcb_die 'apply: cannot record hook activation'
     printf 'hooks-enabled .githooks\n'
   else

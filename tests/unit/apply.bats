@@ -436,3 +436,136 @@ stage_block() {
   lack 'hooks-enabled .githooks'
   ! git -C "$REPO" config --local --get core.hooksPath || false
 }
+
+@test "apply_refuses_newline_root_without_touching_the_stripped_sibling" {
+  stray="$REPO"$'\n'
+  if ! mkdir "$stray" 2> /dev/null; then skip 'filesystem refuses trailing newline'; fi
+  artifact managed new-file generated
+  run_script_copy apply.sh "$STAGE" "$stray"
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/new-file" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_refuses_newline_staging_without_consuming_the_stripped_sibling" {
+  stray="$STAGE"$'\n'
+  if ! mkdir "$stray" 2> /dev/null; then skip 'filesystem refuses trailing newline'; fi
+  artifact managed new-file generated
+  run_script_copy apply.sh "$stray" "$REPO"
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/new-file" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_preserves_configuration_with_an_additional_executable_hook" {
+  skip_on_windows 'POSIX executable modes'
+  stage_all
+  mkdir "$REPO/.githooks"
+  printf '#!/bin/sh\nexit 42\n' > "$REPO/.githooks/post-checkout"
+  chmod +x "$REPO/.githooks/post-checkout"
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'additional executable Git hook'* ]]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_preserves_configuration_with_a_symlinked_additional_hook" {
+  skip_on_windows 'POSIX executable modes and symbolic links'
+  stage_all
+  mkdir "$REPO/.githooks"
+  printf '#!/bin/sh\nexit 42\n' > "$BATS_TEST_TMPDIR/extra hook"
+  chmod +x "$BATS_TEST_TMPDIR/extra hook"
+  if ! ln -s "$BATS_TEST_TMPDIR/extra hook" "$REPO/.githooks/post-checkout"; then
+    skip 'symbolic links unavailable'
+  fi
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'additional executable Git hook'* ]]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_preserves_executable_default_hook_in_search_only_directory" {
+  skip_on_windows 'POSIX directory permissions'
+  [ "$(id -u)" != 0 ] || skip 'requires an unprivileged user'
+  stage_all
+  printf '#!/bin/sh\nexit 42\n' > "$REPO/.git/hooks/pre-commit"
+  chmod +x "$REPO/.git/hooks/pre-commit"
+  chmod 100 "$REPO/.git/hooks"
+  apply --enable-hooks
+  chmod 700 "$REPO/.git/hooks"
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_skips_local_activation_under_empty_worktree_override" {
+  WORKTREE="$BATS_TEST_TMPDIR/linked worktree"
+  git -C "$REPO" config --local extensions.worktreeConfig true
+  git -C "$REPO" worktree add -qb linked "$WORKTREE"
+  git -C "$WORKTREE" config --worktree core.hooksPath ''
+  REPO="$WORKTREE"
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'worktree configuration overrides local Git hooks'* ]]
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  [ "$(git -C "$REPO" config --get core.hooksPath)" = '' ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_rechecks_additional_hooks_after_publishing" {
+  skip_on_windows 'POSIX executable modes'
+  stage_all
+  real_git="$(command -v git)"
+  mkdir "$BATS_TEST_TMPDIR/git stub"
+  cat > "$BATS_TEST_TMPDIR/git stub/git" <<'EOF'
+#!/bin/sh
+case " $*" in
+  *' config --get core.hooksPath')
+    if [ -f "$APPLY_TEST_ROOT/.githooks/pre-commit" ]; then
+      printf '#!/bin/sh\nexit 42\n' > "$APPLY_TEST_ROOT/.githooks/post-checkout"
+      chmod +x "$APPLY_TEST_ROOT/.githooks/post-checkout"
+    fi
+    ;;
+esac
+exec "$APPLY_REAL_GIT" "$@"
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/git stub/git"
+  APPLY_REAL_GIT="$real_git" APPLY_TEST_ROOT="$REPO" PATH="$BATS_TEST_TMPDIR/git stub:$PATH" apply --enable-hooks
+  [ "$status" -eq 0 ]
+  [ -x "$REPO/.githooks/post-checkout" ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'additional executable Git hook'* ]]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_does_not_record_activation_when_the_effective_path_is_overridden_after_write" {
+  WORKTREE="$BATS_TEST_TMPDIR/linked worktree"
+  git -C "$REPO" config --local extensions.worktreeConfig true
+  git -C "$REPO" worktree add -qb linked "$WORKTREE"
+  REPO="$WORKTREE"
+  stage_all
+  real_git="$(command -v git)"
+  mkdir "$BATS_TEST_TMPDIR/git stub"
+  cat > "$BATS_TEST_TMPDIR/git stub/git" <<'EOF'
+#!/bin/sh
+case " $*" in
+  *' config --local core.hooksPath .githooks')
+    "$APPLY_REAL_GIT" "$@" || exit 1
+    exec "$APPLY_REAL_GIT" -C "$APPLY_TEST_ROOT" config --worktree core.hooksPath ''
+    ;;
+esac
+exec "$APPLY_REAL_GIT" "$@"
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/git stub/git"
+  APPLY_REAL_GIT="$real_git" APPLY_TEST_ROOT="$REPO" PATH="$BATS_TEST_TMPDIR/git stub:$PATH" apply --enable-hooks
+  [ "$status" -eq 1 ]
+  lack 'hooks-enabled .githooks'
+  [[ "$output" == *'effective value is still overridden'* ]]
+  [ ! -e "$STAGE/.orig/.hooks-enabled" ]
+  [ "$(git -C "$REPO" config --local --get core.hooksPath)" = .githooks ]
+  [ "$(git -C "$REPO" config --get core.hooksPath)" = '' ]
+}
