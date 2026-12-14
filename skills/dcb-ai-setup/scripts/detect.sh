@@ -305,7 +305,10 @@ host_of() {
     _pre="${_u%%/*}"
     case "$_pre" in
       *:*)
-        case "$_pre" in
+        _hp="${_pre%%:*}"
+        # The host part ends at the first ":". If it holds no "@" but the URL does, the "@" belongs
+        # to userinfo that itself holds ":" or "/" (user:pass@host:path): print nothing of it.
+        case "$_hp" in
           *@*) ;;
           *)
             case "$_u" in
@@ -316,7 +319,6 @@ host_of() {
             esac
             ;;
         esac
-        _hp="${_pre%%:*}"
         _h="${_hp##*@}"
         ;;
       *)

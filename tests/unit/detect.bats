@@ -630,11 +630,19 @@ EOF
   git -C "$REPO" remote add third 'user:to/ken@example.net:o/r.git'
   git -C "$REPO" remote add fourth 'https://github.com/o/r.git'
   git -C "$REPO" remote set-url --push fourth 'https://pu:ptok@push.example.org/o/r.git'
+  git -C "$REPO" remote add fifth 'ghptokenAAA:x-oauth-basic@github.com:org/repo.git'
+  git -C "$REPO" remote add sixth 'ghptokenBBB:x-oauth-basic@github.com/org/repo.git'
+  git -C "$REPO" remote add seventh 'userCCC:passCCC@host.example:org/repo.git'
+  git -C "$REPO" remote add eighth 'git@legit.example:org/r.git'
+  git -C "$REPO" remote add ninth 'plainhost:some/path'
   detect "$REPO"
   [ "$status" -eq 0 ]
   need "repo.remote_host=unknown"
   need "repo.remote_host=github.com"
   need "repo.remote_host=push.example.org"
+  need "repo.remote_host=legit.example"
+  need "repo.remote_host=plainhost"
+  lack_re 'ghptoken|userccc|passccc'
   lack_re 'ghp_abc123'
   lack_re 'to/ken'
   lack_re 'x-oauth'
