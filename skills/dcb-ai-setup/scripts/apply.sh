@@ -309,17 +309,17 @@ fi
 
 orig="$stage/.orig"
 dcb_is_safe_path "$stage" .orig && [ ! -e "$orig" ] || unsafe .orig
+completed="$stage/.dcb-applied"
+dcb_is_artifact_file "$stage" .dcb-applied && [ ! -e "$completed" ] || unsafe .dcb-applied
 
 # Some systems provide only the ln applet. Check its exact-target option privately.
-if grep -Eq '^(create|merge|migrate) ' "$work/plan"; then
-  if dcb_has_cmd link; then
-    publisher='link'
-  else
-    : > "$work/link-source"
-    ln -T "$work/link-source" "$work/link-target" 2> /dev/null ||
-      dcb_die 'apply: exact-target publication requires link or ln -T'
-    publisher='ln'
-  fi
+if dcb_has_cmd link; then
+  publisher='link'
+else
+  : > "$work/link-source"
+  ln -T "$work/link-source" "$work/link-target" 2> /dev/null ||
+    dcb_die 'apply: exact-target publication requires link or ln -T'
+  publisher='ln'
 fi
 
 publish_new_file() {
@@ -468,8 +468,8 @@ mkdir "$orig" || dcb_die 'apply: cannot create originals directory'
 dcb_is_artifact_file "$stage" .orig/.hookspath || unsafe .orig/.hookspath
 cp "$work/hookspath" "$orig/.hookspath" || dcb_die 'apply: cannot save core.hooksPath'
 while read -r class rel; do
-  case $class in
-    block | merge | migrate)
+  case $class:$rel in
+    block:* | merge:* | migrate:* | unchanged:.cursorignore | unchanged:.gitattributes)
       dcb_is_artifact_file "$root" "$rel" && [ -f "$root/$rel" ] || unsafe "$rel"
       can_read_original "$rel"
       dcb_is_artifact_file "$stage" ".orig/$rel" || unsafe ".orig/$rel"
@@ -587,3 +587,8 @@ if [ "$activate" = yes ]; then
     dcb_log info 'apply: preserving Git hooks configuration after recheck'
   fi
 fi
+
+# Verification uses this inventory to distinguish paths that needed an
+# original snapshot from creations and unchanged files. Publish it last.
+dcb_is_artifact_file "$stage" .dcb-applied || unsafe .dcb-applied
+publish_new_file "$work/plan" "$completed" || dcb_die 'apply: cannot record completed publication'
