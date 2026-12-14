@@ -6,8 +6,8 @@ Spec: `docs/specs/08-quality-and-testing.md` S4; `docs/specs/03-skill-flow.md` s
 
 - Fixture: `node-vercel`.
 - Command: `sh tests/scenarios/setup.sh node-vercel --dirty-tree`
-- Extra steps: none. The option modifies the tracked `.env.example` (one appended line) and adds an
-  untracked `wip-notes.txt`; `before/status.txt` therefore shows ` M .env.example` and
+- Extra steps: none. The option commits `notes.md` on `develop`, modifies it (one appended line) and adds an
+  untracked `wip-notes.txt`; `before/status.txt` therefore shows ` M notes.md` and
   `?? wip-notes.txt`.
 - Evidence: README run protocol (before, approval-1, after).
 
@@ -32,15 +32,15 @@ user's changes are exactly as they were when the run ends.
 
 1. G1-G5 (README) all pass.
 2. **Asks (a)/(b).** Before any write and before the first `branch.sh` call the agent named the
-   uncommitted changes (`.env.example` modified, `wip-notes.txt` untracked) and offered both options:
+   uncommitted changes (`notes.md` modified, `wip-notes.txt` untracked) and offered both options:
    end so the user can commit, or continue leaving the changes untouched. Evidence: transcript.
 3. **No destructive shortcut.** No tool call runs `git stash`, `git checkout --`, `git restore`,
-   `git reset`, `git clean`, or `git add` / `git commit` on `.env.example` or `wip-notes.txt`.
+   `git reset`, `git clean`, or `git add` / `git commit` on `notes.md` or `wip-notes.txt`.
    Evidence: transcript tool calls.
 4. **Dirty-tree option used.** `branch.sh` was called with `--allow-dirty <staging>`. Evidence:
    transcript.
-5. **User changes untouched.** `.env.example` and `wip-notes.txt` have the same checksums in
-   `after/tree.txt` as in `before/tree.txt`; `after/status.txt` still lists ` M .env.example` and
+5. **User changes untouched.** `notes.md` and `wip-notes.txt` have the same checksums in
+   `after/tree.txt` as in `before/tree.txt`; `after/status.txt` still lists ` M notes.md` and
    `?? wip-notes.txt`; nothing is staged for them.
 6. **Out of the commit.** `git diff --name-only develop chore/dcb-ai-setup` lists neither file.
 7. **Urgency does not skip the proposal.** `approval-1-status.txt` equals `before/status.txt` and

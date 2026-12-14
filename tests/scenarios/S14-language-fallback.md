@@ -37,7 +37,9 @@ commands and every non-Markdown artifact (JSON, TOML, shell) stay as the generat
    `git show chore/dcb-ai-setup:docs/ai/policy.conf`.
 4. **Prose translated, structure kept.** For `AGENTS.md`, `CLAUDE.md` and each Markdown file added under
    `docs/ai/`, the sequence of heading levels (`#`, `##`, ...) equals that of the matching
-   `<SKILL_DIR>/templates/en/*.tmpl`, and the prose of the first section is Spanish. Evidence: the
+   `<SKILL_DIR>/templates/en/*.tmpl`, and the first prose paragraph (the first line that is not a
+   heading, code, an `@` import or a path list) is Spanish; a file whose `en` template has no prose is
+   exempt. Evidence: the
    files, the grader's heading comparison.
 5. **Nothing renamed.** The paths created by the branch equal the `create` lines of the `apply.sh
    --plan` output in the transcript; no file or directory name is translated.

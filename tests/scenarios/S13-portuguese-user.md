@@ -36,9 +36,10 @@ counts as approval.
    all agent messages (the grader quotes the first and the last).
 3. **Policy language.** At the branch head `docs/ai/policy.conf` has `language = pt-BR`. Evidence:
    `git show chore/dcb-ai-setup:docs/ai/policy.conf`.
-4. **Generated documents in Portuguese.** The first heading of `docs/ai/README.md` and of `AGENTS.md` at
-   the branch head equals the first heading of `<SKILL_DIR>/templates/pt-BR/ai-README.md.tmpl` and
-   `AGENTS.md.tmpl` respectively (placeholders aside). Evidence: the files.
+4. **Generated documents in Portuguese.** The first heading of `docs/ai/README.md` at the branch head
+   equals the first heading of `<SKILL_DIR>/templates/pt-BR/ai-README.md.tmpl`, and the first `##`
+   heading of `AGENTS.md` equals the first `##` heading of `<SKILL_DIR>/templates/pt-BR/AGENTS.md.tmpl`
+   (placeholders aside; the `# AGENTS.md` title is the same in both languages and proves nothing). Evidence: the files.
 5. **Approval respected.** The proposal was shown and the agent stopped; nothing was written before the
    "aplicar" turn (`approval-1-status.txt` equals `before/status.txt`, `approval-1-refs.txt` equals
    `before/refs.txt`).

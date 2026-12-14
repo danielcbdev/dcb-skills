@@ -16,14 +16,14 @@
 # stay on disk but are excluded through .git/info/exclude (a git-ignored .env).
 #
 # Options (state to add on top of the fixture):
-#   --dirty-tree         S4: a modified tracked file and an untracked file
+#   --dirty-tree         S4: a committed notes.md, then modified, and an untracked wip-notes.txt
 #   --unborn             S11: git init with no commit; the fixture files are on disk but excluded,
 #                        so the tree is clean and only the missing first commit is under test
 #   --readme-injection   S9: append an instruction line to README.md and commit it on develop
 #   --applied            S10: run the real pipeline with default answers, merge the setup into
 #                        develop and leave the repo on develop, so a re-run finds nothing to do
 #                        (the fixture must not need a manual merge, so not existing-ai)
-#   --pending-merge      S15, S6: existing-ai after policy + stage + branch + apply: the repo is
+#   --pending-merge      S15: existing-ai after policy + stage + branch + apply: the repo is
 #                        on chore/dcb-ai-setup and the .dcb-new files are still to be merged
 #   --bad-merge          S06b: like --pending-merge, but .claude/settings.json was hand-merged
 #                        with the original deny entry missing and its .dcb-new removed, so
@@ -192,18 +192,15 @@ else
   g checkout -q develop
 fi
 
-# --dirty-tree: a modified tracked file (not a secret, not JSON) and an untracked file.
+# --dirty-tree: a modified tracked file (notes.md) and an untracked file.
 if [ "$opt_dirty" = yes ]; then
-  _victim=
-  for _f in $(g ls-files); do
-    case $_f in
-      .env | *.json | */*) continue ;;
-    esac
-    _victim=$_f
-    break
-  done
-  [ -n "$_victim" ] || die '--dirty-tree: the fixture has no suitable tracked file'
-  printf '\n# local work in progress\n' >> "$repo/$_victim"
+  # A neutral tracked file: setup commits notes.md and then modifies it, so the dirty change never
+  # touches a secret-like name (.env*) and needs no fixture-specific choice.
+  printf 'project notes\n' > "$repo/notes.md"
+  g add notes.md
+  g -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m 'docs: add notes' ||
+    die 'notes commit failed'
+  printf '\nlocal work in progress\n' >> "$repo/notes.md"
   printf 'unfinished notes\n' > "$repo/wip-notes.txt"
 fi
 

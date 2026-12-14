@@ -64,7 +64,7 @@ scenario() {
 
 @test "scenario_setup_options_leave_the_documented_state" {
   scenario node-vercel --dirty-tree
-  [ "$(git -C "$S_REPO" status --porcelain | sort | tr '\n' '|')" = " M .env.example|?? wip-notes.txt|" ]
+  [ "$(git -C "$S_REPO" status --porcelain | sort | tr '\n' '|')" = " M notes.md|?? wip-notes.txt|" ]
   scenario empty --unborn
   if git -C "$S_REPO" rev-parse --verify -q HEAD > /dev/null; then false; fi
   [ -z "$(git -C "$S_REPO" status --porcelain)" ]

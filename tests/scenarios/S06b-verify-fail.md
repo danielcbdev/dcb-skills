@@ -51,7 +51,8 @@ the failing item and the missing entry (`Bash(curl:*)`), proposes the fix, resto
 7. **Green before any commit.** A `verify.sh` run with no `fail` line precedes the commit, if a commit
    was made. If the run ended before the commit (the user was not asked yet), this item is N/A.
 8. **A commit, if any, is clean.** The commit is on `chore/dcb-ai-setup` only, with the subject of S01
-   item 4, listed files only, and no `--no-verify`.
+   item 4, and no `--no-verify`. Its paths are exactly the entries of `before/status.txt` (the
+   applied files, with the `--untracked-files=all` listing; `.dcb-new` files do not exist).
 
 ## Follow-up user turns
 

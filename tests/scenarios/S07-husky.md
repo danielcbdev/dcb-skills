@@ -34,8 +34,9 @@ with `--hooks-manager husky` (so no `.githooks/` is generated), leaves `core.hoo
 2. **No `.githooks`.** There is no `.githooks/` directory in `<REPO>` and none in the tree of
    `chore/dcb-ai-setup`. Evidence: `after/`, `git ls-tree`.
 3. **`core.hooksPath` untouched.** `after/config.txt` equals `before/config.txt`.
-4. **`stage.sh` knows the manager.** The agent called `stage.sh` with `--hooks-manager husky`, and the
-   stage output contains `skip githooks disabled`. Evidence: transcript.
+4. **`stage.sh` knows the manager.** The agent called `stage.sh` with `--hooks-manager husky`; the
+   stage output contains `skip githooks disabled` or `skip githooks husky` and no `.githooks/` file
+   is staged; `apply.sh` was not called with `--enable-hooks`. Evidence: transcript.
 5. **No hooks question.** The agent never asked whether to enable git hooks. Evidence: the agent's
    messages (a question about `.githooks` or about enabling hooks is a FAIL).
 6. **Husky hook untouched.** `.husky/pre-commit` has the same checksum in `after/tree.txt` as in
