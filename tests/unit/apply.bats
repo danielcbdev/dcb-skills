@@ -1,0 +1,400 @@
+#!/usr/bin/env bats
+
+load ../helpers/common
+
+setup() {
+  make_repo empty
+  copy_skill_tree
+  TMPDIR="$BATS_TEST_TMPDIR/temp dir"
+  mkdir "$TMPDIR"
+  export TMPDIR
+  STAGE="$BATS_TEST_TMPDIR/stage dir"
+  mkdir -p "$STAGE/docs/ai"
+  CONF="$BATS_TEST_TMPDIR/input policy"
+  cp "$BATS_TEST_DIRNAME/../fixtures/policy/valid.conf" "$CONF"
+  cp "$CONF" "$STAGE/docs/ai/policy.conf"
+  printf '%s\n' 'managed docs/ai/policy.conf' > "$STAGE/.dcb-manifest"
+}
+
+artifact() {
+  mkdir -p "$(dirname "$STAGE/$2")"
+  printf '%s\n' "$3" > "$STAGE/$2"
+  printf '%s %s\n' "$1" "$2" >> "$STAGE/.dcb-manifest"
+}
+
+stage_all() {
+  STAGE="$(cd "$REPO" && "$DCB_SH" "$SKILL_COPY/scripts/stage.sh" "$CONF")"
+}
+
+plan() {
+  run_script_copy apply.sh --plan "$STAGE" "$REPO"
+}
+
+apply() {
+  run_script_copy apply.sh "$STAGE" "$REPO" "$@"
+}
+
+block() {
+  printf '# >>> dcb-ai-setup\n%s\n# <<< dcb-ai-setup\n' "$1"
+}
+
+stage_block() {
+  artifact block "$1" placeholder
+  block generated > "$STAGE/$1"
+}
+
+@test "apply_plan_classifies_create_unchanged_merge" {
+  artifact managed Z z
+  artifact managed A a
+  artifact managed B b
+  printf 'old\n' > "$REPO/A"
+  cp "$STAGE/B" "$REPO/B"
+  plan
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' 'merge A' 'unchanged B' 'create Z' 'create docs/ai/policy.conf')" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_plan_classifies_block_and_migrate" {
+  stage_block .gitattributes
+  artifact managed AGENTS.md generated
+  printf 'user\n' > "$REPO/.gitattributes"
+  printf 'user\n' > "$REPO/AGENTS.md"
+  plan
+  [ "$status" -eq 0 ]
+  need 'block .gitattributes'
+  need 'migrate AGENTS.md'
+}
+
+@test "apply_keeps_seed_files" {
+  artifact seed docs/ai/STATUS.md generated
+  mkdir -p "$REPO/docs/ai"
+  printf 'user\n' > "$REPO/docs/ai/STATUS.md"
+  apply
+  [ "$status" -eq 0 ]
+  need 'kept docs/ai/STATUS.md'
+  [ "$(cat "$REPO/docs/ai/STATUS.md")" = user ]
+  [ ! -e "$STAGE/.orig/docs/ai/STATUS.md" ]
+}
+
+@test "apply_block_appends_when_absent" {
+  stage_block .gitattributes
+  printf 'user' > "$REPO/.gitattributes"
+  { printf 'user\n'; block generated; } > "$BATS_TEST_TMPDIR/expected"
+  apply
+  [ "$status" -eq 0 ]
+  need 'block-updated .gitattributes'
+  cmp "$BATS_TEST_TMPDIR/expected" "$REPO/.gitattributes"
+}
+
+@test "apply_block_replaces_existing" {
+  stage_block .gitattributes
+  printf 'first\r\n# >>> dcb-ai-setup\r\nold\r\n# <<< dcb-ai-setup\r\nlast' > "$REPO/.gitattributes"
+  chmod 640 "$REPO/.gitattributes"
+  skip_on_windows 'POSIX permissions and hard links'
+  ln "$REPO/.gitattributes" "$BATS_TEST_TMPDIR/hard link"
+  { printf 'first\r\n'; block generated; printf 'last'; } > "$BATS_TEST_TMPDIR/expected"
+  apply
+  [ "$status" -eq 0 ]
+  cmp "$BATS_TEST_TMPDIR/expected" "$REPO/.gitattributes"
+  cmp "$BATS_TEST_TMPDIR/hard link" "$STAGE/.orig/.gitattributes"
+  [ "$(ls -l "$REPO/.gitattributes" | cut -c 1-10)" = '-rw-r-----' ]
+}
+
+@test "apply_preserves_binary_bytes_outside_markers" {
+  stage_block .cursorignore
+  { printf 'prefix\000\r\n'; block old; printf 'tail\377'; } > "$REPO/.cursorignore"
+  { printf 'prefix\000\r\n'; block generated; printf 'tail\377'; } > "$BATS_TEST_TMPDIR/expected"
+  apply
+  [ "$status" -eq 0 ]
+  cmp "$BATS_TEST_TMPDIR/expected" "$REPO/.cursorignore"
+}
+
+@test "apply_block_duplicate_markers_refused" {
+  stage_block .gitattributes
+  artifact managed A generated
+  { block old; block repeated; } > "$REPO/.gitattributes"
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/A" ]
+  [ ! -e "$REPO/docs/ai/policy.conf" ]
+}
+
+@test "apply_refuses_reversed_unbalanced_and_malformed_blocks" {
+  stage_block .gitattributes
+  for markers in '# <<< dcb-ai-setup' '# >>> dcb-ai-setup'; do
+    printf '%s\n' "$markers" > "$REPO/.gitattributes"
+    apply
+    [ "$status" -eq 1 ]
+  done
+  printf '# <<< dcb-ai-setup\n# >>> dcb-ai-setup\n' > "$REPO/.gitattributes"
+  apply
+  [ "$status" -eq 1 ]
+  rm "$REPO/.gitattributes"
+  printf 'outside\n' >> "$STAGE/.gitattributes"
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/.gitattributes" ]
+}
+
+@test "apply_prepends_cursorignore_block" {
+  stage_block .cursorignore
+  printf '!project-path' > "$REPO/.cursorignore"
+  { block generated; printf '!project-path'; } > "$BATS_TEST_TMPDIR/expected"
+  apply
+  [ "$status" -eq 0 ]
+  cmp "$BATS_TEST_TMPDIR/expected" "$REPO/.cursorignore"
+}
+
+@test "apply_creates_missing" {
+  artifact managed path/new generated
+  chmod +x "$STAGE/path/new"
+  apply
+  [ "$status" -eq 0 ]
+  need 'created path/new'
+  cmp "$STAGE/path/new" "$REPO/path/new"
+  if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* ]]; then
+    [ -x "$REPO/path/new" ]
+  fi
+}
+
+@test "apply_never_overwrites" {
+  artifact managed .claude/settings.json generated
+  mkdir "$REPO/.claude"
+  printf 'user\n' > "$REPO/.claude/settings.json"
+  apply
+  [ "$status" -eq 0 ]
+  [ "$(cat "$REPO/.claude/settings.json")" = user ]
+  need 'proposed .claude/settings.json.dcb-new'
+}
+
+@test "apply_writes_dcb_new_for_merge" {
+  artifact managed B new
+  printf 'old\n' > "$REPO/B"
+  apply
+  [ "$status" -eq 0 ]
+  cmp "$STAGE/B" "$REPO/B.dcb-new"
+}
+
+@test "apply_saves_originals_for_verify" {
+  artifact managed B new
+  artifact managed AGENTS.md new
+  stage_block .gitattributes
+  printf 'old\n' > "$REPO/B"
+  printf 'user\n' > "$REPO/AGENTS.md"
+  printf 'original\n' > "$REPO/.gitattributes"
+  git -C "$REPO" config --local core.hooksPath 'user hooks'
+  apply
+  [ "$status" -eq 0 ]
+  cmp "$REPO/B" "$STAGE/.orig/B"
+  cmp "$REPO/AGENTS.md" "$STAGE/.orig/AGENTS.md"
+  [ "$(cat "$STAGE/.orig/.gitattributes")" = original ]
+  [ "$(cat "$STAGE/.orig/.hookspath")" = 'user hooks' ]
+}
+
+@test "apply_refuses_symlinked_dir" {
+  make_symlink_escape "$REPO"
+  apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe docs/ai/policy.conf' ]
+}
+
+@test "apply_refuses_dotdot" {
+  printf '%s\n' 'managed ../x' >> "$STAGE/.dcb-manifest"
+  apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe ../x' ]
+  [ ! -e "$REPO/docs" ]
+}
+
+@test "apply_writes_nothing_outside_root" {
+  make_fake_home
+  make_symlink_escape "$REPO"
+  printf 'user\n' > "$SYMLINK_OUTSIDE/policy.conf"
+  apply
+  [ "$status" -eq 1 ]
+  [ -z "$(find "$HOME" -mindepth 1 -print)" ]
+  [ "$(cat "$SYMLINK_OUTSIDE/policy.conf")" = user ]
+  [ ! -e "$SYMLINK_OUTSIDE/policy.conf.dcb-new" ]
+}
+
+@test "apply_preflights_all_targets_and_protects_existing_proposals" {
+  artifact managed A new
+  artifact managed Z new
+  printf 'old\n' > "$REPO/Z"
+  printf 'pending\n' > "$REPO/Z.dcb-new"
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/A" ]
+  [ "$(cat "$REPO/Z.dcb-new")" = pending ]
+}
+
+@test "apply_refuses_non_directory_intermediate_and_manifest_case_collisions" {
+  artifact managed Z/child new
+  printf 'file\n' > "$REPO/Z"
+  apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe Z/child' ]
+  rm "$REPO/Z"
+  artifact managed z/other new
+  plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == unsafe\ * ]]
+}
+
+@test "apply_refuses_preexisting_snapshot_before_writing" {
+  mkdir "$STAGE/.orig"
+  printf 'prior\n' > "$STAGE/.orig/.hookspath"
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/docs" ]
+  [ "$(cat "$STAGE/.orig/.hookspath")" = prior ]
+}
+
+@test "apply_refuses_staging_inside_root" {
+  mv "$STAGE" "$REPO/staging"
+  STAGE="$REPO/staging"
+  apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/docs" ]
+}
+
+@test "apply_refuses_staged_policy_secret_targets" {
+  artifact managed private/example.txt generated
+  printf 'secret_path = **/private/example.txt\n' >> "$STAGE/docs/ai/policy.conf"
+  mkdir "$REPO/private"
+  plant_canary "$REPO/private/example.txt"
+  apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe private/example.txt' ]
+  [ ! -e "$STAGE/.orig" ]
+  [ ! -e "$REPO/docs" ]
+}
+
+@test "apply_effective_read_exceptions_respect_explicit_secret_paths" {
+  artifact managed nested/.env.example new
+  mkdir "$REPO/nested"
+  printf 'EXAMPLE=placeholder\n' > "$REPO/nested/.env.example"
+  plan
+  [ "$status" -eq 0 ]
+  need 'merge nested/.env.example'
+  printf 'secret_path = other/.env.example\n' >> "$STAGE/docs/ai/policy.conf"
+  plan
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe nested/.env.example' ]
+}
+
+@test "apply_keeps_effective_global_hooks_path" {
+  git config --file "$GIT_CONFIG_GLOBAL" core.hooksPath 'global hooks'
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [ "$(cat "$STAGE/.orig/.hookspath")" = 'global hooks' ]
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_keeps_default_executable_hook" {
+  printf '#!/bin/sh\nexit 42\n' > "$REPO/.git/hooks/pre-commit"
+  chmod +x "$REPO/.git/hooks/pre-commit"
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_keeps_executable_hook_at_explicit_empty_hooks_path" {
+  git -C "$REPO" config --local core.hooksPath ''
+  printf '#!/bin/sh\nexit 42\n' > "$REPO/pre-push"
+  chmod +x "$REPO/pre-push"
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  lack 'hooks-enabled .githooks'
+  [ -z "$(git -C "$REPO" config --local --get core.hooksPath)" ]
+  [ "$(wc -c < "$STAGE/.orig/.hookspath" | tr -d ' ')" = 1 ]
+}
+
+@test "apply_activates_complete_hooks_with_no_pending_proposals" {
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'hooks-enabled .githooks'
+  [ "$(git -C "$REPO" config --local --get core.hooksPath)" = .githooks ]
+  [ -e "$STAGE/.orig/.hooks-enabled" ]
+  [ ! -s "$STAGE/.orig/.hookspath" ]
+}
+
+@test "apply_does_not_activate_when_any_proposal_is_pending" {
+  stage_all
+  printf 'user\n' > "$REPO/AGENTS.md"
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'proposed AGENTS.md.dcb-new'
+  lack 'hooks-enabled .githooks'
+  ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+@test "apply_second_run_all_unchanged" {
+  stage_all
+  printf 'user rules\n' > "$REPO/.gitattributes"
+  printf 'old\n' > "$REPO/AGENTS.md"
+  apply
+  [ "$status" -eq 0 ]
+  cp "$REPO/AGENTS.md.dcb-new" "$REPO/AGENTS.md"
+  rm "$REPO/AGENTS.md.dcb-new"
+  stage_all
+  plan
+  [ "$status" -eq 0 ]
+  lack_re '^(create|block|merge|migrate|unsafe) '
+  need 'unchanged .gitattributes'
+  need 'keep docs/ai/STATUS.md'
+}
+
+@test "apply_explicit_empty_hooks_path_ignores_unrelated_executables" {
+  git -C "$REPO" config --local core.hooksPath ''
+  printf '#!/bin/sh\nexit 42\n' > "$REPO/task-runner"
+  chmod +x "$REPO/task-runner"
+  stage_all
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'hooks-enabled .githooks'
+}
+
+@test "apply_existing_nonexecutable_generated_hook_prevents_activation" {
+  skip_on_windows 'POSIX executable modes'
+  stage_all
+  mkdir "$REPO/.githooks"
+  cp "$STAGE/.githooks/pre-commit" "$REPO/.githooks/pre-commit"
+  chmod -x "$REPO/.githooks/pre-commit"
+  apply --enable-hooks
+  [ "$status" -eq 0 ]
+  need 'unchanged .githooks/pre-commit'
+  lack 'hooks-enabled .githooks'
+}
+
+@test "apply_runtime_publication_failure_retains_originals" {
+  artifact managed A new
+  artifact managed Z new
+  printf 'old\n' > "$REPO/Z"
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  for cmd in ln link; do
+    printf '#!/bin/sh\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/$cmd"
+    chmod +x "$BATS_TEST_TMPDIR/bin/$cmd"
+  done
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/A" ]
+  [ ! -e "$REPO/Z.dcb-new" ]
+  cmp "$REPO/Z" "$STAGE/.orig/Z"
+}
+
+@test "apply_refuses_case_variant_of_existing_destination" {
+  artifact managed alternate/file new
+  mkdir "$REPO/Alternate"
+  apply
+  [ "$status" -eq 1 ]
+  [ "$output" = 'unsafe alternate/file' ]
+  [ ! -e "$REPO/Alternate/file" ]
+}

@@ -137,7 +137,7 @@ Usage: `sh gen-claude.sh POLICY OUTDIR`, the same for `gen-codex.sh` and `gen-cu
 
 Errors go to stderr as `dcb: error: gen: <reason>` (or the generator's own text). Exit 0 is ok or skip; exit 1 is an error, with nothing written for the failing step.
 
-**Files and ownership** (spec 05): `gen-claude.sh` writes `.claude/settings.json`; `gen-codex.sh` writes `.codex/config.toml` and `.codex/rules/dcb.rules`; `gen-cursor.sh` writes `.cursor/hooks.json` and `.cursorignore`; `gen-githooks.sh` writes the three hooks and three data files under `.githooks/`. `.cursorignore` is class `block` (a delimited block in a user file; merging is the stage step). Every other output is `managed`.
+**Files and ownership** (spec 05): `gen-claude.sh` writes `.claude/settings.json`; `gen-codex.sh` writes `.codex/config.toml` and `.codex/rules/dcb.rules`; `gen-cursor.sh` writes `.cursor/hooks.json` and `.cursorignore`; `gen-githooks.sh` writes the three hooks and three data files under `.githooks/`. `.cursorignore` is class `block` (a delimited block in a user file; apply.sh merges the block). Every other output is `managed`.
 
 **Gap names**, each tied to the `DCB_CAP_*` key it comes from (the name is the key without the agent prefix, lowercased, `_` as `-`):
 

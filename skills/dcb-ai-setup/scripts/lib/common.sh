@@ -210,3 +210,25 @@ dcb_safe_path() {
 }
 
 dcb_safe_path
+
+# dcb_is_artifact_file ROOT REL: 0 for a canonical, safe path whose existing parents are
+# directories and whose leaf is missing or regular. 1 otherwise. ROOT must be a physical
+# directory. This checks the path without reading the leaf and does not reserve metadata names.
+dcb_is_artifact_file() (
+  base="$1"
+  rest="$2"
+  prefix="$1"
+  case $rest in
+    '' | *[!A-Za-z0-9._/-]*) return 1 ;;
+  esac
+  case /$rest/ in
+    *//* | */./*) return 1 ;;
+  esac
+  dcb_is_safe_path "$base" "$rest" || return 1
+  while [ "${rest#*/}" != "$rest" ]; do
+    prefix="$prefix/${rest%%/*}"
+    if [ -e "$prefix" ] && ! [ -d "$prefix" ]; then return 1; fi
+    rest=${rest#*/}
+  done
+  [ ! -e "$prefix/$rest" ] || [ -f "$prefix/$rest" ]
+)
