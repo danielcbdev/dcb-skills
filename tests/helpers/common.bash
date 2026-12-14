@@ -368,3 +368,33 @@ run_with_dirname_trap() {
   cd "$cwd" || return 1
   PATH=":.:$SYS_BIN:/usr/bin:/bin:" run "$sh_abs" "$SKILL_DIR/scripts/$script" "$@" < "${TRAP_STDIN:-/dev/null}"
 }
+
+# copy_skill_tree: copy skills/dcb-ai-setup to $BATS_TEST_TMPDIR/skill copy (path with a space) and
+# set SKILL_COPY to it. Scripts there run against the copy's own lib/ and data/.
+copy_skill_tree() {
+  SKILL_COPY="$BATS_TEST_TMPDIR/skill copy"
+  mkdir -p "$SKILL_COPY" || return 1
+  cp -R "$SKILL_DIR/." "$SKILL_COPY/" || return 1
+  export SKILL_COPY
+}
+
+# set_cap NAME VALUE: in the copy made by copy_skill_tree, set DCB_CAP_<NAME>=VALUE (NAME without
+# the DCB_CAP_ prefix). Fails when the copy has no such line. No sed -i (GNU and BSD differ).
+set_cap() {
+  local f="$SKILL_COPY/scripts/lib/capabilities.sh" tmp
+  grep -q "^DCB_CAP_$1=" "$f" || {
+    echo "set_cap: no such capability: $1" >&2
+    return 1
+  }
+  tmp="$(mktemp "$BATS_TEST_TMPDIR/cap.XXXXXX")" || return 1
+  sed "s/^DCB_CAP_$1=.*/DCB_CAP_$1=$2/" "$f" > "$tmp" || return 1
+  cat "$tmp" > "$f" || return 1
+  grep -q -x "DCB_CAP_$1=$2" "$f"
+}
+
+# run_script_copy <name> [args...]: like run_script, against the copy made by copy_skill_tree.
+run_script_copy() {
+  local name="$1"
+  shift
+  run "$DCB_SH" "$SKILL_COPY/scripts/$name" "$@"
+}

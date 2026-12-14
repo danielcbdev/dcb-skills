@@ -15,8 +15,8 @@
 # hooks.SessionStart: sh docs/ai/hooks/session-start.sh
 #
 # Each kind of entry is gated by a flag of lib/capabilities.sh (DCB_CAP_CLAUDE_*). A gated-off
-# feature is not written and prints "gap claude <flag name, lowercased, _ as ->". The flags may be
-# overridden from the environment (tests): a value set before the script runs wins over the file.
+# feature is not written and prints "gap claude <flag name, lowercased, _ as ->". The flags come only
+# from lib/capabilities.sh: the environment cannot change them (tests edit a copy of the file).
 #
 # Behavior:
 #   - the policy is copied once and validated first; an invalid policy exits 1 and writes nothing;
@@ -50,30 +50,9 @@ export DCB_LIB
 # shellcheck disable=SC1091
 . "$DCB_LIB/policy.sh"
 
-# Environment overrides of the capability flags survive the assignments of capabilities.sh.
-_o_exact=${DCB_CAP_CLAUDE_BASH_DENY_EXACT:-}
-_o_args=${DCB_CAP_CLAUDE_BASH_DENY_ARGS:-}
-_o_mid=${DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD:-}
-_o_read=${DCB_CAP_CLAUDE_READ_DENY:-}
-_o_ask=${DCB_CAP_CLAUDE_ASK_EDIT:-}
-_o_hook=${DCB_CAP_CLAUDE_SESSIONSTART_HOOK:-}
 # shellcheck source=lib/capabilities.sh
 # shellcheck disable=SC1091
 . "$DCB_LIB/capabilities.sh"
-[ -z "$_o_exact" ] || DCB_CAP_CLAUDE_BASH_DENY_EXACT=$_o_exact
-[ -z "$_o_args" ] || DCB_CAP_CLAUDE_BASH_DENY_ARGS=$_o_args
-[ -z "$_o_mid" ] || DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD=$_o_mid
-[ -z "$_o_read" ] || DCB_CAP_CLAUDE_READ_DENY=$_o_read
-[ -z "$_o_ask" ] || DCB_CAP_CLAUDE_ASK_EDIT=$_o_ask
-[ -z "$_o_hook" ] || DCB_CAP_CLAUDE_SESSIONSTART_HOOK=$_o_hook
-for _v in "$DCB_CAP_CLAUDE_BASH_DENY_EXACT" "$DCB_CAP_CLAUDE_BASH_DENY_ARGS" \
-  "$DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD" "$DCB_CAP_CLAUDE_READ_DENY" \
-  "$DCB_CAP_CLAUDE_ASK_EDIT" "$DCB_CAP_CLAUDE_SESSIONSTART_HOOK"; do
-  case $_v in
-    yes | no) ;;
-    *) dcb_die "gen-claude: capability flags must be yes or no" ;;
-  esac
-done
 
 LC_ALL=C
 export LC_ALL
@@ -83,10 +62,27 @@ if [ "$#" -ne 2 ]; then
 fi
 policy=$1
 outdir=$2
+# A leading "-" must not read as an option, and trailing slashes must not hide a symlink from the
+# -L test below ("/" itself stays).
+case $outdir in
+  /*) ;;
+  *) outdir=./$outdir ;;
+esac
+while :; do
+  case $outdir in
+    ?*/) outdir=${outdir%/} ;;
+    *) break ;;
+  esac
+done
 
 tmp=$(dcb_tmpdir) || exit 1
-out_tmp=""
-trap 'rm -rf "$tmp"; if [ -n "$out_tmp" ]; then rm -f "$out_tmp"; fi' EXIT
+case $tmp in
+  /*) ;;
+  *) tmp=$PWD/$tmp ;;
+esac
+made_dir=0
+finished=0
+trap 'rm -rf "$tmp"; if [ "$made_dir" -eq 1 ] && [ "$finished" -eq 0 ]; then rmdir "$outdir/.claude" 2> /dev/null || :; fi' EXIT
 trap 'exit 1' HUP INT TERM
 
 # The policy is copied once; the copy is what gets validated and read (no TOCTOU).
@@ -115,6 +111,13 @@ add_deny() {
   printf '%s\n' "$_e" >> "$tmp/deny.raw"
 }
 
+flags_file="$script_dir/data/claude-midwildcard-flags.txt"
+if [ "$DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD" = yes ]; then
+  if [ ! -f "$flags_file" ] || [ ! -r "$flags_file" ]; then
+    dcb_die "gen-claude: cannot read data/claude-midwildcard-flags.txt"
+  fi
+fi
+
 : > "$tmp/deny.raw"
 gaps=""
 dcb_policy_list "$pc" forbid_command > "$tmp/cmds" || exit 1
@@ -128,9 +131,10 @@ while IFS= read -r c || [ -n "$c" ]; do
         _flag=${c##* }
         _base=${c% *}
         # The fixed flags live in data/claude-midwildcard-flags.txt (one per line, whole-line match).
-        if grep -q -x -F -e "$_flag" "$DCB_LIB/../data/claude-midwildcard-flags.txt"; then
-          add_deny "Bash($_base * $_flag*)"
-        fi
+        _rc=0
+        grep -q -x -F -e "$_flag" "$flags_file" || _rc=$?
+        if [ "$_rc" -gt 1 ]; then dcb_die "gen-claude: cannot read data/claude-midwildcard-flags.txt"; fi
+        if [ "$_rc" -eq 0 ]; then add_deny "Bash($_base * $_flag*)"; fi
         ;;
     esac
   fi
@@ -213,14 +217,29 @@ EOF_ASK
   printf '}\n'
 } > "$tmp/settings.json" || exit 1
 
+if [ ! -e "$outdir/.claude" ]; then made_dir=1; fi
 mkdir -p "$outdir/.claude" || dcb_die "gen-claude: cannot create .claude"
 # Checked again now that the directory exists: no component may be a symlink.
 dcb_is_safe_path "$outdir" .claude/settings.json || dcb_die "gen-claude: unsafe output path .claude/settings.json"
-out_tmp=$(mktemp "$outdir/.claude/.settings.json.XXXXXX") || dcb_die "gen-claude: cannot write in .claude"
-cat "$tmp/settings.json" > "$out_tmp" || dcb_die "gen-claude: cannot write .claude/settings.json"
-chmod 0644 "$out_tmp" || dcb_die "gen-claude: cannot set the mode of .claude/settings.json"
-mv -f "$out_tmp" "$outdir/.claude/settings.json" || dcb_die "gen-claude: cannot write .claude/settings.json"
-out_tmp=""
+want=$(cd "$outdir" && pwd -P) || dcb_die "gen-claude: cannot enter OUTDIR"
+want=${want%/}
+# Write from inside .claude with relative names: the directory entered must be the one just
+# checked (no component swapped for a symlink in between), and the file replaced must be regular.
+(
+  t=""
+  trap 'if [ -n "$t" ]; then rm -f "$t"; fi' EXIT
+  cd "$outdir/.claude" || exit 1
+  [ "$(pwd -P)" = "$want/.claude" ] || exit 1
+  if [ -e settings.json ] || [ -L settings.json ]; then
+    if [ -L settings.json ] || [ ! -f settings.json ]; then exit 1; fi
+  fi
+  t=$(mktemp ./.settings.json.XXXXXX) || exit 1
+  cat "$tmp/settings.json" > "$t" || exit 1
+  chmod 0644 "$t" || exit 1
+  mv -f "$t" ./settings.json || exit 1
+  t=""
+) || dcb_die "gen-claude: cannot write .claude/settings.json"
+finished=1
 
 printf 'wrote .claude/settings.json\n'
 for _g in $gaps; do

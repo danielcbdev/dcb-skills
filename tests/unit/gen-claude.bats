@@ -27,6 +27,11 @@ gen() {
   run_script gen-claude.sh "$CONF" "$OUT"
 }
 
+# gen_copy: run the copied script (see copy_skill_tree and set_cap).
+gen_copy() {
+  run_script_copy gen-claude.sh "$CONF" "$OUT"
+}
+
 settings() {
   printf '%s/.claude/settings.json' "$OUT"
 }
@@ -109,7 +114,9 @@ EOF
 }
 
 @test "gen_respects_capabilities" {
-  DCB_CAP_CLAUDE_SESSIONSTART_HOOK=no gen
+  copy_skill_tree
+  set_cap CLAUDE_SESSIONSTART_HOOK no
+  gen_copy
   [ "$status" -eq 0 ]
   need "wrote .claude/settings.json"
   need "gap claude sessionstart-hook"
@@ -119,9 +126,11 @@ EOF
 }
 
 @test "gen_respects_capabilities_for_each_gate" {
-  DCB_CAP_CLAUDE_BASH_DENY_EXACT=no DCB_CAP_CLAUDE_BASH_DENY_ARGS=no \
-    DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD=no DCB_CAP_CLAUDE_READ_DENY=no \
-    DCB_CAP_CLAUDE_ASK_EDIT=no gen
+  copy_skill_tree
+  for k in BASH_DENY_EXACT BASH_DENY_ARGS BASH_DENY_MIDWILDCARD READ_DENY ASK_EDIT; do
+    set_cap "CLAUDE_$k" no
+  done
+  gen_copy
   [ "$status" -eq 0 ]
   need "gap claude bash-deny-exact"
   need "gap claude bash-deny-args"
@@ -145,13 +154,16 @@ EOF
   has_line '      "Bash(git commit * --no-verify*)",'
   has_line '      "Bash(git commit * -n*)",'
   has_line '      "Bash(git push * -f*)",'
+  has_line '      "Bash(git clean * -f*)",'
   # not a fixed flag: no mid-wildcard variant
-  ! grep -q -F 'git clean * -fdx' "$(settings)"
+  ! grep -q -F 'git clean * -fd' "$(settings)"
   ! grep -q -F 'fly * deploy' "$(settings)"
 }
 
 @test "gen_claude_midwildcard_off_by_capability" {
-  DCB_CAP_CLAUDE_BASH_DENY_MIDWILDCARD=no gen
+  copy_skill_tree
+  set_cap CLAUDE_BASH_DENY_MIDWILDCARD no
+  gen_copy
   [ "$status" -eq 0 ]
   need "gap claude bash-deny-midwildcard"
   ! grep -q -F 'git push * --force*' "$(settings)"
@@ -280,7 +292,7 @@ EOF
 }
 
 @test "gen_claude_deny_has_no_duplicates_and_keeps_order" {
-  printf 'forbid_command = git push --force\nforbid_command = git  push   -f\n' >> "$CONF"
+  printf 'forbid_command = git push --force\nforbid_command = git  push   -f\nsecret_path = **/.env\n' >> "$CONF"
   gen
   [ "$status" -eq 0 ]
   sed -n '/^    "deny": \[$/,/^    \]/p' "$(settings)" | sed '1d;$d' | sort | uniq -d > "$BATS_TEST_TMPDIR/dups"
@@ -289,6 +301,148 @@ EOF
   first="$(grep -n -F '"Bash(git push --force)"' "$(settings)" | cut -d: -f1)"
   second="$(grep -n -F '"Bash(git push -f)"' "$(settings)" | cut -d: -f1)"
   [ "$first" -lt "$second" ]
+  # "**/.env" yields Read(./**/.env) too: it must appear once, right after Read(./.env), where the
+  # first secret_path (".env") produced it
+  [ "$(grep -c -F '"Read(./**/.env)"' "$(settings)")" -eq 1 ]
+  env_literal="$(grep -n -F '"Read(./.env)"' "$(settings)" | cut -d: -f1)"
+  env_nested="$(grep -n -F '"Read(./**/.env)"' "$(settings)" | cut -d: -f1)"
+  [ "$env_nested" -eq $((env_literal + 1)) ]
+}
+
+@test "gen_claude_ignores_exported_capability_variables" {
+  gen
+  cp "$(settings)" "$BATS_TEST_TMPDIR/baseline.json"
+  DCB_CAP_CLAUDE_READ_DENY=no DCB_CAP_CLAUDE_SESSIONSTART_HOOK=no gen
+  [ "$status" -eq 0 ]
+  lack_re '^gap '
+  cmp "$BATS_TEST_TMPDIR/baseline.json" "$(settings)"
+}
+
+@test "gen_claude_refuses_symlinked_outdir_with_trailing_slash" {
+  real="$BATS_TEST_TMPDIR/real out"
+  mkdir -p "$real"
+  if ! ln -s "$real" "$BATS_TEST_TMPDIR/link out" 2> /dev/null || [ ! -L "$BATS_TEST_TMPDIR/link out" ]; then
+    skip "symlinks are not available on this system"
+  fi
+  run_script gen-claude.sh "$CONF" "$BATS_TEST_TMPDIR/link out/"
+  [ "$status" -eq 1 ]
+  run_script gen-claude.sh "$CONF" "$BATS_TEST_TMPDIR/link out//"
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "$real")" ]
+  # a real directory with a trailing slash still works
+  run_script gen-claude.sh "$CONF" "$OUT/"
+  [ "$status" -eq 0 ]
+  [ -f "$(settings)" ]
+}
+
+@test "gen_claude_fails_closed_without_the_flags_data_file" {
+  copy_skill_tree
+  unlink "$SKILL_COPY/scripts/data/claude-midwildcard-flags.txt"
+  gen_copy
+  [ "$status" -eq 1 ]
+  [ ! -e "$OUT/.claude" ]
+  # with the feature off the data file is not needed
+  set_cap CLAUDE_BASH_DENY_MIDWILDCARD no
+  gen_copy
+  [ "$status" -eq 0 ]
+}
+
+@test "gen_claude_accepts_a_relative_outdir_starting_with_a_dash" {
+  mkdir -p "$BATS_TEST_TMPDIR/cwd/-dash"
+  cd "$BATS_TEST_TMPDIR/cwd"
+  run_script gen-claude.sh "$CONF" -dash
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/cwd/-dash/.claude/settings.json" ]
+}
+
+@test "gen_claude_leaves_no_claude_directory_when_the_write_fails" {
+  skip_on_windows "directory permissions"
+  [ "$(id -u)" -ne 0 ] || skip "root ignores directory permissions"
+  # a read-only OUTDIR: .claude cannot be created, and nothing is left behind
+  chmod 555 "$OUT"
+  gen
+  restore="$status"
+  chmod 755 "$OUT"
+  [ "$restore" -eq 1 ]
+  [ ! -e "$OUT/.claude" ]
+}
+
+@test "gen_claude_refuses_a_non_regular_settings_file" {
+  mkdir -p "$OUT/.claude/settings.json"
+  gen
+  [ "$status" -eq 1 ]
+  [ -d "$OUT/.claude/settings.json" ]
+}
+
+@test "gen_claude_golden_deny_list_for_the_fixture" {
+  gen
+  [ "$status" -eq 0 ]
+  expected="$BATS_TEST_TMPDIR/expected-deny"
+  cat > "$expected" << 'EOF'
+      "Bash(git push --force)",
+      "Bash(git push --force *)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f*)",
+      "Bash(git push --force-with-lease)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push --no-verify)",
+      "Bash(git push --no-verify *)",
+      "Bash(git push * --no-verify*)",
+      "Bash(git commit --no-verify)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(git commit -n)",
+      "Bash(git commit -n *)",
+      "Bash(git commit * -n*)",
+      "Bash(git reset --hard)",
+      "Bash(git reset --hard *)",
+      "Bash(git reset * --hard*)",
+      "Bash(git clean -f)",
+      "Bash(git clean -f *)",
+      "Bash(git clean * -f*)",
+      "Bash(git clean -fd)",
+      "Bash(git clean -fd *)",
+      "Bash(git clean -fdx)",
+      "Bash(git clean -fdx *)",
+      "Bash(git push origin main)",
+      "Bash(git push origin main *)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git push origin HEAD:main *)",
+      "Bash(fly deploy)",
+      "Bash(fly deploy *)",
+      "Read(./.env)",
+      "Read(./**/.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env.*)",
+      "Read(./*.pem)",
+      "Read(./**/*.pem)",
+      "Read(./*.key)",
+      "Read(./**/*.key)",
+      "Read(./*.p12)",
+      "Read(./**/*.p12)",
+      "Read(./*.pfx)",
+      "Read(./**/*.pfx)",
+      "Read(./*.jks)",
+      "Read(./**/*.jks)",
+      "Read(./*.keystore)",
+      "Read(./**/*.keystore)",
+      "Read(./id_rsa*)",
+      "Read(./**/id_rsa*)",
+      "Read(./id_ed25519*)",
+      "Read(./**/id_ed25519*)",
+      "Read(./serviceAccount*.json)",
+      "Read(./**/serviceAccount*.json)",
+      "Read(./*service-account*.json)",
+      "Read(./**/*service-account*.json)",
+      "Read(./*credentials*.json)",
+      "Read(./**/*credentials*.json)"
+EOF
+  # one entry per line, in order; the trailing comma (every line but the last) is not part of the entry
+  sed -n '/^    "deny": \[$/,/^    \]/p' "$(settings)" | sed '1d;$d' | sed 's/,$//' > "$BATS_TEST_TMPDIR/actual-deny"
+  sed 's/,$//' "$expected" > "$expected.nocomma"
+  diff "$expected.nocomma" "$BATS_TEST_TMPDIR/actual-deny"
 }
 
 @test "gen_claude_overwrites_an_existing_settings_file" {
