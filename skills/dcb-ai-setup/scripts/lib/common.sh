@@ -1,7 +1,8 @@
 # shellcheck shell=sh
 # Shared helpers for dcb-ai-setup scripts. POSIX sh. Source with: . "$DCB_LIB/common.sh"
 #
-# Sourcing only defines functions: no options are set and nothing is executed.
+# Sourcing defines functions and runs exactly one thing: dcb_safe_path (see "PATH hardening"
+# below), which rewrites PATH. No shell option is set and nothing else is executed.
 # The escaping and path-safety functions are security controls (format injection,
 # symlink, dotdot and .git writes): do not weaken them without updating the spec and tests.
 #

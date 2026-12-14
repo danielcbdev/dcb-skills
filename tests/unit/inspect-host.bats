@@ -283,3 +283,11 @@ stub_bin() {
   [ ! -e "$DIRNAME_SENTINEL" ]
   printf "%s\n" "$output" | grep -q -E "^host\.os="
 }
+
+@test "host_runs_from_a_relative_path_with_cdpath_set" {
+  make_fake_home
+  cd "$SKILL_DIR"
+  CDPATH="/nonexistent:." run "$DCB_SH" scripts/inspect-host.sh
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -q -E '^host\.os='
+}

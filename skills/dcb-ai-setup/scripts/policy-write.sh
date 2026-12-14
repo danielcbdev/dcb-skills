@@ -36,6 +36,11 @@ case $0 in
   */*) _d=${0%/*} ;;
   *) _d=. ;;
 esac
+# A relative directory gets "./" so cd never consults CDPATH (which would also print the path).
+case $_d in
+  /*) ;;
+  *) _d=./$_d ;;
+esac
 script_dir=$(cd -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 export DCB_LIB

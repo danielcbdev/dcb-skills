@@ -14,7 +14,7 @@
 #   host.credential*        ids from data/host-credentials.txt whose file or directory exists
 #   host.posture*           codex.approval_policy=V, codex.sandbox_mode=V, claude.defaultMode=V,
 #                           claude.bypassPermissions=present, cursor.approvalMode=V
-#   warning*                "<high|medium> <id> <one-line message>"
+#   warning*                "<high|medium|info> <id> <one-line message>"
 #
 # Exit: 0 even with no agent or credential; 1 with "dcb: error: ..." on stderr when HOME is unset
 # or the data file is missing. Environment: HOME (required), APPDATA, CODEX_HOME, DCB_UNAME
@@ -46,12 +46,20 @@ case $0 in
   */*) _d=${0%/*} ;;
   *) _d=. ;;
 esac
+# A relative directory gets "./" so cd never consults CDPATH (which would also print the path).
+case $_d in
+  /*) ;;
+  *) _d=./$_d ;;
+esac
 script_dir=$(cd -- "$_d" && pwd -P)
 DCB_LIB="$script_dir/lib"
 export DCB_LIB
 # shellcheck source=lib/common.sh
 # shellcheck disable=SC1091
 . "$DCB_LIB/common.sh"
+
+LC_ALL=C
+export LC_ALL
 
 data_file="$script_dir/data/host-credentials.txt"
 [ -f "$data_file" ] || dcb_die "missing data file: $data_file"

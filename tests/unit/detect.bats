@@ -850,3 +850,12 @@ make_embedded_bare() {
   [ "$status" -eq 0 ]
   need "repo.root=$(cd "$REPO" && pwd -P)"
 }
+
+@test "detect_runs_from_a_relative_path_with_cdpath_set" {
+  make_repo node-vercel
+  cd "$SKILL_DIR"
+  CDPATH="/nonexistent:." run "$DCB_SH" scripts/detect.sh "$REPO"
+  [ "$status" -eq 0 ]
+  need "stack=node"
+  lack_re "^$SKILL_DIR"
+}
