@@ -63,7 +63,7 @@ strict_json_line() {
   need "[dcb] next step: Run the migration dry run, then open the PR."
   need "[dcb] status:"
   need "| develop | in-progress | 2026-01-01 | dry run | docs/ai/work/develop.md |"
-  need '[dcb] follow "Every session" in AGENTS.md.'
+  need '[dcb] follow section 3 of AGENTS.md before acting.'
   # The section stops at the next heading.
   lack_re 'Open questions|^none$'
 }
@@ -73,7 +73,7 @@ strict_json_line() {
   hook
   [ "$status" -eq 0 ]
   need "[dcb] branch: develop"
-  need '[dcb] follow "Every session" in AGENTS.md.'
+  need '[dcb] follow section 3 of AGENTS.md before acting.'
   lack_re 'next step|status:'
 }
 
@@ -93,7 +93,13 @@ strict_json_line() {
 # a sed unescape that counts every escape as one byte).
 decoded_size() {
   if command -v jq > /dev/null 2>&1; then
-    printf '%s\n' "$1" | jq -j .additional_context | wc -c | tr -d ' '
+    # utf8bytelength (jq >= 1.6) counts bytes without printing them; native jq.exe on Windows
+    # writes LF as CRLF, so the fallback strips CR (the test content holds none).
+    if printf '' | jq -n '"a" | utf8bytelength' > /dev/null 2>&1; then
+      printf '%s\n' "$1" | jq '.additional_context | utf8bytelength' | tr -d '\r\n'
+    else
+      printf '%s\n' "$1" | jq -j .additional_context | tr -d '\r' | wc -c | tr -d ' '
+    fi
   elif command -v python3 > /dev/null 2>&1; then
     printf '%s\n' "$1" | python3 -c 'import json,sys; sys.stdout.write(str(len(json.loads(sys.stdin.buffer.read().decode("utf-8"))["additional_context"].encode("utf-8"))))'
   else
@@ -111,7 +117,7 @@ long_row() {
 }
 
 @test "session_start_output_capped_4kb" {
-  local follow='[dcb] follow "Every session" in AGENTS.md.' size
+  local follow='[dcb] follow section 3 of AGENTS.md before acting.' size
   make_repo empty
   seed_docs
   # One 8 KB row: well within the 40-row cap, so only the byte cap can bound the output.
@@ -129,7 +135,7 @@ long_row() {
 }
 
 @test "session_start_long_next_step_line_is_capped_and_follow_line_survives" {
-  local follow='[dcb] follow "Every session" in AGENTS.md.'
+  local follow='[dcb] follow section 3 of AGENTS.md before acting.'
   make_repo empty
   mkdir -p "$REPO/docs/ai/work"
   { printf '## Next step (exact)\n'; awk 'BEGIN { for (i = 0; i < 9000; i++) printf "n"; printf "\n" }'; } > "$REPO/docs/ai/work/develop.md"
@@ -152,7 +158,7 @@ long_row() {
   [ "$status" -eq 0 ]
   # 1 header + 1 separator + 1 seeded + 60 added = 63 rows; 40 shown.
   need "[dcb] (23 more rows omitted)"
-  need '[dcb] follow "Every session" in AGENTS.md.'
+  need '[dcb] follow section 3 of AGENTS.md before acting.'
   lack "| row-59 | s | d | n | f |"
 }
 
@@ -210,24 +216,26 @@ long_row() {
   [ "$status" -eq 0 ]
   need "[dcb] branch: (detached)"
   lack_re 'next step'
-  need '[dcb] follow "Every session" in AGENTS.md.'
+  need '[dcb] follow section 3 of AGENTS.md before acting.'
 }
 
 @test "session_start_json_mode" {
   local want
   make_repo empty
   seed_docs
-  # A quote, a backslash, a tab and control bytes in STATUS.md must come out as valid JSON.
+  # A quote, a backslash, a tab and control bytes in STATUS.md must come out as valid JSON (the
+  # control bytes stripped).
   printf '| q"uote | back\\slash | tab\there | ctl\001\037x | f |\n' >> "$REPO/docs/ai/STATUS.md"
   hook_stdout --json
   [ "$status" -eq 0 ]
   strict_json_line "$output"
-  case "$output" in *'\u0001'*) ;; *) return 1 ;; esac
-  case "$output" in *'\u001f'*) ;; *) return 1 ;; esac
+  # Control bytes are stripped before the escape, as in plain mode.
+  case "$output" in *'\u0001'* | *'\u001f'*) return 1 ;; esac
+  case "$output" in *'| ctlx |'*) ;; *) return 1 ;; esac
   case "$output" in *'\t'*) ;; *) return 1 ;; esac
   if command -v jq > /dev/null 2>&1; then
     printf '%s\n' "$output" | jq -e .additional_context > /dev/null
-    want="$(printf '%s\n' "$output" | jq -r .additional_context)"
+    want="$(printf '%s\n' "$output" | jq -r .additional_context | tr -d '\r')"
     case "$want" in *'[dcb] branch: develop'*) ;; *) return 1 ;; esac
     case "$want" in *'| q"uote | back\slash | tab'*) ;; *) return 1 ;; esac
     case "$want" in *'[dcb] next step: Run the migration dry run'*) ;; *) return 1 ;; esac
@@ -288,8 +296,36 @@ check_utf8_json() {
   hook_stdout --json
   check_utf8_json "$output"
   if command -v jq > /dev/null 2>&1; then
-    printf '%s\n' "$output" | jq -r .additional_context | grep -q -F "$(printf '| a\303\251 \342\202\254 \360\237\230\200 |')"
+    printf '%s\n' "$output" | jq -r .additional_context | tr -d '\r' | grep -q -F "$(printf '| a\303\251 \342\202\254 \360\237\230\200 |')"
   fi
+}
+
+@test "session_start_json_strips_control_bytes_and_bounds_raw_size" {
+  local i raw
+  make_repo empty
+  seed_docs
+  # Rows of control bytes (each would escape to six bytes) and of quote-backslash pairs (two
+  # bytes each): stripping the controls first bounds the raw JSON to about twice the text.
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    printf '| c\001\002\003\004\005\006\007\010\013\014\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177 |\n' >> "$REPO/docs/ai/STATUS.md"
+  done
+  long_row 3000 '"\\' >> "$REPO/docs/ai/STATUS.md"
+  hook_stdout --json
+  [ "$status" -eq 0 ]
+  strict_json_line "$output"
+  raw="$(printf '%s\n' "$output" | wc -c | tr -d ' ')"
+  [ "$raw" -le 8448 ]
+  case "$output" in *'\u00'*) echo "control byte escape left in: $output" >&2; return 1 ;; esac
+  check_utf8_json "$output"
+}
+
+@test "session_start_follow_line_is_language_neutral" {
+  local want='[dcb] follow section 3 of AGENTS.md before acting.'
+  make_repo empty
+  hook_stdout
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "$want" ]
+  hook_stdout --json
+  case "$output" in *"$want"*) ;; *) return 1 ;; esac
 }
 
 @test "slug_matches_dcb_slug" {
