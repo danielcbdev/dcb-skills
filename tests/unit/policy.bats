@@ -756,6 +756,34 @@ rep_chars() {
   fi
 }
 
+@test "policy_rejects_unicode_format_controls_in_free_text" {
+  for bytes in '\330\234' '\341\240\216' '\342\200\213' '\342\200\214' '\342\200\215' '\342\200\216' '\342\200\217' \
+      '\342\200\252' '\342\200\253' '\342\200\254' '\342\200\255' '\342\200\256' \
+      '\342\201\240' '\342\201\241' '\342\201\242' '\342\201\243' '\342\201\244' \
+      '\342\201\246' '\342\201\247' '\342\201\250' '\342\201\251' '\357\273\277'; do
+    control="$(printf '%b' "$bytes")"
+    for key in owner production forbid_rule; do
+      new_conf
+      conf_set "$key" "$key = a${control}b"
+      validate "$CONF"
+      [ "$status" -eq 1 ]
+      has_line "policy.conf:$(last_line_no): Unicode format control in $key"
+    done
+  done
+}
+
+@test "policy_preserves_printable_unicode_in_free_text" {
+  printable="$(printf 'Revis\303\243o \342\202\254')"
+  for key in owner production forbid_rule; do
+    new_conf
+    conf_set "$key" "$key = $printable"
+    validate "$CONF"
+    [ "$status" -eq 0 ]
+    pol dcb_policy_get "$CONF" "$key"
+    [ "$output" = "$printable" ]
+  done
+}
+
 # Injection-gate tables: every character of the spec 04 forbidden list (plus a non-ASCII byte).
 FORBIDDEN_CHARS=('"' '`' '$' ';' '|' '&' '<' '>' '\' '*' '?' '(' ')' '{' '}' '[' ']' '!' '#' "'" 'é')
 

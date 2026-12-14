@@ -11,7 +11,7 @@
 #                                 one per line, minus every exception an explicit secret_path
 #                                 names (equal to it or ending in "/<exception>"), mode 0644
 # The hooks read the data files at run time; activation (git config core.hooksPath .githooks) is
-# the stage script's job, not the generator's.
+# handled by apply.sh after the generated hooks are in place.
 #
 # Behavior:
 #   - the policy is copied once and validated first; an invalid policy exits 1 and writes nothing;

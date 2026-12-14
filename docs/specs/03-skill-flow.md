@@ -70,6 +70,8 @@ Conditional question: **git hooks** (only if no hook manager exists; default yes
 
 The agent passes the answers as `key=value` lines to `policy-write.sh`, which adds the fixed base, orders keys, writes `policy.conf` to a temporary file and validates it (the agent never writes the policy by hand). With a valid `policy.conf`, `stage.sh` creates a temporary directory (`mktemp -d`) and generates **the complete tree** there, as it would look in an empty repository: renders templates (`render.sh`) and runs generators (`gen-*.sh`). Nothing touches the repository. Output: staging path.
 
+`stage.sh` refuses a temporary parent inside the Git worktree containing its working directory. When invoking it from elsewhere, the caller must ensure that `TMPDIR` (or the default `/tmp`) resolves outside the target project.
+
 ## 6. Proposal [script + agent]
 
 `apply.sh --plan STAGING ROOT` compares staging with the repository and classifies each file:
