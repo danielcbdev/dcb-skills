@@ -184,6 +184,11 @@ dcb_policy_validate() {
         t = v
         gsub(re_cont, "", t)
         if (length(t) > 80) err(n, "owner longer than 80 characters")
+      } else if (k == "production" || k == "forbid_rule") {
+        # Characters, not bytes: continuation bytes (0x80-0xBF) are not counted.
+        t = v
+        gsub(re_cont, "", t)
+        if (length(t) > 120) err(n, k " value longer than 120 characters")
       } else if (k == "team") {
         if (v != "solo" && v != "team") err(n, "invalid team (expected solo or team)")
       } else if (k == "mode") {
@@ -250,6 +255,7 @@ dcb_policy_validate() {
       } else {
         if ((k SUBSEP v) in seen) { warn(NR, "duplicate value " q v q " for " q k q); next }
         seen[k SUBSEP v] = 1
+        if ((k == "production" || k == "forbid_rule") && ++nfree[k] == 11) err(NR, "more than 10 " k " values")
       }
       check(k, v, NR)
       if (k == "integration_branch" || k == "protected_branch") {

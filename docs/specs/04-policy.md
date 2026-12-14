@@ -52,9 +52,9 @@ agent = cursor
 | `verify` | scalar | no | command charset | Definition of done |
 | `integration_branch` | scalar | yes | valid branch name (`git check-ref-format --branch`), characters `A-Za-z0-9._/-` only, not `@`, not starting with `-` | Where work is merged |
 | `protected_branch` | list | yes (≥1) | valid branch name (same rules), different from integration | Where agents never write |
-| `production` | list | no | free text | Describes production (documents only) |
+| `production` | list | no | free text, ≤ 10 values, each ≤ 120 chars | Describes production (documents only) |
 | `forbid_command` | list | yes (⊇ fixed base) | command charset | Generates native blocks |
-| `forbid_rule` | list | no | free text | Written rule only (no technical block) |
+| `forbid_rule` | list | no | free text, ≤ 10 values, each ≤ 120 chars | Written rule only (no technical block) |
 | `secret_path` | list | yes (⊇ fixed base) | path charset | Read and commit blocks |
 | `allow_missing_base` | list | no | exact fixed-base item | Base removal confirmed by the user; becomes a permanent warning in the report |
 | `git_hooks` | scalar | yes | `yes` \| `no` | Generates `.githooks/` |
@@ -66,7 +66,7 @@ agent = cursor
 |---|---|---|
 | **command** (`verify`, `forbid_command`) | ASCII letters, digits, space, and `- _ . / : = @ + , %` | No quotes, backticks, `$`, `;`, `\|`, `&`, `<`, `>`, `\`, `*`, `?`, `(`, `)`, `{`, `}`, `[`, `]`, `!`, `#`, `'`, `"`: no value can close a JSON/TOML string, open a subshell or become an unexpected wildcard. Tokens are separated by one or more spaces; generators normalize to one space. |
 | **path** (`secret_path`) | ASCII letters, digits and `- _ . / *` | Simple glob. No `..`, no leading `/` (always relative to the root), no `//`. |
-| **free text** (`owner`, `production`, `forbid_rule`) | any printable UTF-8 | Goes only into Markdown documents, escaped by the renderer. Never enters JSON/TOML/Starlark/sh. |
+| **free text** (`owner`, `production`, `forbid_rule`) | any printable UTF-8; `owner` ≤ 80 characters, each `production` and `forbid_rule` value ≤ 120 characters (characters, not bytes), at most 10 values each (exact duplicates, which are ignored, do not count) | Goes only into Markdown documents, escaped by the renderer. Never enters JSON/TOML/Starlark/sh. Over the limit ⇒ error `<key> value longer than 120 characters` or `more than 10 <key> values`. |
 
 If the user needs a command outside the charset (e.g. with quotes), the skill explains that it cannot become a technical block and offers to record it as `forbid_rule`.
 

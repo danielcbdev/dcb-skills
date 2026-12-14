@@ -257,7 +257,7 @@ has() {
 
 @test "policy_rejects_long_line" {
   new_conf
-  printf 'forbid_rule = %0499d\n' 0 >> "$CONF"
+  printf 'secret_path = %0499d\n' 0 >> "$CONF"
   validate "$CONF"
   [ "$status" -eq 1 ]
   has 'line longer than 512 bytes'
@@ -265,7 +265,7 @@ has() {
 
 @test "policy_accepts_line_of_512_bytes" {
   new_conf
-  printf 'forbid_rule = %0498d\n' 0 >> "$CONF"
+  printf 'secret_path = %0498d\n' 0 >> "$CONF"
   [ "$(tail -n 1 "$CONF" | wc -c | tr -d ' ')" -eq 513 ]
   validate "$CONF"
   [ "$status" -eq 0 ]
@@ -417,6 +417,99 @@ has() {
   validate "$CONF"
   [ "$status" -eq 1 ]
   has 'owner longer than 80 characters'
+}
+
+# rep_chars <char> <n>: print <char> repeated <n> times (the char may be multibyte), no newline.
+rep_chars() {
+  local _i=0 _s=""
+  while [ "$_i" -lt "$2" ]; do
+    _s="$_s$1"
+    _i=$((_i + 1))
+  done
+  printf '%s' "$_s"
+}
+
+@test "policy_rejects_eleven_production_values" {
+  new_conf
+  # The fixture holds 2 production values; 8 more make 10 (valid), one more makes 11.
+  _i=1
+  while [ "$_i" -le 8 ]; do
+    conf_add "production = extra $_i"
+    _i=$((_i + 1))
+  done
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_add "production = extra 9"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'more than 10 production values'
+}
+
+@test "policy_rejects_eleven_forbid_rule_values" {
+  new_conf
+  _i=1
+  while [ "$_i" -le 9 ]; do
+    conf_add "forbid_rule = rule $_i"
+    _i=$((_i + 1))
+  done
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_add "forbid_rule = rule 10"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'more than 10 forbid_rule values'
+}
+
+@test "policy_duplicate_values_do_not_count_toward_the_limit" {
+  new_conf
+  _i=1
+  while [ "$_i" -le 8 ]; do
+    conf_add "production = extra $_i"
+    _i=$((_i + 1))
+  done
+  conf_add "production = extra 1"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  has 'warning: duplicate value'
+}
+
+@test "policy_rejects_121_char_free_text_value" {
+  new_conf
+  conf_set production "production = $(rep_chars a 121)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'production value longer than 120 characters'
+  new_conf
+  conf_add "forbid_rule = $(rep_chars a 121)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'forbid_rule value longer than 120 characters'
+}
+
+@test "policy_accepts_ten_values_of_120_chars" {
+  new_conf
+  grep -v -E -- '^(production|forbid_rule) = ' "$CONF" > "$CONF.new"
+  mv "$CONF.new" "$CONF"
+  _i=0
+  while [ "$_i" -lt 10 ]; do
+    conf_add "production = $_i$(rep_chars b 119)"
+    conf_add "forbid_rule = $_i$(rep_chars c 119)"
+    _i=$((_i + 1))
+  done
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "policy_free_text_limit_counts_characters_not_bytes" {
+  new_conf
+  conf_set production "production = $(rep_chars "$(printf '\303\251')" 120)"
+  validate "$CONF"
+  [ "$status" -eq 0 ]
+  conf_set production "production = $(rep_chars "$(printf '\303\251')" 121)"
+  validate "$CONF"
+  [ "$status" -eq 1 ]
+  has 'production value longer than 120 characters'
 }
 
 @test "policy_rejects_bad_language" {
