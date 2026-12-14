@@ -56,14 +56,23 @@ TMPDIR=${tmp_parent%"$nl."}
 case $TMPDIR in
   *"$nl"* | *"$cr"*) dcb_die 'stage: TMPDIR path must not contain a newline or carriage return' ;;
 esac
-# Discover the worktree containing the caller, including calls from a subdirectory.
-if project_root=$(dcb_repo_root . 2> /dev/null); then
+# Check physical ancestors without relying on Git discovery. A .git file,
+# directory or symlink marks a boundary without needing to read its contents.
+ancestor=$(pwd -P && printf '.') || dcb_die 'stage: cannot resolve working directory'
+ancestor=${ancestor%"$nl."}
+while :; do
   case $TMPDIR in
-    "$project_root" | "${project_root%/}"/*)
-      dcb_die 'stage: TMPDIR must be outside the project worktree'
+    "$ancestor" | "${ancestor%/}"/*)
+      marker="${ancestor%/}/.git"
+      if [ -e "$marker" ] || [ -L "$marker" ]; then
+        dcb_die 'stage: TMPDIR must be outside the project worktree'
+      fi
       ;;
   esac
-fi
+  [ "$ancestor" != / ] || break
+  ancestor=${ancestor%/*}
+  ancestor=${ancestor:-/}
+done
 export TMPDIR
 
 staging=

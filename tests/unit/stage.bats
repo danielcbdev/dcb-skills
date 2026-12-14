@@ -133,6 +133,33 @@ assert_unpublished() {
   grep -F 'TMPDIR must be outside the project worktree' "$ERR"
 }
 
+@test "stage_rejects_in_worktree_temp_parent_when_git_discovery_stops_early" {
+  make_repo empty
+  TMPDIR="$REPO/project scratch"
+  mkdir -p "$TMPDIR" "$REPO/nested/caller"
+  GIT_CEILING_DIRECTORIES="$(cd "$REPO/nested" && pwd -P)"
+  export GIT_CEILING_DIRECTORIES
+  cd "$REPO/nested/caller"
+  run git rev-parse --show-toplevel
+  [ "$status" -eq 128 ]
+  stage
+  assert_unpublished
+  grep -F 'TMPDIR must be outside the project worktree' "$ERR"
+}
+
+@test "stage_treats_dangling_git_marker_as_a_worktree_boundary" {
+  project="$BATS_TEST_TMPDIR/project"
+  TMPDIR="$project/scratch"
+  mkdir -p "$TMPDIR"
+  if ! ln -s missing "$project/.git" 2> /dev/null || [ ! -L "$project/.git" ]; then
+    skip 'symlinks are not available on this system'
+  fi
+  cd "$project"
+  stage
+  assert_unpublished
+  grep -F 'TMPDIR must be outside the project worktree' "$ERR"
+}
+
 @test "stage_rejects_empty_template_manifest" {
   copy_skill_tree
   : > "$SKILL_COPY/templates/manifest.txt"
