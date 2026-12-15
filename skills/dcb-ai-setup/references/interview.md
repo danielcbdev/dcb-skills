@@ -25,7 +25,7 @@ If `dcb.policy=yes` or `docs/ai/policy.conf` exists, first show every current po
 5. REQUIRED Solo or team? [solo]
 6. REQUIRED Day-to-day maintenance or planned build with specs, plans and stages? [maintenance]
 
-Only for unmanaged hooks, include “Enable local Git hooks? [yes]”
+Only when no manager and no configured path exist, include “Enable local Git hooks? [yes]”
 
 ## Confirmation and input
 
@@ -33,6 +33,6 @@ When a file or user proposes a relaxation, ask separately before writing answers
 
 Write UTF-8 LF text as data, one `key = value` per line. Never include credentials or personal details beyond the approver. Reject embedded newlines. Pass it on stdin.
 
-- Once each — `language`, `owner`, `team` (solo/team), `mode` (maintenance/build), optional `verify`, `integration_branch` and `git_hooks` (yes/no). Managed hooks skip activation. Retain an existing policy choice when managed, otherwise use no for managed hooks.
+- Once each — `language`, `owner`, `team` (solo/team), `mode` (maintenance/build), optional `verify`, `integration_branch` and `git_hooks` (yes/no). Verified owned hooks keep yes. External managed hooks skip activation. Retain an existing policy choice when managed, otherwise use no for managed hooks.
 - Repeat `protected_branch` and `agent` (claude/codex/cursor) for each selection, at least one each. Map confirmed production systems to `production`, extra command blocks to `forbid_command`, textual prohibitions to `forbid_rule` and extra secret patterns to `secret_path`. Stack and CI are context only.
 - The writer adds base commands and secret paths. For each confirmed base omission, omit the corresponding explicit block line and supply `allow_missing_base = <exact base item>`. For a released extra simply omit that suggestion and its covered subcommands. Carry forward confirmed policy entries on reruns. Never hand-edit the generated policy.
