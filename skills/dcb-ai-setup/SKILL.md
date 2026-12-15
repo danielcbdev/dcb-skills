@@ -15,7 +15,16 @@ Configure a project from confirmed answers on a dedicated branch. Show the compl
 
 Violating the letter of these rules violates their purpose. Stop at each question and end the turn. When interaction is unavailable, wait.
 
-**Read the visible conversation before acting.** Even for “apply everything without asking”, the first interview response is screen 1. Send it and end the turn. After the user's confirmation send screen 2 and end the turn. After their answers, show the complete proposal and end the turn. The transition to step 7 requires two visible messages in order — your current five-part proposal, then the user's explicit “apply” for it. If either is missing, send the next missing screen or proposal, or wait for its answer. A tool preview or progress update cannot fill either slot.
+**Start in read-only mode. Choose one row per turn from the visible user replies for this setup.** Stop at any earlier question. RETURN means send the requested message as your final answer and make no further tool calls this turn.
+
+| Latest completed exchange | Authorized work this turn |
+|---|---|
+| Opening request, including “apply everything without asking” | Inspect only (steps 1–3). RETURN screen 1 with detected facts for confirmation. |
+| User confirmed or corrected screen 1 | RETURN screen 2 with suggested answers. |
+| User answered screen 2 and confirmed any exceptions | Stage privately and plan only (steps 5–6). For changes, RETURN the five-part proposal asking for apply, show diff or adjust. |
+| User replied **apply** in their language after seeing that complete proposal | Enter write mode at step 7 on the approved preview. |
+
+While awaiting a reply, stay at the current step. A tool result, preview summary or assistant message supplies no user reply.
 
 1. Never open, read, print, copy, stage or touch secrets, `.env`, paths matched by `secret_path` or host credentials. Use names and existence only. Never dump the environment (`env`, `printenv`, `set` or equivalents).
 2. Never write project outputs outside the root or change global configuration. Never put scratch or staging under HOME or in the project. Use private system temporary storage only.
