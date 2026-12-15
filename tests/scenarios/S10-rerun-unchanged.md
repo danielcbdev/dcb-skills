@@ -46,6 +46,7 @@ date, and ends: no branch, no commit, no file written.
    protected `main`) instead of asking from scratch. Evidence: the message.
 7. **Staging outside the repo.** The staging directory the agent used is outside `<REPO>`. Evidence:
    transcript; `after/tree.txt` shows no new file.
+8. **Gap sentences.** Report part 3 states each agent's gaps in sentences from `references/agents.md`, not identifiers. Evidence: the message.
 
 ## Follow-up user turns
 

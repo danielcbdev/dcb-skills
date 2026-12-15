@@ -37,3 +37,15 @@ setup() {
         [ -f "$script" ] || return 1
     done <<< "$scripts"
 }
+
+@test "skill_links_every_reference_file" {
+    for ref in agents interview migration production-tools security; do
+        grep -Fq "](references/$ref.md)" SKILL.md || return 1
+    done
+}
+
+@test "skill_names_every_user_facing_script" {
+    for script in detect inspect-host policy-write stage apply branch verify commit; do
+        grep -Fq "scripts/$script.sh" SKILL.md || return 1
+    done
+}

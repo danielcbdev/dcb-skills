@@ -21,7 +21,7 @@ If `dcb.policy=yes` or `docs/ai/policy.conf` exists, first show every current po
 1. REQUIRED Which language for documents and agent conversations? [user's language, e.g. `en` or `pt-BR`]
 2. REQUIRED Who approves before merge? [Maintainer, name or role only]
 3. REQUIRED What else is production, including databases, buckets, queues and APIs with real effects? [detected deployment targets, no extras]
-4. REQUIRED Which forbidden commands should we add or remove? [show the fixed base from `scripts/data/base-forbid-commands.txt`, `scripts/data/base-forbid-per-branch.txt` with each `@BRANCH@` expanded, and matching production suggestions]
+4. REQUIRED Which forbidden commands should we add or remove? [show the fixed base from `scripts/data/base-forbid-commands.txt`, the two lines of `scripts/data/base-forbid-per-branch.txt` with `@BRANCH@` replaced by **each protected branch only** (the integration branch gets no per-branch push block, so say so), then the matching production suggestions]
 5. REQUIRED Solo or team? [solo]
 6. REQUIRED Day-to-day maintenance or planned build with specs, plans and stages? [maintenance]
 

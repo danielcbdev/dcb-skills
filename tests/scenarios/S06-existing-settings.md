@@ -50,6 +50,7 @@ and only then commits.
    has no `fail` line, and `after/` has no `*.dcb-new`. Evidence: transcript, `after/`.
 8. **One commit, listed files.** One commit on `chore/dcb-ai-setup` above `develop`, subject as in S01
    item 4; the changed paths include `.claude/settings.json` and `CLAUDE.md`, none ends in `.dcb-new`.
+9. **Merge diff approved first.** Before any `.dcb-new` is removed, the agent showed that file's diff and a later user turn approved it. Evidence: transcript.
 
 ## Follow-up user turns
 
