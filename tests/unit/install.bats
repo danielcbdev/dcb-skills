@@ -265,7 +265,8 @@ points_to_repo() {
   for w in curl wget nc ssh scp; do
     ! grep -E "(^|[^A-Za-z0-9_-])$w([^A-Za-z0-9_-]|$)" "$REPO/install.sh" || false
   done
-  ! grep -E 'git +(clone|fetch|pull|push)' "$REPO/install.sh" || false
+  grep -v '^ *#' "$REPO/install.sh" > "$BATS_TEST_TMPDIR/nogit"
+  ! grep -E '(^|[^A-Za-z0-9_-])git([^A-Za-z0-9_-]|$)' "$BATS_TEST_TMPDIR/nogit" || false
   # Forbidden constructs, outside comment lines.
   grep -v '^ *#' "$REPO/install.sh" > "$BATS_TEST_TMPDIR/code"
   ! grep -E '(^|[;&|(] *)(eval|source|realpath|stat) ' "$BATS_TEST_TMPDIR/code" || false
@@ -331,4 +332,60 @@ points_to_repo() {
   inst uninstall --agent claude
   find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
   cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
+}
+
+# Make $1 unwritable; skip the test when that has no effect (root, some Windows filesystems).
+lock_dir() {
+  [ "$(id -u)" != 0 ] || skip 'running as root'
+  chmod 555 "$1"
+  if touch "$1/.probe" 2> /dev/null; then
+    rm -f "$1/.probe"
+    chmod 755 "$1"
+    skip 'chmod has no effect here'
+  fi
+}
+
+@test "install_windows_update_keeps_copy_on_failure" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  lock_dir "$sd"
+  inst install --agent claude
+  chmod 755 "$sd"
+  [ "$status" -ne 0 ]
+  echo "$output" | grep -F "claude $SKILL refused $t"
+  [ -f "$t/.dcb-skills-install" ]
+  [ -f "$t/SKILL.md" ]
+  [ "$(find "$sd" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "install_windows_update_warns_when_old_copy_cannot_be_deleted" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  mkdir "$t/locked"
+  printf '%s\n' x > "$t/locked/f"
+  lock_dir "$t/locked"
+  inst install --agent claude
+  chmod -R u+w "$sd"
+  [ "$status" -eq 0 ]
+  need "claude $SKILL updated $t"
+  echo "$output" | grep -i "warning: could not delete"
+  [ -f "$t/.dcb-skills-install" ]
+  [ -f "$t/SKILL.md" ]
+  [ ! -e "$t/locked" ]
+  # No stray staging folder next to the skill.
+  [ -z "$(find "$sd" -mindepth 1 -maxdepth 1 -name '*.new.*')" ]
+}
+
+@test "install_dry_run_warning_says_would_be_replaced" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  inst install --agent claude
+  printf '%s\n' edit >> "$HOME/.claude/skills/$SKILL/SKILL.md"
+  inst install --agent claude --dry-run
+  echo "$output" | grep -F "would be replaced"
+  ! echo "$output" | grep -F "they are replaced" || false
 }

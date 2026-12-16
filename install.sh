@@ -14,7 +14,8 @@
 # is dangling and its target ends in /skills/<skill>. A directory is ours when it holds the
 # marker file .dcb-skills-install. Anything else is refused.
 #
-# Exit: 0 ok (status always), 1 a refusal or a failure on install or uninstall, 2 usage error.
+# Exit: 0 ok; 1 a refusal or a failure on install or uninstall, or a fatal error (HOME unset,
+# no valid skill) for any command (status reports refusals but still exits 0); 2 usage error.
 set -eu
 
 MARKER=.dcb-skills-install
@@ -76,6 +77,17 @@ esac
 # start with dcb- and use only [A-Za-z0-9._-]. Anything else is reported, skipped, and makes
 # install and uninstall exit 1. Word splitting and globbing are off from here on.
 HAD_REFUSAL=0
+# Staging folder of a Windows copy in progress; removed on exit, Ctrl-C or termination.
+STAGE=
+cleanup() {
+  if [ -n "${STAGE:-}" ]; then
+    rm -rf -- "$STAGE"
+    STAGE=
+  fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 SKILLS=
 for d in "$REPO"/skills/dcb-*; do
   if [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$d/SKILL.md" ]; then
@@ -198,7 +210,11 @@ remove_ours() {
 # warn_if_modified <skill> <target>: the copy is replaced; say so when it differs from the source.
 warn_if_modified() {
   if diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
-    printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+    if [ "$DRY" -eq 1 ]; then
+      printf 'warning: %s has local changes (or an older version); they would be replaced\n' "$2"
+    else
+      printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+    fi
   fi
 }
 
@@ -212,16 +228,48 @@ place() {
   if [ "$WINDOWS" -eq 1 ]; then
     act "copy $pl_src to $pl_t"
     if [ "$DRY" -eq 0 ]; then
-      pl_tmp="$pl_t.new.$$"
-      rm -rf -- "$pl_tmp"
-      if ! cp -R -- "$pl_src" "$pl_tmp" 2> /dev/null; then
-        rm -rf -- "$pl_tmp"
+      # Stage next to the target (same filesystem), swap by rename, delete the old copy last:
+      # a failure never leaves the user without the previous working copy.
+      if ! STAGE=$(mktemp -d "$pl_t.new.XXXXXX" 2> /dev/null); then
+        STAGE=
         row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
         return 0
       fi
-      printf 'source=%s\nversion=%s\n' "$REPO" "$(skill_version "$pl_skill")" > "$pl_tmp/$MARKER"
-      remove_ours "$KIND" "$pl_t"
-      mv -- "$pl_tmp" "$pl_t"
+      if ! cp -R -- "$pl_src/." "$STAGE/" 2> /dev/null; then
+        cleanup
+        row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
+        return 0
+      fi
+      chmod 755 "$STAGE"
+      printf 'source=%s\nversion=%s\n' "$REPO" "$(skill_version "$pl_skill")" > "$STAGE/$MARKER"
+      pl_old=
+      if [ "$KIND" != absent ]; then
+        if ! pl_old=$(mktemp -d "$pl_t.old.XXXXXX" 2> /dev/null); then
+          pl_old=
+          cleanup
+          row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
+          return 0
+        fi
+        if ! mv -- "$pl_t" "$pl_old/prev" 2> /dev/null; then
+          rmdir "$pl_old" 2> /dev/null || true
+          cleanup
+          row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy in use; close the agent and retry'
+          return 0
+        fi
+      fi
+      if ! mv -- "$STAGE" "$pl_t" 2> /dev/null; then
+        if [ -n "$pl_old" ]; then
+          mv -- "$pl_old/prev" "$pl_t" 2> /dev/null || true
+          rmdir "$pl_old" 2> /dev/null || true
+        fi
+        cleanup
+        row "$pl_agent" "$pl_skill" refused "$pl_t" 'cannot move the new copy into place'
+        return 0
+      fi
+      STAGE=
+      if [ -n "$pl_old" ] && ! rm -rf -- "$pl_old" 2> /dev/null; then
+        printf 'warning: could not delete the previous copy; remove it manually: %s\n' "$pl_old"
+      fi
     fi
   else
     act "link $pl_t to $pl_src"
