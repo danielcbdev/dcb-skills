@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done (the deferral is tested on Linux, macOS and Alpine and is not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console), and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done, a deferral tested on Linux, macOS and Alpine but not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console, and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
 
 ### Contract notes
 
