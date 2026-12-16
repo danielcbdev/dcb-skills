@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` on Windows: Ctrl-C or termination during the copy swap (the rename commands ignore it too) is held back until the swap is done, and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done (tested with POSIX shells), and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
 
 ### Contract notes
 
@@ -69,4 +69,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
 - Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
 - On Windows, the local-changes warning cannot tell a local edit from an older version.
+- The installer's handling of Ctrl-C during a Windows update is tested with POSIX shells only; its behaviour in a Windows console is not verified.
 - On Windows, a forced kill or a power loss between the two renames of an update can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
