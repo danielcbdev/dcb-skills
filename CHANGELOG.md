@@ -65,3 +65,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
 - Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
 - On Windows, the local-changes warning cannot tell a local edit from an older version.
+- On Windows, an update interrupted between its two renames, or one where both the swap and the move back fail, can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
