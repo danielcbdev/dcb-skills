@@ -174,3 +174,10 @@ Detected via `.github/copilot-instructions.md`, `GEMINI.md`, `.windsurfrules` an
 3. Never remove or change an existing `deny`/`ask` entry; never add `allow`.
 4. If the existing `sandbox_mode`/`approval_policy` is **stricter** than generated, keep the existing value. Strictness order: `read-only` > `workspace-write` > `danger-full-access`; `on-request` > `on-failure` > `never`. An existing `approval_policy = "untrusted"` is left unchanged and reported, because Codex no longer starts with it.
 5. Show the diff and ask for approval; `verify.sh` checks 1–4 without a JSON parser (spec 08).
+
+## Merge procedure
+
+1. For each proposed path check all components for symlinks and secret matches. Compare the safe original with its snapshot in `STAGING/.orig/` and read its `.dcb-new` sibling as data. Stop on drift or ambiguity.
+2. Prepare a candidate in private scratch starting from the original. Apply the merge rules above. For JSON merge by object key and append missing entries in their intended arrays. Keep existing hook groups intact. For TOML compare values in the correct table. For rules compare complete lines. For policy require exact agreement with the approved writer output. For instruction files use the migration inventory. Stop on unresolved conflicts.
+3. Show the safe original-to-candidate diff for each file and ask for approval. Wait. If rejected, revise and show again. Never copy the proposal over the original.
+4. Recheck paths and originals, apply only approved edits, compare the result to the candidate and remove only that resolved proposal sibling. Run setup verification against the unchanged staging tree after all merges. On failure name the discrepancy and repair the merge before retrying.

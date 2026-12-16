@@ -41,7 +41,7 @@ Only **existence** of files and **values of specific keys**; never whole file co
   - Codex `~/.codex/config.toml`: `approval_policy`, `sandbox_mode` (top-level lines only, before the first `[table]`).
   - Claude `~/.claude/settings.json`: `defaultMode`; presence of `bypassPermissions`.
   - Cursor `~/.cursor/cli-config.json`: `approvalMode`.
-- **Credentials present** (existence only): gcloud ADC, Firebase CLI, AWS, Azure, Fly, Vercel, Netlify, Railway, Heroku (`~/.netrc`), Kubernetes (`~/.kube/config`), Docker (`~/.docker/config.json`), npm (`~/.npmrc`), PyPI (`~/.pypirc`), GitHub CLI (`gh` hosts), Supabase. Per-OS paths, including `%APPDATA%` on Windows, live in `references/security.md`.
+- **Credentials present** (existence only): gcloud ADC, Firebase CLI, AWS, Azure, Fly, Vercel, Netlify, Railway, Heroku (`~/.netrc`), Kubernetes (`~/.kube/config`), Docker (`~/.docker/config.json`), npm (`~/.npmrc`), PyPI (`~/.pypirc`), GitHub CLI (`gh` hosts), Supabase. Per-OS paths, including `%APPDATA%` on Windows, live in `scripts/data/host-credentials.txt` (Ruling R29).
 - Each finding becomes a **warning** with severity (`high`, `medium`, `info`) and a suggested action **for the user**. The skill never logs out and never changes global config.
 
 ## 4. Interview [agent: `references/interview.md`]
