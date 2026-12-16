@@ -41,7 +41,7 @@ sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dr
 The default is `install --agent all`. With `all`, only detected agents get the skill; the others are listed as `skipped`. `--dry-run` prints every action without doing it.
 
 - **macOS and Linux:** the installer creates a symlink `<skills folder>/dcb-ai-setup` to `skills/dcb-ai-setup` in the clone. A later `git pull` updates the skill; no reinstall is needed.
-- **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first.
+- **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first. The new copy is staged beside the old one and swapped in by rename, so a failure (for example a file held open by the agent) leaves your previous copy in place and reports `refused`; if only the final cleanup of the old copy fails, a warning names the leftover folder to delete by hand.
 
 One line per agent and skill is printed, with one of these states:
 
@@ -54,9 +54,11 @@ One line per agent and skill is printed, with one of these states:
 | `removed` | uninstall removed our link or copy |
 | `absent` | uninstall or status found nothing |
 
-Exit codes: `0` success (`status` always exits 0), `1` any refusal, or a skill name skipped as invalid, during install or uninstall, `2` usage error.
+Exit codes: `0` success, `1` any refusal, or a skill name skipped as invalid, during install or uninstall, or a fatal error for any command (such as `HOME` unset or no valid skill), `2` usage error. `status` reports refusals in its table but still exits 0.
 
-The installer writes only inside the agents' skills folders, only to `dcb-*` subfolders. It does not touch agents' configuration files, use the network or need `sudo`.
+The installer writes only inside the agents' skills folders, only to `dcb-*` subfolders. Inside an agent folder that already exists it also creates that agent's `skills/` folder when missing; it never creates the agent folder itself. It does not touch agents' configuration files, use the network or need `sudo`.
+
+To move to another clone, run `sh install.sh uninstall` from the old clone first (or remove the old link by hand). A live link that points into another checkout is `refused`, never replaced.
 
 ## Use
 
@@ -88,7 +90,7 @@ It only creates new files, writes `.dcb-new` proposals next to files that alread
 
 ## Security model
 
-The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
+Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 
 - never opens, reads or prints secrets or host credentials, and never dumps the environment;
 - never writes outside the project root and never changes global agent or Git configuration;
@@ -114,7 +116,7 @@ To report a vulnerability see [SECURITY.md](SECURITY.md).
 cd ~/.dcb-skills && sh install.sh uninstall
 ```
 
-This removes only symlinks that point to this clone and marked copies. Anything else at the same path is reported as `refused` and left alone. Use `status` to see what is installed and `--dry-run` to preview. Files the skill generated in your projects stay; they belong to those projects.
+This removes only symlinks that point to this clone (including a dangling link whose target ends in `/skills/<skill>`) and marked copies. Anything else at the same path is reported as `refused` and left alone. Use `status` to see what is installed and `--dry-run` to preview. Files the skill generated in your projects stay; they belong to those projects.
 
 ## Contributing
 
