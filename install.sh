@@ -71,14 +71,32 @@ case $UNAME_S in
   *) WINDOWS=0 ;;
 esac
 
-# Skills of this repository: every skills/dcb-* directory that holds a SKILL.md.
+# Skills of this repository: every skills/dcb-* directory that holds a SKILL.md. A name becomes
+# part of paths under HOME (and is later split on spaces), so it is validated here, once: it must
+# start with dcb- and use only [A-Za-z0-9._-]. Anything else is reported, skipped, and makes
+# install and uninstall exit 1. Word splitting and globbing are off from here on.
+HAD_REFUSAL=0
 SKILLS=
 for d in "$REPO"/skills/dcb-*; do
   if [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$d/SKILL.md" ]; then
-    SKILLS="$SKILLS ${d##*/}"
+    n=${d##*/}
+    case $n in
+      dcb-?*) ;;
+      *) n= ;;
+    esac
+    case $n in
+      *[!A-Za-z0-9._-]*) n= ;;
+    esac
+    if [ -n "$n" ]; then
+      SKILLS="$SKILLS $n"
+    else
+      printf 'install.sh: unsafe skill name, skipped: %s\n' "${d##*/}" >&2
+      HAD_REFUSAL=1
+    fi
   fi
 done
-[ -n "$SKILLS" ] || die "no skills/dcb-* directory with a SKILL.md in $REPO"
+set -f
+[ -n "$SKILLS" ] || die "no valid skills/dcb-* directory with a SKILL.md in $REPO"
 
 # agent_home <agent>: the folder whose existence means the agent is installed.
 agent_home() {
@@ -95,7 +113,6 @@ agent_home() {
   esac
 }
 
-HAD_REFUSAL=0
 
 # row <agent> <skill> <state> <target> [reason]
 row() {

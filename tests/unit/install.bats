@@ -302,3 +302,33 @@ points_to_repo() {
   [ ! -e "$HOME/.claude/skills/dcb-empty" ]
   [ ! -e "$HOME/.claude/skills/other-skill" ]
 }
+
+@test "install_validates_skill_names_before_use" {
+  export DCB_UNAME=Linux
+  mkdir -p "$HOME/.claude/skills"
+  # User entries that a split of "dcb-foo bar" would hit.
+  ln -s /nowhere/skills/bar "$HOME/.claude/skills/bar"
+  mkdir "$HOME/.claude/skills/other"
+  for n in "dcb-foo bar" "dcb-a*b" "dcb-q?" "dcb-x;y" "dcb-"; do
+    mkdir -p "$REPO/skills/$n"
+    printf '%s\n' x > "$REPO/skills/$n/SKILL.md"
+  done
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/before"
+  for c in install uninstall; do
+    inst "$c" --agent claude
+    [ "$status" -ne 0 ]
+    echo "$output" | grep -F "unsafe skill name"
+    ! echo "$output" | grep -E 'claude (bar|foo|other|a|b|dcb-foo) ' || false
+  done
+  inst status --agent claude
+  [ "$status" -eq 0 ]
+  # install linked only the valid skill; uninstall removed only it; user entries untouched.
+  inst install --agent claude
+  points_to_repo "$HOME/.claude/skills/$SKILL"
+  [ -L "$HOME/.claude/skills/bar" ]
+  [ -d "$HOME/.claude/skills/other" ]
+  [ "$(find "$HOME/.claude/skills" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 3 ]
+  inst uninstall --agent claude
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
+  cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
+}
