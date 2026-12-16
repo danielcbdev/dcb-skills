@@ -18,6 +18,11 @@
 # no valid skill) for any command (status reports refusals but still exits 0); 2 usage error.
 set -eu
 
+# No CDPATH (cd must never print or jump through it) and a locale-independent name check.
+unset CDPATH
+LC_ALL=C
+export LC_ALL
+
 MARKER=.dcb-skills-install
 # Never let ls quote or escape names: the link target is read from its output.
 QUOTING_STYLE=literal
@@ -88,6 +93,32 @@ cleanup() {
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
+
+# The Windows swap must not be cut in half: between its two renames INT and TERM are only
+# recorded (PENDING_SIG) and acted on once the swap is done. SIGKILL cannot be caught.
+PENDING_SIG=0
+defer_signals() {
+  PENDING_SIG=0
+  trap 'PENDING_SIG=130' INT
+  trap 'PENDING_SIG=143' TERM
+}
+# swap_mv <from> <to>: a rename that ignores INT and TERM. A terminal Ctrl-C reaches the whole
+# foreground process group, so without this the mv child could die just after its rename and
+# be mistaken for a failed one. Ignored signals stay ignored across exec.
+swap_mv() {
+  (
+    trap '' INT TERM
+    exec mv -- "$1" "$2"
+  )
+}
+resume_signals() {
+  trap 'cleanup; exit 130' INT
+  trap 'cleanup; exit 143' TERM
+  if [ "$PENDING_SIG" -ne 0 ]; then
+    cleanup
+    exit "$PENDING_SIG"
+  fi
+}
 SKILLS=
 for d in "$REPO"/skills/dcb-*; do
   if [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$d/SKILL.md" ]; then
@@ -242,34 +273,45 @@ place() {
       fi
       chmod 755 "$STAGE"
       printf 'source=%s\nversion=%s\n' "$REPO" "$(skill_version "$pl_skill")" > "$STAGE/$MARKER"
+      defer_signals
       pl_old=
       if [ "$KIND" != absent ]; then
         if ! pl_old=$(mktemp -d "$pl_t.old.XXXXXX" 2> /dev/null); then
           pl_old=
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
+          resume_signals
           return 0
         fi
-        if ! mv -- "$pl_t" "$pl_old/prev" 2> /dev/null; then
+        if ! swap_mv "$pl_t" "$pl_old/prev" 2> /dev/null; then
           rmdir "$pl_old" 2> /dev/null || true
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy in use; close the agent and retry'
+          resume_signals
           return 0
         fi
       fi
-      if ! mv -- "$STAGE" "$pl_t" 2> /dev/null; then
+      if ! swap_mv "$STAGE" "$pl_t" 2> /dev/null; then
         if [ -n "$pl_old" ]; then
-          mv -- "$pl_old/prev" "$pl_t" 2> /dev/null || true
-          rmdir "$pl_old" 2> /dev/null || true
+          # Never move into an existing folder (that would nest the previous copy inside it).
+          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && swap_mv "$pl_old/prev" "$pl_t" 2> /dev/null; then
+            rmdir "$pl_old" 2> /dev/null || true
+          else
+            printf 'warning: the previous copy is kept in %s/prev; move it back to %s by hand\n' "$pl_old" "$pl_t"
+          fi
         fi
         cleanup
         row "$pl_agent" "$pl_skill" refused "$pl_t" 'cannot move the new copy into place'
+        resume_signals
         return 0
       fi
       STAGE=
       if [ -n "$pl_old" ] && ! rm -rf -- "$pl_old" 2> /dev/null; then
         printf 'warning: could not delete the previous copy; remove it manually: %s\n' "$pl_old"
       fi
+      row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
+      resume_signals
+      return 0
     fi
   else
     act "link $pl_t to $pl_src"

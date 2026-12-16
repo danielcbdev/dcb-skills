@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Windows CI job runs the unit files in three concurrent groups and reports failures from every group.
 - Spec 03: the per-OS credential paths live in `scripts/data/host-credentials.txt`, not in `references/security.md`.
 
+### Fixed
+
+- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done (tested with POSIX shells), and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+
 ### Contract notes
 
 - `detect.sh`: `repo.dirty` may be `unknown` (consumers treat it like `yes`); `agent.file` directories end with `/`; a remote host may be `unknown` when userinfo cannot be separated safely.
@@ -65,4 +69,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
 - Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
 - On Windows, the local-changes warning cannot tell a local edit from an older version.
-- On Windows, an update interrupted between its two renames, or one where both the swap and the move back fail, can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
+- The installer's handling of Ctrl-C during a Windows update is tested with POSIX shells only; its behaviour in a Windows console is not verified.
+- On Windows, a forced kill or a power loss between the two renames of an update can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.

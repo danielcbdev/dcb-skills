@@ -389,3 +389,131 @@ lock_dir() {
   echo "$output" | grep -F "would be replaced"
   ! echo "$output" | grep -F "they are replaced" || false
 }
+
+# --- Windows swap, driven by a stub `mv` (chmod is a no-op on Git Bash; there the #! line makes the stub executable) -----------------------
+
+# mv_stub <body>: put an executable `mv` stub first on PATH. The body runs with $A (the source)
+# and $B (the destination) of a `mv -- A B` call; falling off its end runs the real mv.
+mv_stub() {
+  local real
+  real="$(command -v mv)"
+  mkdir -p "$BATS_TEST_TMPDIR/stub"
+  {
+    printf '%s\n' '#!/bin/sh'
+    printf 'A=$2\nB=$3\n'
+    printf '%s\n' "$1"
+    printf 'exec %s "$@"\n' "'$real'"
+  } > "$BATS_TEST_TMPDIR/stub/mv"
+  chmod 755 "$BATS_TEST_TMPDIR/stub/mv"
+  hermetic_path "$BATS_TEST_TMPDIR/stub"
+}
+
+# No swap leftovers next to the skill.
+no_swap_leftovers() {
+  [ -z "$(find "$1" -mindepth 1 -maxdepth 1 \( -name '*.new.*' -o -name '*.old.*' \))" ]
+}
+
+@test "install_windows_update_refuses_copy_in_use" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  mv_stub "case \$A in \"$t\") exit 1 ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 1 ]
+  need "claude $SKILL refused $t (copy in use; close the agent and retry)"
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  no_swap_leftovers "$sd"
+}
+
+@test "install_windows_update_moves_previous_copy_back" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' x > "$t/old-marker"
+  mv_stub "case \$B in \"$t\") case \$A in *.new.*) exit 1 ;; esac ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 1 ]
+  need "claude $SKILL refused $t (cannot move the new copy into place)"
+  [ -f "$t/old-marker" ]
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  no_swap_leftovers "$sd"
+}
+
+@test "install_windows_update_names_stranded_copy" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' x > "$t/old-marker"
+  mv_stub "case \$B in \"$t\") exit 1 ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 1 ]
+  need "claude $SKILL refused $t (cannot move the new copy into place)"
+  line="$(printf '%s\n' "$output" | grep -F 'warning: the previous copy is kept in ')"
+  dir="${line#warning: the previous copy is kept in }"
+  dir="${dir%/prev; move it back to *}"
+  [ "$line" = "warning: the previous copy is kept in $dir/prev; move it back to $t by hand" ]
+  [ -f "$dir/prev/old-marker" ]
+  [ ! -e "$t" ]
+}
+
+@test "install_windows_update_defers_interrupt" {
+  # MSYS signal delivery differs from POSIX (no process-group signals); the deferral is proven on the POSIX shells.
+  skip_on_windows 'MSYS signal delivery differs from POSIX'
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' x > "$t/old-marker"
+  # On the first rename only: do it for real, then interrupt install.sh (the stub's parent).
+  mv_stub "case \$A in \"$t\") '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; exit 0 ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 130 ]
+  # The swap finished before the signal was acted on: the new copy is in place. The previous copy
+  # is deleted before exiting, so no *.old.* is left either.
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  [ ! -e "$t/old-marker" ]
+  no_swap_leftovers "$sd"
+}
+
+# A terminal Ctrl-C reaches the whole foreground process group, `mv` included. The stub does the
+# real rename, then signals install.sh and itself (as group delivery would) and exits 0: a `mv`
+# that does not ignore INT dies here with a non-zero status after the rename has happened, and
+# the swap would be misclassified. Expected: the swap is judged by what happened, the new copy
+# is in place, the previous copy is deleted, the status is 130.
+group_interrupt_case() {
+  # MSYS signal delivery differs from POSIX (no process-group signals); the deferral is proven on the POSIX shells.
+  skip_on_windows 'MSYS signal delivery differs from POSIX'
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' x > "$t/old-marker"
+  mv_stub "$1"
+  inst install --agent claude
+  [ "$status" -eq 130 ]
+  need "claude $SKILL updated $t"
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  [ ! -e "$t/old-marker" ]
+  [ ! -e "$t/prev" ]
+  no_swap_leftovers "$sd"
+}
+
+@test "install_windows_update_survives_group_interrupt_on_first_rename" {
+  group_interrupt_case "case \$A in \"$HOME/.claude/skills/$SKILL\") '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac"
+}
+
+@test "install_windows_update_survives_group_interrupt_on_second_rename" {
+  group_interrupt_case "case \$B in \"$HOME/.claude/skills/$SKILL\") case \$A in *.new.*) '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac ;; esac"
+}
