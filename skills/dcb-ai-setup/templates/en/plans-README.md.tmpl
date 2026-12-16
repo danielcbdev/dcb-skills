@@ -1,0 +1,8 @@
+# Plans
+
+How the specs in `docs/specs/` get built: ordered stages, small enough for one unit of work each.
+
+- One file per plan. Each stage lists its goal, the files it touches and how it is verified.
+- Stage E0 is planning without code: the plan is written and approved before any implementation.
+- Work one stage at a time. Do not start the next stage before the current one is approved.
+- If a stage needs a change to a spec, ask first and record the answer in `docs/ai/decisions/`.

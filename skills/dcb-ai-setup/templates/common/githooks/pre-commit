@@ -1,0 +1,244 @@
+#!/bin/sh
+# .githooks/pre-commit: blocks commits that would put a protected branch, a secret file or secret
+# content into history. Managed by dcb-ai-setup. STATIC: it holds no policy value, only the secret
+# content patterns below; everything else comes from three data files next to it, one entry per
+# line (LF or CRLF):
+#   dcb-protected-branches   branches nobody commits on (never empty)
+#   dcb-secret-paths         sh patterns of secret files (never empty), matched on the full path,
+#                            the base name and */<pattern>; a pattern that starts with **/ also
+#                            matches without that prefix, so it covers the root too
+#   dcb-secret-exceptions    patterns that are allowed although a secret pattern matches (may be
+#                            empty)
+# Contract (spec 05, Git hooks; threats T1, T13, T14):
+#   - fails closed: a missing, unreadable or empty (no entry) data file, a git failure or a file
+#     name git had to quote (control characters) blocks the commit;
+#   - messages go to stderr and give the reason and the file, never a matched value;
+#   - runs only git, awk and grep, from an absolute PATH (no entry of the repository), with
+#     core.fsmonitor off; it never runs anything taken from the repository (no external diff
+#     driver, no textconv);
+#   - never uses the network and never writes.
+# Content scan: the lines added by the commit (git diff --cached -U0, forced to text with -a, so
+# files that git or .gitattributes treat as binary are scanned too), except those of .githooks/
+# itself. One pass over the whole commit; only when it finds something are the files scanned one
+# by one to name them. Added, copied, modified and type-changed files are checked; a rename counts
+# as an added file. Exit status: 0 allowed, 1 blocked.
+set -eu
+
+# PATH hardening, shell builtins only (nothing external has run yet): keep the absolute entries.
+# An empty or relative entry would run a program planted in the repository (for example ./git).
+# Same logic as dcb_safe_path in the skill's lib/common.sh.
+_dcb_new=""
+_dcb_oldifs="$IFS"
+case "$-" in *f*) _dcb_noglob=1 ;; *) _dcb_noglob=0 ;; esac
+set -f
+IFS=:
+# shellcheck disable=SC2086
+for _dcb_p in ${PATH:-}; do
+  case "$_dcb_p" in
+    /*) _dcb_new="${_dcb_new:+$_dcb_new:}$_dcb_p" ;;
+  esac
+done
+IFS="$_dcb_oldifs"
+if [ "$_dcb_noglob" -eq 0 ]; then set +f; fi
+PATH="${_dcb_new:-/usr/bin:/bin}"
+export PATH
+LC_ALL=C
+export LC_ALL
+
+cr=$(printf '\r')
+tab=$(printf '\t')
+
+dcb_block() {
+  printf 'dcb pre-commit: blocked: %s\n' "$1" >&2
+}
+
+dcb_stop() {
+  dcb_block "$1"
+  exit 1
+}
+
+# dcb_git ARGS: git without the repository's fsmonitor hook and with unquoted non-ASCII names;
+# pathspecs are literal (a file name such as ":(exclude)x" is a name, not pathspec magic).
+dcb_git() {
+  git --literal-pathspecs -c core.fsmonitor=false -c core.quotePath=false "$@"
+}
+
+# dcb_has_entry FILE: status 0 if FILE has at least one line with something other than spaces and
+# tabs (CR ignored). A file of blank lines protects nothing, so it counts as empty.
+dcb_has_entry() {
+  while IFS= read -r _dcb_e || [ -n "$_dcb_e" ]; do
+    _dcb_e=${_dcb_e%"$cr"}
+    while :; do
+      case $_dcb_e in
+        ' '* | "$tab"*) _dcb_e=${_dcb_e#?} ;;
+        *) break ;;
+      esac
+    done
+    if [ -n "$_dcb_e" ]; then return 0; fi
+  done < "$1"
+  return 1
+}
+
+root=$(dcb_git rev-parse --show-toplevel 2> /dev/null) || dcb_stop "cannot locate the repository"
+[ -n "$root" ] || dcb_stop "cannot locate the repository"
+data="$root/.githooks"
+for _dcb_f in dcb-protected-branches dcb-secret-paths dcb-secret-exceptions; do
+  if [ ! -f "$data/$_dcb_f" ] || [ ! -r "$data/$_dcb_f" ]; then
+    dcb_stop "missing data file: $_dcb_f"
+  fi
+done
+# The two lists that protect something must not be empty (the exceptions may be).
+for _dcb_f in dcb-protected-branches dcb-secret-paths; do
+  dcb_has_entry "$data/$_dcb_f" || dcb_stop "missing data file: $_dcb_f"
+done
+
+# 1. Protected branch. Exit status 1 of symbolic-ref is a detached HEAD (nothing to compare); any
+# other failure blocks. The full ref is read, so a tag named like a branch cannot hide it.
+rc=0
+ref=$(dcb_git symbolic-ref -q HEAD 2> /dev/null) || rc=$?
+if [ "$rc" -gt 1 ]; then dcb_stop "cannot read the current branch"; fi
+if [ "$rc" -eq 0 ] && [ -n "$ref" ]; then
+  branch=${ref#refs/heads/}
+  while IFS= read -r _dcb_line || [ -n "$_dcb_line" ]; do
+    _dcb_line=${_dcb_line%"$cr"}
+    if [ -n "$_dcb_line" ] && [ "$_dcb_line" = "$branch" ]; then
+      dcb_stop "protected branch: $branch"
+    fi
+  done < "$data/dcb-protected-branches"
+fi
+
+# dcb_matches FILE PATH BASE: status 0 if some pattern of FILE matches PATH, BASE or */PATH-suffix
+# (the pattern anywhere below the root). A pattern that starts with **/ also matches without it.
+# The pattern is expanded unquoted on purpose: it is a sh pattern, matched with case, never
+# executed. Note that sh case lets * cross "/", so a pattern can match more than gitignore would;
+# that errs on the side of blocking.
+dcb_matches() {
+  while IFS= read -r _dcb_pat || [ -n "$_dcb_pat" ]; do
+    _dcb_pat=${_dcb_pat%"$cr"}
+    [ -n "$_dcb_pat" ] || continue
+    # shellcheck disable=SC2254
+    case $2 in
+      $_dcb_pat) return 0 ;;
+    esac
+    # shellcheck disable=SC2254
+    case $3 in
+      $_dcb_pat) return 0 ;;
+    esac
+    # shellcheck disable=SC2254
+    case $2 in
+      */$_dcb_pat) return 0 ;;
+    esac
+    case $_dcb_pat in
+      '**/'?*)
+        _dcb_rest=${_dcb_pat#'**/'}
+        # shellcheck disable=SC2254
+        case $2 in
+          $_dcb_rest) return 0 ;;
+        esac
+        # shellcheck disable=SC2254
+        case $3 in
+          $_dcb_rest) return 0 ;;
+        esac
+        ;;
+    esac
+  done < "$1"
+  return 1
+}
+
+# Content patterns (ERE, spec 05), one alternation.
+re='-----BEGIN [A-Z ]*PRIVATE KEY-----'
+re="$re|AKIA[0-9A-Z]{16}"
+re="$re|ASIA[0-9A-Z]{16}"
+re="$re|ghp_[A-Za-z0-9]{36}"
+re="$re|gho_[A-Za-z0-9]{36}"
+re="$re|github_pat_[A-Za-z0-9_]{20,}"
+re="$re|xox[baprs]-[A-Za-z0-9-]{10,}"
+re="$re|sk_live_[A-Za-z0-9]{16,}"
+re="$re|rk_live_[A-Za-z0-9]{16,}"
+re="$re|AIza[0-9A-Za-z_-]{35}"
+re="$re|\"private_key\":"
+
+# The staged files: added, copied, modified or type-changed; renames are listed as added
+# (--no-renames), so a secret file renamed into place is still seen.
+staged=$(dcb_git diff --cached --name-only --no-renames --diff-filter=ACMT 2> /dev/null) || dcb_stop "cannot list the staged files"
+
+status=0
+# 2. Secret files, one by one (builtins only).
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case $f in
+    \"*)
+      dcb_block "unsupported file name"
+      status=1
+      continue
+      ;;
+  esac
+  base=${f##*/}
+  # An exception that matches the same way lets the file through. A default exception that an
+  # explicit secret pattern names is already absent from the data file (the generator drops it),
+  # so the explicit secret wins.
+  if dcb_matches "$data/dcb-secret-paths" "$f" "$base"; then
+    if ! dcb_matches "$data/dcb-secret-exceptions" "$f" "$base"; then
+      dcb_block "secret file: $f"
+      status=1
+    fi
+  fi
+done << EOF_STAGED
+$staged
+EOF_STAGED
+
+# 3. Secret content, outside .githooks/. Everything before the first hunk of a file (its header)
+# is dropped, so an added line that itself starts with "++" is still scanned. The prefixes are
+# fixed so a diff.noprefix or diff.mnemonicPrefix setting cannot change the headers.
+diff=$(dcb_git diff --cached -U0 -a --no-ext-diff --no-textconv --no-renames --no-color --src-prefix=a/ --dst-prefix=b/ --diff-filter=ACMT 2> /dev/null) || dcb_stop "cannot read the staged changes"
+added=$(printf '%s\n' "$diff" | awk '
+  /^diff --git / { skip = (index($0, "diff --git a/.githooks/") == 1); body = 0; next }
+  /^@@/ { body = 1; next }
+  body && !skip && /^\+/ { print substr($0, 2) }
+') || dcb_stop "cannot read the staged changes"
+rc=0
+printf '%s\n' "$added" | grep -q -E -e "$re" || rc=$?
+if [ "$rc" -gt 1 ]; then dcb_stop "cannot scan the staged changes"; fi
+if [ "$rc" -eq 0 ]; then
+  # Something matched: scan the files one by one to name them (never printing a value).
+  named=0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case $f in
+      \"* | .githooks/*) continue ;;
+    esac
+    pf=$(dcb_git diff --cached -U0 -a --no-ext-diff --no-textconv --no-renames --no-color --diff-filter=ACMT -- "$f" 2> /dev/null) || {
+      dcb_block "cannot read the staged changes: $f"
+      status=1
+      continue
+    }
+    pa=$(printf '%s\n' "$pf" | awk '
+      /^@@/ { body = 1; next }
+      body && /^\+/ { print substr($0, 2) }
+    ') || {
+      dcb_block "cannot read the staged changes: $f"
+      status=1
+      continue
+    }
+    rc=0
+    printf '%s\n' "$pa" | grep -q -E -e "$re" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      dcb_block "secret content: $f"
+      status=1
+      named=1
+    elif [ "$rc" -ne 1 ]; then
+      dcb_block "cannot scan the staged changes: $f"
+      status=1
+      named=1
+    fi
+  done << EOF_NAMES
+$staged
+EOF_NAMES
+  # A match whose file could not be named (for example a file name git quoted) still blocks.
+  if [ "$named" -eq 0 ]; then
+    dcb_block "secret content"
+    status=1
+  fi
+fi
+
+exit "$status"

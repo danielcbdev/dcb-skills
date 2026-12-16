@@ -1,0 +1,8 @@
+# cursor 3.34.14; IDE agent (model shown: Grok 4.7 High), prompts typed by the maintainer, read from the screen; 2026-12-13
+CURSOR_READS_AGENTS_MD=yes # IDE agent replied only with the marker from AGENTS.md to "hello"
+CURSOR_IDE_SHELL_DENY_FROM_FILE=no # .cursor/cli.json deny Shell(echo dcb-probe-forbidden): IDE agent ran it (exit 0), same as the control without the file
+CURSOR_IGNORE_BLOCKS_AGENT_READ=yes # .cursorignore ".env": IDE agent said it cannot read .env nor sub/.env (only checked existence with ls/test); control without the file read both
+CURSOR_SKILLS_DIR=yes # IDE agent listed the skills that live in ~/.cursor/skills (and also user skills from ~/.claude/skills)
+CURSOR_PROJECT_HOOKS=yes # .cursor/hooks.json sessionStart (cwd = project root) printing {"additional_context": "<marker>"}: marker reached the IDE agent in a new chat; the chat created while the window was still loading did not run it
+CURSOR_CLI_SHELL_DENY=no # not verified: the Cursor CLI agent was not logged in (login needs the maintainer's credentials); the IDE ignores .cursor/cli.json (see CURSOR_IDE_SHELL_DENY_FROM_FILE)
+CURSOR_IGNORE_GLOB=no # not verified: only the literal .env pattern was checked in the IDE; a glob pattern (e.g. *.pem) in .cursorignore was not probed

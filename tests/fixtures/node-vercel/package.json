@@ -1,0 +1,10 @@
+{
+  "name": "node-vercel-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint .",
+    "verify": "npm run lint && npm test"
+  }
+}

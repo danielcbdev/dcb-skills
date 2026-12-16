@@ -1,0 +1,77 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-16
+
+### Added
+
+- Repository foundation: test harness, security lint, shared shell library, CI matrix (Linux, macOS, Windows).
+- Policy layer for `docs/ai/policy.conf`: readers (`dcb_policy_get`, `dcb_policy_list`) and validator (`dcb_policy_validate`) in `lib/policy.sh`, the canonical writer `policy-write.sh`, the fixed-base data files, and an Alpine/busybox CI job.
+- Agent compatibility probes (P02): `tests/compat/` harness and probe scripts for Claude Code and Codex, a Cursor IDE checklist, and recorded results for Claude Code 2.1.325, Codex CLI 0.167.0 and Cursor 3.34.14.
+- `skills/dcb-ai-setup/scripts/lib/capabilities.sh`: verified agent capabilities, split into file gates and facts, with `DCB_CAP_UNVERIFIED`.
+- `skills/dcb-ai-setup/references/agents.md`: per-agent files, formats, merge rules and report gaps.
+- Detection: `detect.sh` describes a repository as `key=value` facts (repository state, stacks, package manager, verify candidates, deploy and CI markers, agent files, policy file, hook manager, tracked and untracked secret names, suggested mode). It never reads a secret, runs project code or uses the network.
+- Host inspection: `inspect-host.sh` reports installed agents, their global security posture (key-anchored reads) and credentials present (existence only), driven by `data/host-credentials.txt`.
+- Test fixtures for projects and a fake home, with random canary secrets, and shared test helpers (`make_repo`, `make_fake_home`, `hermetic_path`, `skip_on_windows`, `has`, `need`, `lack`, `lack_re`).
+- Template renderer `render.sh` (P05): `@@key@@`, `@@each key@@` and `@@if cond@@` markers, Markdown escaping of policy values, and strict errors (unknown marker, bad policy).
+- English and pt-BR document templates (`AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `docs/ai/` READMEs and the decision, question and work templates), the template manifest and the `.gitattributes` block.
+- The static `session-start.sh` hook: plain text for Claude Code and one-line `--json` for Cursor, plain output capped at 4 KB with the pointer line always last, always exits 0, reads only `docs/ai/` and follows no symlink.
+- The agent generators (P06): `gen-claude.sh`, `gen-codex.sh`, `gen-cursor.sh` and `gen-githooks.sh`, driven by the validated policy and `lib/capabilities.sh`, and the shared safe writer `lib/gen.sh` (`dcb_gen_check`, `dcb_gen_write`). They never write an `allow` and print `wrote`, `gap` and `skip` lines.
+- The static git hooks `pre-commit`, `pre-push` and `pre-merge-commit` (fail closed) with their data files `dcb-protected-branches`, `dcb-secret-paths` and `dcb-secret-exceptions`, plus `data/claude-midwildcard-flags.txt` and `data/block-markers.txt`.
+- Shared test helpers for the generator tests, and a lint rule that every negated assertion in a bats file ends in `|| false`.
+- `stage.sh` assembles the selected artifacts in private staging. `apply.sh` previews changes, preserves originals and publishes new files, delimited blocks or `.dcb-new` proposals.
+- Guarded branch and commit scripts select the policy's integration branch, keep unrelated staged work out of the setup commit and run the project's Git hooks.
+- `verify.sh` checks the applied policy, scoped permissions, retained configuration, hooks and artifact paths. The script pipeline is tested across seven project fixtures.
+- The `dcb-ai-setup` skill (P08): `SKILL.md` with the setup flow, the invariants, the proposal and report formats, the red flags and the rationalization table, and the `references/` for agents, interview, migration, security and production tools.
+- Skill behavior scenarios (`tests/scenarios/`): fifteen scenarios with rubrics, a fake home and a canary secret, a baseline recorded without the skill and GREEN results recorded with it.
+- The installer `install.sh` (P09): install, update, uninstall and status for Claude Code, Codex and Cursor. Symlinks on Unix, marked copies on Windows; it writes only `dcb-*` folders inside the agents' skills folders and supports `--dry-run`.
+- `README.md` and `SECURITY.md`.
+
+### Changed
+
+- `lib/common.sh`: sourcing sanitizes `PATH` (absolute entries only, falling back to `/usr/bin:/bin`); `dcb_repo_root` prints the shell's physical path, disables fsmonitor, and refuses bare or embedded bare repositories.
+- Script prologues use shell builtins only and never consult `CDPATH`; the lint gained a `no_dirname` rule.
+- Spec 04: branch names in `integration_branch` and `protected_branch` are limited to the charset `A-Za-z0-9._/-` (and must also pass `git check-ref-format --branch`, not be `@`, not start with `-`).
+- Specs 05, 06 and 08 follow the P02 results: no `.codex/hooks.json` and no `.cursor/cli.json`; the Cursor hook uses `sessionStart` with `session-start.sh --json`; `approval_policy = "untrusted"` leaves the strictness order; a global Codex `never` with `danger-full-access` is a `high` warning.
+- Spec 04: `production` and `forbid_rule` take at most 10 values of at most 120 characters and 240 bytes each; `owner` is at most 160 bytes.
+- Spec 05: a blank line before "Also never:"; the hook prints the language-neutral pointer `[dcb] follow section 3 of AGENTS.md before acting.`; the slug rule is bytewise (every byte outside `[A-Za-z0-9._-]` becomes `-`, then `/` becomes `--`) with an accented example; `AGENTS.md` names the work file `docs/ai/work/<slug>.md`; the hook strips control bytes in `--json` mode too, so the raw JSON is at most about 8.3 KB.
+- Spec 04: `secret_path` is a canonical relative path (`secret_path must be a canonical relative path: <value>`; `a..b` is allowed), and the fixed `forbid_command` base gains `git merge --no-verify` so an agent cannot skip `pre-merge-commit`.
+- Spec 05, git hooks: nested secret matching (`*/<p>`, `**/<p>` also at the root), an explicit secret beats a default exception, the new `pre-merge-commit` hook, and the fail-closed rules (missing, empty or whitespace-only data files, git failures, quoted file names).
+- Spec 06: no `.codex/hooks.json` or `.cursor/cli.json` is generated, `.cursorignore` gets nested `**/<path>` patterns, and an explicit secret beats a default read exception.
+- The plan's `gen_cursor_cli_deny` test is superseded by `gen_cursor_writes_no_cli_json` (spec 08).
+- Staging checks rendered `AGENTS.md` and `docs/ai/README.md` size limits. Policy validation rejects invisible and bidirectional format controls in free-text values.
+- The Windows CI job runs the unit files in three concurrent groups and reports failures from every group.
+- Spec 03: the per-OS credential paths live in `scripts/data/host-credentials.txt`, not in `references/security.md`.
+
+### Fixed
+
+- `install.sh` on Windows: the copy is staged beside the old one and swapped in by rename, and when the move back also fails a warning names the folder that holds the previous copy; the hold-back of Ctrl-C and termination during the swap is verified on Linux, macOS and Alpine only. `CDPATH` is unset and the locale is fixed to `C`.
+
+### Contract notes
+
+- `detect.sh`: `repo.dirty` may be `unknown` (consumers treat it like `yes`); `agent.file` directories end with `/`; a remote host may be `unknown` when userinfo cannot be separated safely.
+- `inspect-host.sh`: warnings may have the `info` severity.
+
+### Known limits
+
+- File names that contain a newline are split into fragments in the line-oriented output.
+- Codex rules match by token prefix only.
+- Cursor glob patterns and `!` exception lines in `.cursorignore` are not verified.
+- A fast-forward merge, a cherry-pick, a rebase and a revert do not run the commit hooks; `pre-push` is the backstop.
+- The content scan reads binary files as text, so a rare false positive is possible.
+- There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
+- Local git configuration files pulled in with `include.path` are out of scope.
+- Verification refuses TOML or Starlark forms whose guardrail settings and rules it cannot safely compare.
+- The skill now requires the literal diff lines before a merge approval; this was checked in acceptance run A5, and scenario S06 was not re-run after the change. `verify.sh` still fails on any lost or added permission entry.
+- Acceptance runs A2 (Codex), A3 (Cursor) and A4 (a real project under the maintainer's host posture) were not run for this release; see tests/acceptance/README.md.
+- A re-run whose result is "up to date" can leave out the always-reported gap sentences (the Claude Code subfolder start, Codex trust, Codex token-prefix matching) that the first run reports (acceptance run A6).
+- Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
+- On Windows, the local-changes warning cannot tell a local edit from an older version.
+- On Linux, macOS and Alpine the tests show the swap holds back Ctrl-C and termination, but under Git Bash on Windows the simulated signal tests do not pass (cause not established) and are skipped, so the Windows behaviour under Ctrl-C is unknown.
+- On Windows, Ctrl-C, a forced kill or a power loss during an update can leave the previous copy in `<skill>.old.*` and a staged `<skill>.new.*` folder, which an agent may list as a duplicate skill until it is deleted; running `install` again restores the skill.

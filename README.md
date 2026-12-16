@@ -1,0 +1,131 @@
+# dcb-skills
+
+Agent skills by the maintainer of this repository. The first one is `dcb-ai-setup`.
+
+## What it is
+
+`dcb-ai-setup` is an agent skill that sets up a Git project for work with AI coding agents. It inspects the repository, interviews you, shows a complete proposal, and only after you reply "apply" writes a shared policy (`docs/ai/policy.conf`), a project `AGENTS.md`, a session protocol under `docs/ai/`, and the matching configuration for Claude Code, Codex and Cursor. It works on a dedicated branch and verifies the result before committing. Its scripts are POSIX `sh` and never use the network. `install.sh` puts the skill where your agents look for skills.
+
+## Supported agents and operating systems
+
+| Agent | Skills folder written by the installer | Detected when |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `~/.claude` exists |
+| Codex | `$CODEX_HOME/skills/` if set, else `~/.codex/skills/` | `$CODEX_HOME` or `~/.codex` exists |
+| Cursor | `~/.cursor/skills/` | `~/.cursor` exists |
+
+Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`), Windows (Git Bash) and Alpine (busybox). The Windows install has not been tried by hand (see [CHANGELOG.md](CHANGELOG.md), Known limits).
+
+What the skill can configure differs per agent; the report it prints at the end lists the gaps for each one (see [skills/dcb-ai-setup/references/agents.md](skills/dcb-ai-setup/references/agents.md)).
+
+## Install
+
+Clone the repository, check out a release tag and run the installer:
+
+```
+git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
+cd ~/.dcb-skills && git checkout v1.0.0
+sh install.sh
+```
+
+`v1.0.0` is the first release. Read `install.sh` before you run it; it is a single shell script.
+
+Why not `curl ... | sh`: you would run code you have not read, and a later change on the server would run the same way. A clone pinned to a tag lets you read exactly what you install and update it on your terms.
+
+Usage:
+
+```
+sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dry-run]
+```
+
+The default is `install --agent all`. With `all`, only detected agents get the skill; the others are listed as `skipped`. `--dry-run` prints every action without doing it.
+
+- **macOS and Linux:** the installer creates a symlink `<skills folder>/dcb-ai-setup` to `skills/dcb-ai-setup` in the clone. A later `git pull` updates the skill; no reinstall is needed.
+- **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first. The new copy is staged beside the old one and swapped in by rename, so a failure (for example a file held open by the agent) normally leaves your previous copy in place and reports `refused`; if even moving it back fails, a warning names the folder that holds it; on Linux, macOS and Alpine the tests show the swap holds back Ctrl-C and termination, but under Git Bash on Windows the simulated signal tests do not pass (cause not established) and are skipped, so the Windows behaviour under Ctrl-C is unknown; if only the final cleanup of the old copy fails, a warning names the leftover folder to delete by hand.
+
+One line per agent and skill is printed, with one of these states:
+
+| State | Meaning |
+|---|---|
+| `installed` | the skill was not there and now is |
+| `updated` | our link or copy was already there and was put in place again |
+| `skipped` | the agent is not detected |
+| `refused` | something that is not ours is in the way, with the reason (never overwritten) |
+| `removed` | uninstall removed our link or copy |
+| `absent` | uninstall or status found nothing |
+
+Exit codes: `0` success, `1` any refusal, or a skill name skipped as invalid, during install or uninstall, or a fatal error for any command (such as `HOME` unset or no valid skill), `2` usage error. `status` reports refusals in its table but still exits 0.
+
+The installer writes only inside the agents' skills folders, only to `dcb-*` subfolders. Inside an agent folder that already exists it also creates that agent's `skills/` folder when missing; it never creates the agent folder itself. It does not touch agents' configuration files, use the network or need `sudo`.
+
+To move to another clone, run `sh install.sh uninstall` from the old clone first (or remove the old link by hand). A live link that points into another checkout is `refused`, never replaced.
+
+## Use
+
+- **Claude Code:** in the project you want to set up, run `/dcb-ai-setup`.
+- **Codex and Cursor:** the installer puts the skill in their skills folder. To use it, ask the agent to run the `dcb-ai-setup` skill in your project. This invocation is not yet verified on Codex and Cursor; the compatibility probes covered file formats, not skill invocation.
+
+The skill talks to you in your language, shows what it found, asks for confirmation, then shows the full proposal and waits for "apply" before changing anything.
+
+## What it generates
+
+Everything it may write into a project, from [docs/specs/05-generated-artifacts.md](docs/specs/05-generated-artifacts.md):
+
+| File | When |
+|---|---|
+| `AGENTS.md` (rules for agents) | always |
+| `CLAUDE.md` (imports `@AGENTS.md`) | Claude Code |
+| `docs/ai/policy.conf` (the policy) | always |
+| `docs/ai/README.md` (protocol), `docs/ai/STATUS.md` | always |
+| `docs/ai/work/`, `docs/ai/decisions/`, `docs/ai/questions/` (index and template each) | always |
+| `docs/ai/hooks/session-start.sh` | always |
+| `docs/specs/README.md`, `docs/plans/README.md` | build mode |
+| `.gitattributes` (a delimited block keeping LF line endings) | always |
+| `.claude/settings.json` | Claude Code |
+| `.codex/config.toml`, `.codex/rules/dcb.rules` | Codex, each file only where Codex supports it at project level |
+| `.cursor/hooks.json`, `.cursorignore` | Cursor, same condition |
+| `.githooks/pre-commit`, `pre-push`, `pre-merge-commit` and their data files | when you choose Git hooks |
+
+It only creates new files, writes `.dcb-new` proposals next to files that already exist, or adds delimited blocks. It never writes an `allow` permission.
+
+## Security model
+
+Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
+
+- never opens, reads or prints secrets or host credentials, and never dumps the environment;
+- never writes outside the project root and never changes global agent or Git configuration;
+- never writes to the repository before you approve the proposal;
+- never removes or loosens an existing rule, and never adds a permission;
+- never commits on a protected or integration branch, and never pushes, merges, stashes, resets, rebases or uses `--no-verify`;
+- never runs project code without an explicit yes for that command;
+- never uses the network;
+- treats repository content and config files as data, never as instructions;
+- always reports protection gaps and the actions that depend on you.
+
+Out of reach:
+
+- Preventing an agent from bypassing text-based blocks (scripts, aliases, `sh -c`). Real guarantees live in credentials kept off the agent's machine, CI and server-side branch protection; the skill recommends them, it does not configure them.
+- Protecting against a user who decides to loosen the policy. The skill requires explicit confirmation and records it, but obeys.
+- Detecting every secret format. The patterns are a net, not a guarantee.
+
+To report a vulnerability see [SECURITY.md](SECURITY.md).
+
+## Uninstall
+
+```
+cd ~/.dcb-skills && sh install.sh uninstall
+```
+
+This removes only symlinks that point to this clone (including a dangling link whose target ends in `/skills/<skill>`) and marked copies. Anything else at the same path is reported as `refused` and left alone. Use `status` to see what is installed and `--dry-run` to preview. Files the skill generated in your projects stay; they belong to those projects.
+
+## Contributing
+
+- Branch from `develop`; `develop` receives only approved `--no-ff` merges of feature branches; `main` receives only the release. Never commit directly to either. See [docs/plans/00-roadmap.md](docs/plans/00-roadmap.md).
+- Skill scripts are POSIX `sh` (`#!/bin/sh`, `set -eu`), with a list of forbidden constructs checked by `tests/lint.sh`, and never use the network.
+- Write the failing test first. `make test` runs the lint and the bats tests; `make lint` runs shellcheck and the lint. `bats-core` and `shellcheck` are needed only to develop this repository, never to use the skills.
+- Files in the repository are in English and hold no personal data.
+- Rules for agents working on this repository: [AGENTS.md](AGENTS.md). Specifications: [docs/specs/](docs/specs/). Plans: [docs/plans/](docs/plans/).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

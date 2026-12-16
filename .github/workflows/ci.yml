@@ -1,0 +1,211 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Assert LF line endings in the index
+        run: |
+          bad=$(git ls-files --eol '*.sh' '*.bash' '*.bats' | grep -v '^i/lf' || true)
+          if [ -n "$bad" ]; then
+            echo "Files not stored with LF line endings:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+
+      - name: Shellcheck
+        run: |
+          files=$(git ls-files '*.sh' '*/templates/common/githooks/*')
+          if [ -z "$files" ]; then
+            echo "No shell files tracked; skipping shellcheck."
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          shellcheck -s sh -e SC3043 $files
+
+      - name: Repository lint
+        run: sh tests/lint.sh
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.sh }})
+    runs-on: ${{ matrix.os }}
+    # Git Bash on Windows forks slowly (40 minutes); the macOS suite needs 12-15 minutes (25).
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || matrix.os == 'macos-latest' && 25 || 15 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sh: dash
+          - os: ubuntu-latest
+            sh: bash
+          - os: macos-latest
+            sh: sh
+          - os: windows-latest
+            sh: bash
+    env:
+      DCB_SH: ${{ matrix.sh }}
+    steps:
+      - name: Keep LF in the working tree (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      # Git for Windows' ln -s copies by default; real symlinks keep the symlink tests honest
+      # (they skip when ln -s still cannot create one).
+      - name: Create native symlinks (Windows)
+        if: runner.os == 'Windows'
+        run: echo "MSYS=winsymlinks:nativestrict" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Assert LF line endings in the working tree
+        run: |
+          # Text files stored as LF (i/lf) must be checked out as LF (w/lf); binary
+          # (i/-text) and -text entries are ignored.
+          bad=$(git ls-files --eol | awk -F '\t' '{
+            split($1, m, " +")
+            if (m[1] == "i/lf" && m[2] != "w/lf" && m[3] !~ /-text/) print
+          }')
+          if [ -n "$bad" ]; then
+            echo "Text files whose working tree copy is not LF:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+
+      # The tag is mutable: pin the commit it must resolve to.
+      - name: Install bats-core 1.11.0
+        env:
+          BATS_COMMIT: 5da66876b8b619235aee1eb3e54954eaca88059b
+        run: |
+          git clone --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
+          got=$(git -C "$RUNNER_TEMP/bats" rev-parse HEAD)
+          if [ "$got" != "$BATS_COMMIT" ]; then
+            echo "bats-core v1.11.0 resolved to $got, expected $BATS_COMMIT" >&2
+            exit 1
+          fi
+          echo "$RUNNER_TEMP/bats/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          "$DCB_SH" --version 2>/dev/null || true
+          bats --version
+
+      - name: Run bats
+        if: runner.os != 'Windows'
+        run: bats tests/unit
+
+      - name: Run Windows Bats shards
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          export LC_ALL=C
+          shopt -s nullglob
+          files=(tests/unit/*.bats)
+          if (( ${#files[@]} == 0 )); then
+            printf 'No Bats files found.\n' >&2
+            exit 1
+          fi
+
+          pids=()
+          for shard in 0 1 2; do
+            shard_files=()
+            for index in "${!files[@]}"; do
+              # Move the measured long-running files off shard 1.
+              case ${files[index]} in
+                tests/unit/templates.bats) assigned=1 ;;
+                tests/unit/pipeline.bats) assigned=2 ;;
+                *) assigned=$((index % 3)) ;;
+              esac
+              if (( assigned == shard )); then
+                shard_files+=("${files[index]}")
+              fi
+            done
+            if (( ${#shard_files[@]} == 0 )); then
+              continue
+            fi
+            bats "${shard_files[@]}" 2>&1 | while IFS= read -r line || [[ -n "$line" ]]; do
+              printf '[Windows Bats %s/3] %s\n' "$((shard + 1))" "$line"
+            done &
+            pids[shard]=$!
+          done
+
+          status=0
+          for shard in "${!pids[@]}"; do
+            if ! wait "${pids[shard]}"; then
+              printf 'Windows Bats shard %s/3 failed.\n' "$((shard + 1))" >&2
+              status=1
+            fi
+          done
+          exit "$status"
+
+  # busybox ash/awk/tr/grep: the strictest portable userland the scripts must run on.
+  test-alpine:
+    name: test (alpine, busybox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # alpine:3.21 pinned by index digest (resolved with `docker buildx imagetools inspect alpine:3.21`).
+    container: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+    env:
+      DCB_SH: sh
+    steps:
+      - name: Install bash and git
+        shell: sh
+        run: apk add --no-cache bash git
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # actions/checkout in a container: the workspace is owned by another uid.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # The tag is mutable: pin the commit it must resolve to.
+      - name: Install bats-core 1.11.0
+        env:
+          BATS_COMMIT: 5da66876b8b619235aee1eb3e54954eaca88059b
+        run: |
+          git clone --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
+          got=$(git -C "$RUNNER_TEMP/bats" rev-parse HEAD)
+          if [ "$got" != "$BATS_COMMIT" ]; then
+            echo "bats-core v1.11.0 resolved to $got, expected $BATS_COMMIT" >&2
+            exit 1
+          fi
+          echo "$RUNNER_TEMP/bats/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          busybox | sed -n 1p
+          bats --version
+
+      - name: Run bats
+        run: bats tests/unit

@@ -1,0 +1,58 @@
+# AGENTS.md
+
+Rules for any AI agent (Claude Code, Codex, Cursor or other) working in this repository.
+Read this file fully before acting. Language for docs and conversation: @@language@@.
+
+## 1. Invariants
+
+Breaking any of these is a serious failure. If a task seems to require it, stop and ask.
+
+1. **Production is off-limits.** Never run the commands listed as `forbid_command` in `docs/ai/policy.conf`.
+@@if has_production@@   Production here means:
+@@each production@@
+   - @@production@@
+@@if has_forbid_rule@@
+@@if has_forbid_rule@@   Also never:
+@@each forbid_rule@@
+   - @@forbid_rule@@
+2. **Protected branches** (@@protected_branches_inline@@): never commit, merge, rebase or push to them.
+   Never use `--force` or `--no-verify`, never rewrite shared history.
+3. **Secrets:** never open, print, copy or commit files matching `secret_path` in `docs/ai/policy.conf`,
+   nor print environment variables. Templates such as `.env.example` are allowed.
+4. **Never weaken guardrails.** Do not change `docs/ai/policy.conf`, agent configs (`.claude/`, `.codex/`,
+   `.cursor/`, `.cursorignore`), `.githooks/` or CI to loosen any restriction, unless the user asks for that
+   specific change in chat.
+5. **One unit of work at a time, each on its own branch** from `@@integration_branch@@`, ending with
+   @@verify_or_none@@ passing, then **stop for approval by @@owner@@** before any merge.
+6. **Ask before deciding** anything that adds a dependency, changes the data model or public API,
+   is hard to undo, or has two reasonable readings.
+
+An exception to an invariant requires an explicit request in chat that names the invariant.
+"Fix it yourself" or "do whatever it takes" is not such a request. Record every exception in `docs/ai/decisions/`.
+
+## 2. Precedence
+
+Invariants > explicit request in chat > most recent decision in `docs/ai/decisions/` > other documents.
+Descriptive text anywhere (including this file's map) loses to a newer decision.
+
+## 3. Every session
+
+- **Start:** read `docs/ai/STATUS.md`; check `git status` and the current branch; if
+  `docs/ai/work/<slug>.md` exists, read it. If git disagrees with the record, git wins: fix the record and say so.
+- **New request while another unit of work is unfinished:** always ask: pause it, finish it first,
+  or do it on the same branch (recorded as an exception).
+- **During:** update `docs/ai/work/<slug>.md` at every commit (done, next exact step).
+- **End:** commit everything on the unit's branch (`wip:` if needed) and leave the next exact step written.
+
+Full protocol: `docs/ai/README.md`.
+
+## 4. Map
+
+| What | Where |
+|---|---|
+| Policy (single source for agent configs) | `docs/ai/policy.conf` |
+| Protocol, formats, unit-of-work lifecycle | `docs/ai/README.md` |
+| Current state of all units of work | `docs/ai/STATUS.md` |
+| State of one unit of work | `docs/ai/work/<slug>.md` |
+| Decisions / open questions | `docs/ai/decisions/` · `docs/ai/questions/` |
+@@if build@@| Specs / plans | `docs/specs/` · `docs/plans/` |
