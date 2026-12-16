@@ -390,7 +390,7 @@ lock_dir() {
   ! echo "$output" | grep -F "they are replaced" || false
 }
 
-# --- Windows swap, driven by a stub `mv` (no chmod: Git Bash ignores it) -----------------------
+# --- Windows swap, driven by a stub `mv` (chmod is a no-op on Git Bash; there the #! line makes the stub executable) -----------------------
 
 # mv_stub <body>: put an executable `mv` stub first on PATH. The body runs with $A (the source)
 # and $B (the destination) of a `mv -- A B` call; falling off its end runs the real mv.
