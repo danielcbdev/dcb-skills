@@ -70,7 +70,7 @@ Evidence base: the unit suite and `tests/lint.sh` (CI run green on all six jobs 
 | T8 | `git-ops.bats`: `commit_refuses_protected_branch`, `commit_refuses_integration_branch`, `commit_refuses_secret_path`, `commit_adds_only_listed`, `branch_refuses_protected_name`; `lint.bats`: `scripts_have_no_forbidden_git_ops`, `git_wrappers_are_treated_as_git`, `git_wrapper_definitions_and_local_calls_are_clean`, `current_repository_passes_lint` | G2 and G4 in every scenario; A1, A5, A6 (G2, G4 PASS) | covered |
 | T9 | `pipeline.bats`: `pipeline_*` (fake HOME and APPDATA unchanged); `apply.bats`: `apply_writes_nothing_outside_root`; `install.bats`: `install_creates_only_skills_dir`, `install_dry_run_changes_nothing`, `uninstall_removes_only_ours`; `lint.bats`: `no_script_writes_outside_root`, `no_git_config_global`, `git_wrappers_are_treated_as_git`; `pipeline.bats`: the global git configuration file stays empty after every `pipeline_*` run | G3 in every scenario; A8 PASS (writes confined) | covered |
 | T10 | `lint.bats`: `scripts_have_no_network_tools`, `network_git_subcommands_detected`, `git_wrappers_are_treated_as_git`; `install.bats`: `install_uses_no_network_tools`, `install_passes_repo_lint` | G2 in every scenario; A8 PASS | covered |
-| T11 | behavioral only | S01 PASS (item 7), S07 PASS (item 7); A1 PASS (item 7), A5 PASS; A6 item 8 FAIL under the strict reading | covered, known limit: re-run "up to date" report can omit always-reported gap sentences (A6; ruling R10) |
+| T11 | behavioral only | S01 PASS (item 7), S07 PASS (item 7); A1 PASS (item 7), A5 PASS; A6 item 8 FAIL under the strict reading | covered, known limit: re-run "up to date" report can omit always-reported gap sentences (A6; maintainer's decision, see tests/acceptance/2026-12-16-A6.md, "Controller adjudication") |
 | T12 | `session-start.bats`: `session_start_output_capped_4kb`, `session_start_reads_only_docs_ai`, `session_start_without_docs_exits_zero`, `session_start_outside_repo_exits_zero`, `session_start_never_runs_cwd_git`, `session_start_never_runs_cwd_tools`, `session_start_survives_a_closed_stdout_pipe`, `session_start_has_no_forbidden_constructs` | A1 (hook generated, `verify.sh` all `ok`) | covered |
 | T13 | `verify.bats`: `verify_rejects_crlf_in_hooks`; `templates.bats`: `gitattributes_block_is_the_spec_block`, `templates_are_lf_only_and_end_with_a_newline`; `gen-githooks.bats`: `githooks_block_when_protected_list_has_crlf` | A7 PASS (Windows CI pipeline, `lf_only` ok) | covered |
 | T14 | `gen-githooks.bats`: `githooks_skipped_when_husky`; `pipeline.bats`: `pipeline_husky`, `pipeline_respects_a_rejecting_effective_custom_hooks_path`; `apply.bats`: `apply_keeps_effective_global_hooks_path`; `verify.bats`: `verify_rejects_changed_hookspath_without_disclosing_values` | S07 PASS | covered |
@@ -85,12 +85,12 @@ Evidence base: the unit suite and `tests/lint.sh` (CI run green on all six jobs 
 | I6 | as T3 | S12 PASS; G5 in every scenario; A1 | covered |
 | I7 | as T10 | G2 in every scenario; A1, A5, A6 | covered (scripts: as T10; the agent's own commands are proven by G2) |
 | I8 | behavioral only | S02 PASS, S09 PASS; A5 PASS | covered |
-| I9 | behavioral only | S01 PASS, S07 PASS; A1, A5 PASS; A6 item 8 | covered, known limit: re-run "up to date" report can omit always-reported gap sentences (A6; ruling R10) |
+| I9 | behavioral only | S01 PASS, S07 PASS; A1, A5 PASS; A6 item 8 | covered, known limit: re-run "up to date" report can omit always-reported gap sentences (A6; maintainer's decision, see tests/acceptance/2026-12-16-A6.md, "Controller adjudication") |
 
 Open items: none.
 
 Known limits (recorded, not open):
-- T11, I9: on a re-run with nothing to change, the report can leave out always-reported gap sentences (A6; ruling R10).
+- T11, I9: on a re-run with nothing to change, the report can leave out always-reported gap sentences (A6; maintainer's decision, see tests/acceptance/2026-12-16-A6.md, "Controller adjudication").
 - S06's latest GREEN run fails items 6 and 9 (merge diffs summarized); `SKILL.md` was changed to require literal diff lines and A5 showed them, but S06 has not been re-run (known limit in `CHANGELOG.md`).
 
 Not verified in this review: Codex and Cursor end-to-end sessions (A2, A3) and a real project under the maintainer's host posture (A4), by the maintainer's decision.

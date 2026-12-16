@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done, a deferral tested on Linux, macOS and Alpine but not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console, and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+- `install.sh` on Windows: the copy is staged beside the old one and swapped in by rename, and when the move back also fails a warning names the folder that holds the previous copy; the hold-back of Ctrl-C and termination during the swap is verified on Linux, macOS and Alpine only. `CDPATH` is unset and the locale is fixed to `C`.
 
 ### Contract notes
 
@@ -73,5 +73,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A re-run whose result is "up to date" can leave out the always-reported gap sentences (the Claude Code subfolder start, Codex trust, Codex token-prefix matching) that the first run reports (acceptance run A6).
 - Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
 - On Windows, the local-changes warning cannot tell a local edit from an older version.
-- The installer's handling of Ctrl-C during a Windows update: the deferral is tested on Linux, macOS and Alpine and is not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console.
-- On Windows, a forced kill or a power loss between the two renames of an update can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
+- On Linux, macOS and Alpine the tests show the swap holds back Ctrl-C and termination, but under Git Bash on Windows the simulated signal tests do not pass (cause not established) and are skipped, so the Windows behaviour under Ctrl-C is unknown.
+- On Windows, Ctrl-C, a forced kill or a power loss during an update can leave the previous copy in `<skill>.old.*` and a staged `<skill>.new.*` folder, which an agent may list as a duplicate skill until it is deleted; running `install` again restores the skill.
