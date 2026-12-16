@@ -372,3 +372,23 @@ expect_cleans() {
   run "$DCB_SH" "$LINT"
   [ "$status" -eq 0 ]
 }
+
+@test "git_wrappers_are_treated_as_git" {
+  expect_hits network 'dcb_git push' 'dgit fetch' 'dcb_git -C "$r" clone u d' 'x && dgit pull' 'branch_status fetch'
+  expect_hits git_ops 'dcb_git stash' 'dcb_git reset --hard' 'dcb_git commit --no-verify' \
+    'dgit merge x' 'dcb_git -c core.hooksPath=/x commit -m y'
+  expect_hits git_global 'dgit config --global user.name x' 'dcb_git config --system a b' \
+    'dgit config --file f a b'
+}
+
+@test "git_wrapper_definitions_and_local_calls_are_clean" {
+  expect_cleans 'dcb_git() {' 'dgit() {' '  git -C "$root" "$@"' 'dcb_git config core.hooksPath .githooks' \
+    'dgit config --get user.name' 'dcb_git status --porcelain' 'dgit rev-parse HEAD' \
+    'dcb_git_helper push' 'my_dgit push'
+}
+
+@test "current_repository_passes_lint" {
+  run "$DCB_SH" "$LINT"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}

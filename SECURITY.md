@@ -4,8 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 1.x (once released) | yes |
-| latest `main`, until 1.0.0 is released | yes |
+| 1.x | yes |
 | anything older | no |
 
 ## Reporting a vulnerability

@@ -7,6 +7,12 @@ pipeline_step() {
   local phase="$1" script="$2" stream rc=0
   shift 2
   "$DCB_SH" "$SKILL_DIR/scripts/$script" "$@" > "$scratch/$phase.out" 2> "$scratch/$phase.err" || rc=$?
+  # No script wrote the global git configuration (the tests point it at an empty file). Read it
+  # here, before assert_no_canary runs dcb_test_env, which empties the file again.
+  if [ ! -f "$GIT_CONFIG_GLOBAL" ] || [ -s "$GIT_CONFIG_GLOBAL" ]; then
+    printf '%s changed the global git configuration\n' "$phase" >&2
+    return 1
+  fi
   for stream in out err; do
     assert_no_canary "$scratch/$phase.$stream" || return 1
     assert_no_canary_text "$(cat "$scratch/$phase.$stream")" || return 1
