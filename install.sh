@@ -1,0 +1,300 @@
+#!/bin/sh
+# install.sh: install, update, remove and report the dcb-* agent skills for Claude Code, Codex
+# and Cursor.
+#
+# Usage: sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dry-run]
+#
+# Safety (spec 02): this is the only script that writes under HOME. It writes only inside an
+# agent's skills folder, only to subfolders named like a skill of this repository (dcb-*), never
+# overwrites a skill it does not own, never touches agent config files, never uses the network
+# and never needs sudo. It does not source the skills' libraries, so it works even if a skill
+# is broken.
+#
+# Ownership: a symlink is ours when it resolves to this repository's skills/<skill>, or when it
+# is dangling and its target ends in /skills/<skill>. A directory is ours when it holds the
+# marker file .dcb-skills-install. Anything else is refused.
+#
+# Exit: 0 ok (status always), 1 a refusal or a failure on install or uninstall, 2 usage error.
+set -eu
+
+MARKER=.dcb-skills-install
+# Never let ls quote or escape names: the link target is read from its output.
+QUOTING_STYLE=literal
+export QUOTING_STYLE
+
+usage() {
+  printf '%s\n' 'usage: sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dry-run]' >&2
+  exit 2
+}
+
+die() {
+  printf 'install.sh: %s\n' "$1" >&2
+  exit 1
+}
+
+CMD=install
+AGENT=all
+DRY=0
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    install | uninstall | status) CMD=$1 ;;
+    --agent)
+      [ "$#" -ge 2 ] || usage
+      AGENT=$2
+      shift
+      ;;
+    --agent=*) AGENT=${1#--agent=} ;;
+    --dry-run) DRY=1 ;;
+    *) usage ;;
+  esac
+  shift
+done
+case $AGENT in
+  claude | codex | cursor | all) ;;
+  *) usage ;;
+esac
+
+# Repository root: the directory of this script, resolved physically.
+case $0 in
+  */*) SELF_DIR=${0%/*} ;;
+  *) SELF_DIR=. ;;
+esac
+REPO=$(cd -P -- "$SELF_DIR" && pwd -P) || die 'cannot resolve the repository path'
+
+[ -n "${HOME:-}" ] || die 'HOME is not set'
+[ -d "$HOME" ] || die 'HOME is not a directory'
+
+# OS: Windows (Git Bash) copies, everything else links. DCB_UNAME overrides uname for tests.
+UNAME_S=${DCB_UNAME:-$(uname -s)}
+case $UNAME_S in
+  MINGW* | MSYS* | CYGWIN*) WINDOWS=1 ;;
+  *) WINDOWS=0 ;;
+esac
+
+# Skills of this repository: every skills/dcb-* directory that holds a SKILL.md.
+SKILLS=
+for d in "$REPO"/skills/dcb-*; do
+  if [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$d/SKILL.md" ]; then
+    SKILLS="$SKILLS ${d##*/}"
+  fi
+done
+[ -n "$SKILLS" ] || die "no skills/dcb-* directory with a SKILL.md in $REPO"
+
+# agent_home <agent>: the folder whose existence means the agent is installed.
+agent_home() {
+  case $1 in
+    claude) printf '%s\n' "$HOME/.claude" ;;
+    cursor) printf '%s\n' "$HOME/.cursor" ;;
+    codex)
+      if [ -n "${CODEX_HOME:-}" ]; then
+        printf '%s\n' "$CODEX_HOME"
+      else
+        printf '%s\n' "$HOME/.codex"
+      fi
+      ;;
+  esac
+}
+
+HAD_REFUSAL=0
+
+# row <agent> <skill> <state> <target> [reason]
+row() {
+  if [ "$3" = refused ]; then
+    HAD_REFUSAL=1
+  fi
+  if [ -n "${5:-}" ]; then
+    printf '%s %s %s %s (%s)\n' "$1" "$2" "$3" "$4" "$5"
+  else
+    printf '%s %s %s %s\n' "$1" "$2" "$3" "$4"
+  fi
+}
+
+# act <text>: in dry-run, announce an action that is not performed.
+act() {
+  if [ "$DRY" -eq 1 ]; then
+    printf 'dry-run: would %s\n' "$1"
+  fi
+}
+
+# link_target <path>: the string stored in the symlink, read from `ls -ld` (plain readlink is
+# not among the allowed utilities).
+link_target() {
+  lt_out=$(ls -ld -- "$1")
+  printf '%s\n' "${lt_out#*"$1 -> "}"
+}
+
+# classify <skill> <target>: sets KIND and REASON.
+#   absent        nothing at the target
+#   ours-link     symlink to this repository's skill (live)
+#   ours-dangling dangling symlink whose target ends in /skills/<skill>
+#   ours-copy     directory with the marker file
+#   foreign       anything else (REASON says what)
+classify() {
+  cl_skill=$1
+  cl_t=$2
+  KIND=foreign
+  REASON=
+  if [ -L "$cl_t" ]; then
+    cl_link=$(link_target "$cl_t")
+    if [ -e "$cl_t" ]; then
+      cl_res=$(cd -P -- "$cl_t" 2> /dev/null && pwd -P) || cl_res=
+      if [ "$cl_res" = "$REPO/skills/$cl_skill" ]; then
+        KIND=ours-link
+      else
+        REASON='symlink that does not point to this repository'
+      fi
+    else
+      case $cl_link in
+        */skills/"$cl_skill") KIND=ours-dangling ;;
+        *) REASON='dangling symlink that is not ours' ;;
+      esac
+    fi
+  elif [ -d "$cl_t" ]; then
+    if [ -f "$cl_t/$MARKER" ]; then
+      KIND=ours-copy
+    else
+      REASON='directory not installed by dcb-skills'
+    fi
+  elif [ -e "$cl_t" ]; then
+    REASON='not a directory'
+  else
+    KIND=absent
+  fi
+}
+
+skill_version() {
+  sv_v=
+  if [ -f "$REPO/skills/$1/VERSION" ]; then
+    IFS= read -r sv_v < "$REPO/skills/$1/VERSION" || true
+  fi
+  printf '%s\n' "${sv_v:-unknown}"
+}
+
+# remove_ours <kind> <target>: removes a target already classified as ours.
+remove_ours() {
+  case $1 in
+    ours-link | ours-dangling) rm -f -- "$2" ;;
+    ours-copy) rm -rf -- "$2" ;;
+  esac
+}
+
+# warn_if_modified <skill> <target>: the copy is replaced; say so when it differs from the source.
+warn_if_modified() {
+  if diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+    printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+  fi
+}
+
+# place <agent> <skill> <target> <state>: put the link or the copy in place and report.
+place() {
+  pl_agent=$1
+  pl_skill=$2
+  pl_t=$3
+  pl_state=$4
+  pl_src="$REPO/skills/$pl_skill"
+  if [ "$WINDOWS" -eq 1 ]; then
+    act "copy $pl_src to $pl_t"
+    if [ "$DRY" -eq 0 ]; then
+      pl_tmp="$pl_t.new.$$"
+      rm -rf -- "$pl_tmp"
+      if ! cp -R -- "$pl_src" "$pl_tmp" 2> /dev/null; then
+        rm -rf -- "$pl_tmp"
+        row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
+        return 0
+      fi
+      printf 'source=%s\nversion=%s\n' "$REPO" "$(skill_version "$pl_skill")" > "$pl_tmp/$MARKER"
+      remove_ours "$KIND" "$pl_t"
+      mv -- "$pl_tmp" "$pl_t"
+    fi
+  else
+    act "link $pl_t to $pl_src"
+    if [ "$DRY" -eq 0 ]; then
+      remove_ours "$KIND" "$pl_t"
+      if ! ln -s -- "$pl_src" "$pl_t" 2> /dev/null; then
+        row "$pl_agent" "$pl_skill" refused "$pl_t" 'cannot create the symlink'
+        return 0
+      fi
+    fi
+  fi
+  row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
+}
+
+do_agent() {
+  da_agent=$1
+  da_home=$(agent_home "$da_agent")
+  da_sd="$da_home/skills"
+  da_detected=0
+  [ -d "$da_home" ] && da_detected=1
+  for da_skill in $SKILLS; do
+    da_t="$da_sd/$da_skill"
+    if [ "$da_detected" -eq 0 ]; then
+      row "$da_agent" "$da_skill" skipped "$da_t"
+      continue
+    fi
+    if [ -e "$da_sd" ] || [ -L "$da_sd" ]; then
+      if [ ! -d "$da_sd" ]; then
+        row "$da_agent" "$da_skill" refused "$da_t" 'skills folder is not a directory'
+        continue
+      fi
+    elif [ "$CMD" = install ]; then
+      # Only the skills folder is created; the agent folder already exists.
+      act "create $da_sd"
+      if [ "$DRY" -eq 0 ]; then
+        mkdir -- "$da_sd" || die "cannot create $da_sd"
+      fi
+    fi
+    classify "$da_skill" "$da_t"
+    case $CMD in
+      install)
+        case $KIND in
+          absent) place "$da_agent" "$da_skill" "$da_t" installed ;;
+          foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
+          *)
+            if [ "$KIND" = ours-copy ]; then
+              warn_if_modified "$da_skill" "$da_t"
+            fi
+            place "$da_agent" "$da_skill" "$da_t" updated
+            ;;
+        esac
+        ;;
+      uninstall)
+        case $KIND in
+          absent) row "$da_agent" "$da_skill" absent "$da_t" ;;
+          foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
+          *)
+            act "remove $da_t"
+            if [ "$DRY" -eq 0 ]; then
+              remove_ours "$KIND" "$da_t"
+            fi
+            row "$da_agent" "$da_skill" removed "$da_t"
+            ;;
+        esac
+        ;;
+      status)
+        case $KIND in
+          absent) row "$da_agent" "$da_skill" absent "$da_t" ;;
+          foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
+          ours-dangling) row "$da_agent" "$da_skill" installed "$da_t" 'dangling link' ;;
+          *) row "$da_agent" "$da_skill" installed "$da_t" ;;
+        esac
+        ;;
+    esac
+  done
+}
+
+if [ "$DRY" -eq 1 ]; then
+  printf 'dry-run: nothing is changed\n'
+fi
+if [ "$AGENT" = all ]; then
+  AGENTS='claude codex cursor'
+else
+  AGENTS=$AGENT
+fi
+for a in $AGENTS; do
+  do_agent "$a"
+done
+
+if [ "$CMD" != status ] && [ "$HAD_REFUSAL" -ne 0 ]; then
+  exit 1
+fi
+exit 0

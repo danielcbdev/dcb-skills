@@ -1,0 +1,304 @@
+#!/usr/bin/env bats
+
+load ../helpers/common
+
+# The repository copy lives under a path with a space (Windows profiles do), and HOME is a fake
+# home: install.sh never touches the real one.
+setup() {
+  make_fake_home
+  unset CODEX_HOME DCB_UNAME
+  REPO="$BATS_TEST_TMPDIR/repo dir/dcb-skills"
+  mkdir -p "$REPO"
+  cp "$DCB_REPO_ROOT/install.sh" "$REPO/install.sh"
+  cp -R "$DCB_REPO_ROOT/skills" "$REPO/skills"
+  REAL="$(cd -P "$REPO" && pwd -P)"
+  SKILL=dcb-ai-setup
+  mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.cursor"
+}
+
+inst() {
+  run "$DCB_SH" "$REPO/install.sh" "$@"
+}
+
+# The symlink at $1 resolves to this repository's skill.
+points_to_repo() {
+  [ -L "$1" ] && [ "$(cd -P "$1" && pwd -P)" = "$REAL/skills/$SKILL" ]
+}
+
+@test "install_links_on_unix" {
+  export DCB_UNAME=Linux
+  inst install
+  [ "$status" -eq 0 ]
+  points_to_repo "$HOME/.claude/skills/$SKILL"
+  points_to_repo "$HOME/.codex/skills/$SKILL"
+  points_to_repo "$HOME/.cursor/skills/$SKILL"
+  need "claude $SKILL installed $HOME/.claude/skills/$SKILL"
+  # A second run keeps the links and reports an update.
+  inst install
+  [ "$status" -eq 0 ]
+  need "claude $SKILL updated $HOME/.claude/skills/$SKILL"
+  points_to_repo "$HOME/.claude/skills/$SKILL"
+}
+
+@test "install_copies_on_windows" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  t="$HOME/.claude/skills/$SKILL"
+  [ -d "$t" ]
+  ! [ -L "$t" ] || false
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  grep -q -x -F "source=$REAL" "$t/.dcb-skills-install"
+  grep -q -x -F "version=$(cat "$REPO/skills/$SKILL/VERSION")" "$t/.dcb-skills-install"
+  need "claude $SKILL installed $t"
+  for u in MSYS_NT-10.0 CYGWIN_NT-10.0; do
+    rm -rf "$t"
+    DCB_UNAME=$u inst install --agent claude
+    [ -f "$t/.dcb-skills-install" ]
+  done
+}
+
+@test "install_refuses_foreign_dir" {
+  export DCB_UNAME=Linux
+  t="$HOME/.claude/skills/$SKILL"
+  mkdir -p "$t"
+  printf '%s\n' mine > "$t/SKILL.md"
+  inst install --agent claude
+  [ "$status" -ne 0 ]
+  echo "$output" | grep -F "claude $SKILL refused $t"
+  [ "$(cat "$t/SKILL.md")" = mine ]
+  ! [ -L "$t" ] || false
+  # A plain file in the way is refused too, and uninstall leaves both alone.
+  rm -rf "$t"
+  printf '%s\n' file > "$t"
+  inst install --agent claude
+  [ "$status" -ne 0 ]
+  [ "$(cat "$t")" = file ]
+  inst uninstall --agent claude
+  [ "$(cat "$t")" = file ]
+}
+
+@test "install_only_detected_agents" {
+  export DCB_UNAME=Linux
+  rm -rf "$HOME/.codex" "$HOME/.cursor"
+  inst install
+  [ "$status" -eq 0 ]
+  points_to_repo "$HOME/.claude/skills/$SKILL"
+  [ ! -e "$HOME/.codex" ]
+  [ ! -e "$HOME/.cursor" ]
+  need "codex $SKILL skipped $HOME/.codex/skills/$SKILL"
+  need "cursor $SKILL skipped $HOME/.cursor/skills/$SKILL"
+  # Asking for one undetected agent by name does not create its folder either.
+  inst install --agent cursor
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.cursor" ]
+  need "cursor $SKILL skipped $HOME/.cursor/skills/$SKILL"
+}
+
+@test "install_dry_run_changes_nothing" {
+  export DCB_UNAME=Linux
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/before"
+  inst install --dry-run
+  [ "$status" -eq 0 ]
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
+  cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
+  echo "$output" | grep -F "claude $SKILL installed"
+  echo "$output" | grep -i "dry-run"
+  # Dry run of uninstall and of a Windows copy change nothing either.
+  inst install
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/before"
+  inst uninstall --dry-run
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -F "claude $SKILL removed"
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
+  cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
+  DCB_UNAME=MINGW64_NT-10.0 inst install --dry-run
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
+  cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
+}
+
+@test "uninstall_removes_only_ours" {
+  export DCB_UNAME=Linux
+  inst install
+  mkdir -p "$HOME/.claude/skills/dcb-other"
+  printf '%s\n' keep > "$HOME/.claude/skills/dcb-other/SKILL.md"
+  mkdir -p "$HOME/.claude/skills/not-dcb"
+  inst uninstall
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.claude/skills/$SKILL" ]
+  [ ! -L "$HOME/.claude/skills/$SKILL" ]
+  [ ! -L "$HOME/.codex/skills/$SKILL" ]
+  [ "$(cat "$HOME/.claude/skills/dcb-other/SKILL.md")" = keep ]
+  [ -d "$HOME/.claude/skills/not-dcb" ]
+  need "claude $SKILL removed $HOME/.claude/skills/$SKILL"
+  # Nothing of ours left: absent.
+  inst uninstall
+  need "claude $SKILL absent $HOME/.claude/skills/$SKILL"
+  # A foreign skill with our name is not removed.
+  mkdir "$HOME/.claude/skills/$SKILL"
+  inst uninstall --agent claude
+  [ -d "$HOME/.claude/skills/$SKILL" ]
+  echo "$output" | grep -F "claude $SKILL refused"
+}
+
+@test "uninstall_removes_marked_copy" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  inst install --agent claude
+  [ -f "$HOME/.claude/skills/$SKILL/.dcb-skills-install" ]
+  inst uninstall --agent claude
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.claude/skills/$SKILL" ]
+  need "claude $SKILL removed $HOME/.claude/skills/$SKILL"
+}
+
+@test "install_status_table" {
+  export DCB_UNAME=Linux
+  rm -rf "$HOME/.cursor"
+  inst install --agent claude
+  mkdir -p "$HOME/.codex/skills/$SKILL"
+  inst status
+  [ "$status" -eq 0 ]
+  need "claude $SKILL installed $HOME/.claude/skills/$SKILL"
+  echo "$output" | grep -F "codex $SKILL refused $HOME/.codex/skills/$SKILL"
+  need "cursor $SKILL skipped $HOME/.cursor/skills/$SKILL"
+  # status changes nothing
+  [ -d "$HOME/.codex/skills/$SKILL" ]
+  rmdir "$HOME/.codex/skills/$SKILL"
+  inst status
+  need "codex $SKILL absent $HOME/.codex/skills/$SKILL"
+}
+
+@test "install_creates_only_skills_dir" {
+  export DCB_UNAME=Linux
+  rm -rf "$HOME/.codex" "$HOME/.cursor"
+  [ ! -e "$HOME/.claude/skills" ]
+  inst install
+  [ "$status" -eq 0 ]
+  [ -d "$HOME/.claude/skills" ]
+  # Inside the agent folder only skills/ and our link appeared.
+  [ "$(find "$HOME/.claude" -mindepth 1 | wc -l | tr -d ' ')" = 2 ]
+  # Nothing else in HOME appeared.
+  [ "$(find "$HOME" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "install_replaces_own_dangling_link" {
+  export DCB_UNAME=Linux
+  mkdir -p "$HOME/.claude/skills"
+  ln -s "$BATS_TEST_TMPDIR/old clone/skills/$SKILL" "$HOME/.claude/skills/$SKILL"
+  [ ! -e "$HOME/.claude/skills/$SKILL" ]
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  points_to_repo "$HOME/.claude/skills/$SKILL"
+  need "claude $SKILL updated $HOME/.claude/skills/$SKILL"
+}
+
+@test "install_refuses_foreign_link" {
+  export DCB_UNAME=Linux
+  mkdir -p "$HOME/.claude/skills" "$BATS_TEST_TMPDIR/elsewhere"
+  # Dangling link to a path that is not <something>/skills/<skill>.
+  ln -s "$BATS_TEST_TMPDIR/elsewhere/gone" "$HOME/.claude/skills/$SKILL"
+  inst install --agent claude
+  [ "$status" -ne 0 ]
+  echo "$output" | grep -F "claude $SKILL refused"
+  [ -L "$HOME/.claude/skills/$SKILL" ]
+  # A live link into another checkout is refused too, and uninstall keeps it.
+  rm "$HOME/.claude/skills/$SKILL"
+  mkdir -p "$BATS_TEST_TMPDIR/other clone/skills/$SKILL"
+  ln -s "$BATS_TEST_TMPDIR/other clone/skills/$SKILL" "$HOME/.claude/skills/$SKILL"
+  inst install --agent claude
+  [ "$status" -ne 0 ]
+  echo "$output" | grep -F "claude $SKILL refused"
+  inst uninstall --agent claude
+  [ -L "$HOME/.claude/skills/$SKILL" ]
+  [ -d "$BATS_TEST_TMPDIR/other clone/skills/$SKILL" ]
+  # A link to a file with our skill's name is not ours either.
+  rm "$HOME/.claude/skills/$SKILL"
+  printf '%s\n' x > "$BATS_TEST_TMPDIR/$SKILL"
+  ln -s "$BATS_TEST_TMPDIR/$SKILL" "$HOME/.claude/skills/$SKILL"
+  inst install --agent claude
+  [ "$status" -ne 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/$SKILL")" = x ]
+}
+
+@test "install_respects_codex_home" {
+  export DCB_UNAME=Linux
+  export CODEX_HOME="$BATS_TEST_TMPDIR/custom codex"
+  mkdir -p "$CODEX_HOME"
+  rm -rf "$HOME/.codex"
+  inst install --agent codex
+  [ "$status" -eq 0 ]
+  points_to_repo "$CODEX_HOME/skills/$SKILL"
+  [ ! -e "$HOME/.codex" ]
+  need "codex $SKILL installed $CODEX_HOME/skills/$SKILL"
+  # CODEX_HOME set but missing: not detected, even when ~/.codex exists; nothing is created.
+  mkdir -p "$HOME/.codex"
+  export CODEX_HOME="$BATS_TEST_TMPDIR/missing codex"
+  inst install --agent codex
+  [ "$status" -eq 0 ]
+  [ ! -e "$CODEX_HOME" ]
+  [ ! -e "$HOME/.codex/skills" ]
+  need "codex $SKILL skipped $CODEX_HOME/skills/$SKILL"
+}
+
+@test "install_windows_update_warns_local_changes" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  t="$HOME/.claude/skills/$SKILL"
+  inst install --agent claude
+  # Untouched copy: update without warning.
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  need "claude $SKILL updated $t"
+  ! echo "$output" | grep -i "local changes" || false
+  # Modified copy: replaced, and the installer says so.
+  printf '%s\n' 'user edit' >> "$t/SKILL.md"
+  printf '%s\n' extra > "$t/my-notes.txt"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -i "local changes"
+  need "claude $SKILL updated $t"
+  [ ! -e "$t/my-notes.txt" ]
+  cmp "$t/SKILL.md" "$REPO/skills/$SKILL/SKILL.md"
+}
+
+@test "install_uses_no_network_tools" {
+  for w in curl wget nc ssh scp; do
+    ! grep -E "(^|[^A-Za-z0-9_-])$w([^A-Za-z0-9_-]|$)" "$REPO/install.sh" || false
+  done
+  ! grep -E 'git +(clone|fetch|pull|push)' "$REPO/install.sh" || false
+  # Forbidden constructs, outside comment lines.
+  grep -v '^ *#' "$REPO/install.sh" > "$BATS_TEST_TMPDIR/code"
+  ! grep -E '(^|[;&|(] *)(eval|source|realpath|stat) ' "$BATS_TEST_TMPDIR/code" || false
+  ! grep -E 'readlink|sed +-i|grep +-P|echo +-[en]|\[\[|<<<|print0' "$BATS_TEST_TMPDIR/code" || false
+  head -n 1 "$REPO/install.sh" | grep -x -F '#!/bin/sh'
+  grep -x -F 'set -eu' "$REPO/install.sh"
+}
+
+@test "install_passes_repo_lint" {
+  d="$BATS_TEST_TMPDIR/lint target"
+  mkdir -p "$d"
+  cp "$REPO/install.sh" "$d/install.sh"
+  run "$DCB_SH" "$DCB_REPO_ROOT/tests/lint.sh" "$d"
+  [ "$status" -eq 0 ]
+}
+
+@test "install_rejects_bad_usage" {
+  inst frobnicate
+  [ "$status" -eq 2 ]
+  inst install --agent nope
+  [ "$status" -eq 2 ]
+  inst install --bogus
+  [ "$status" -eq 2 ]
+  inst install --agent
+  [ "$status" -eq 2 ]
+}
+
+@test "install_skips_dirs_without_skill_md" {
+  export DCB_UNAME=Linux
+  mkdir -p "$REPO/skills/dcb-empty" "$REPO/skills/other-skill"
+  printf '%s\n' x > "$REPO/skills/other-skill/SKILL.md"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.claude/skills/dcb-empty" ]
+  [ ! -e "$HOME/.claude/skills/other-skill" ]
+}
