@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` on Windows: Ctrl-C or termination during the copy swap is delayed until the swap is done, and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+- `install.sh` on Windows: Ctrl-C or termination during the copy swap (the rename commands ignore it too) is held back until the swap is done, and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
 
 ### Contract notes
 

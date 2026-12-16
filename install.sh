@@ -102,6 +102,15 @@ defer_signals() {
   trap 'PENDING_SIG=130' INT
   trap 'PENDING_SIG=143' TERM
 }
+# swap_mv <from> <to>: a rename that ignores INT and TERM. A terminal Ctrl-C reaches the whole
+# foreground process group, so without this the mv child could die just after its rename and
+# be mistaken for a failed one. Ignored signals stay ignored across exec.
+swap_mv() {
+  (
+    trap '' INT TERM
+    exec mv -- "$1" "$2"
+  )
+}
 resume_signals() {
   trap 'cleanup; exit 130' INT
   trap 'cleanup; exit 143' TERM
@@ -274,7 +283,7 @@ place() {
           resume_signals
           return 0
         fi
-        if ! mv -- "$pl_t" "$pl_old/prev" 2> /dev/null; then
+        if ! swap_mv "$pl_t" "$pl_old/prev" 2> /dev/null; then
           rmdir "$pl_old" 2> /dev/null || true
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy in use; close the agent and retry'
@@ -282,9 +291,10 @@ place() {
           return 0
         fi
       fi
-      if ! mv -- "$STAGE" "$pl_t" 2> /dev/null; then
+      if ! swap_mv "$STAGE" "$pl_t" 2> /dev/null; then
         if [ -n "$pl_old" ]; then
-          if mv -- "$pl_old/prev" "$pl_t" 2> /dev/null; then
+          # Never move into an existing folder (that would nest the previous copy inside it).
+          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && swap_mv "$pl_old/prev" "$pl_t" 2> /dev/null; then
             rmdir "$pl_old" 2> /dev/null || true
           else
             printf 'warning: the previous copy is kept in %s/prev; move it back to %s by hand\n' "$pl_old" "$pl_t"

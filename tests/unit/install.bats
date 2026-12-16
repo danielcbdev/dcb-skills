@@ -482,3 +482,34 @@ no_swap_leftovers() {
   [ ! -e "$t/old-marker" ]
   no_swap_leftovers "$sd"
 }
+
+# A terminal Ctrl-C reaches the whole foreground process group, `mv` included. The stub does the
+# real rename, then signals install.sh and itself (as group delivery would) and exits 0: a `mv`
+# that does not ignore INT dies here with a non-zero status after the rename has happened, and
+# the swap would be misclassified. Expected: the swap is judged by what happened, the new copy
+# is in place, the previous copy is deleted, the status is 130.
+group_interrupt_case() {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' x > "$t/old-marker"
+  mv_stub "$1"
+  inst install --agent claude
+  [ "$status" -eq 130 ]
+  need "claude $SKILL updated $t"
+  [ -f "$t/SKILL.md" ]
+  [ -f "$t/.dcb-skills-install" ]
+  [ ! -e "$t/old-marker" ]
+  [ ! -e "$t/prev" ]
+  no_swap_leftovers "$sd"
+}
+
+@test "install_windows_update_survives_group_interrupt_on_first_rename" {
+  group_interrupt_case "case \$A in \"$HOME/.claude/skills/$SKILL\") '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac"
+}
+
+@test "install_windows_update_survives_group_interrupt_on_second_rename" {
+  group_interrupt_case "case \$B in \"$HOME/.claude/skills/$SKILL\") case \$A in *.new.*) '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac ;; esac"
+}
