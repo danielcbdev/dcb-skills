@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stage.sh` assembles the selected artifacts in private staging. `apply.sh` previews changes, preserves originals and publishes new files, delimited blocks or `.dcb-new` proposals.
 - Guarded branch and commit scripts select the policy's integration branch, keep unrelated staged work out of the setup commit and run the project's Git hooks.
 - `verify.sh` checks the applied policy, scoped permissions, retained configuration, hooks and artifact paths. The script pipeline is tested across seven project fixtures.
+- The `dcb-ai-setup` skill (P08): `SKILL.md` with the setup flow, the invariants, the proposal and report formats, the red flags and the rationalization table, and the `references/` for agents, interview, migration, security and production tools.
+- Skill behavior scenarios (`tests/scenarios/`): fifteen scenarios with rubrics, a fake home and a canary secret, a baseline recorded without the skill and GREEN results recorded with it.
 
 ### Changed
 
@@ -41,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plan's `gen_cursor_cli_deny` test is superseded by `gen_cursor_writes_no_cli_json` (spec 08).
 - Staging checks rendered `AGENTS.md` and `docs/ai/README.md` size limits. Policy validation rejects invisible and bidirectional format controls in free-text values.
 - The Windows CI job runs the unit files in three concurrent groups and reports failures from every group.
+- Spec 03: the per-OS credential paths live in `scripts/data/host-credentials.txt`, not in `references/security.md`.
 
 ### Contract notes
 
@@ -57,3 +60,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
 - Local git configuration files pulled in with `include.path` are out of scope.
 - Verification refuses TOML or Starlark forms whose guardrail settings and rules it cannot safely compare.
+- An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
