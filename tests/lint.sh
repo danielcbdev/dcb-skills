@@ -87,9 +87,9 @@ fi
 # -p here, so 'command -v curl' (existence check) stays clean.
 P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([A-Za-z0-9_./~-]*/)?(time|nohup|command([[:space:]]+-p)?|exec|(env|sudo|xargs|nice)([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*|timeout([[:space:]]+-[^[:space:]]+([[:space:]]+[A-Z]+)?)*[[:space:]]+[0-9]+[a-z]?))[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
 # The git command word: git itself (optionally .exe) and the skill scripts' wrapper functions
-# (dcb_git in lib/git-ops.sh, dgit in detect.sh). Add a new git wrapper here and every git rule
+# (dcb_git in lib/git-ops.sh, dgit in detect.sh, branch_status in branch.sh). Add a new git wrapper here and every git rule
 # below covers it.
-GITCMD='(git(\.exe)?|dcb_git|dgit)'
+GITCMD='(git(\.exe)?|dcb_git|dgit|branch_status)'
 # git invocation (optionally with a path prefix) with global options (-C dir, -c k=v, --opt[=v]).
 GIT='(^|[^A-Za-z0-9_.-])'"$GITCMD"'([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
 # Any git invocation, followed by anything up to a whitespace (for options anywhere).
