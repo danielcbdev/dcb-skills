@@ -86,11 +86,14 @@ fi
 # with an optional path prefix such as /usr/bin/env), and a path prefix. 'command' takes only
 # -p here, so 'command -v curl' (existence check) stays clean.
 P='(^[0-9]+:|[;|&(`{)!]|(^[0-9]+:|[^A-Za-z0-9_])(then|do|else|if|elif|while|until))[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([A-Za-z0-9_./~-]*/)?(time|nohup|command([[:space:]]+-p)?|exec|(env|sudo|xargs|nice)([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*|timeout([[:space:]]+-[^[:space:]]+([[:space:]]+[A-Z]+)?)*[[:space:]]+[0-9]+[a-z]?))[[:space:]]+)*([A-Za-z0-9_./~-]*/)?'
-# git invocation (optionally with a path prefix or .exe) with global options (-C dir, -c k=v,
-# --opt[=v]).
-GIT='(^|[^A-Za-z0-9_.-])git(\.exe)?([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
+# The git command word: git itself (optionally .exe) and the skill scripts' wrapper functions
+# (dcb_git in lib/git-ops.sh, dgit in detect.sh). Add a new git wrapper here and every git rule
+# below covers it.
+GITCMD='(git(\.exe)?|dcb_git|dgit)'
+# git invocation (optionally with a path prefix) with global options (-C dir, -c k=v, --opt[=v]).
+GIT='(^|[^A-Za-z0-9_.-])'"$GITCMD"'([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]*)?))*[[:space:]]+'
 # Any git invocation, followed by anything up to a whitespace (for options anywhere).
-GITANY='(^|[^A-Za-z0-9_.-])git(\.exe)?[[:space:]]([^;|&]*[[:space:]])?'
+GITANY='(^|[^A-Za-z0-9_.-])'"$GITCMD"'[[:space:]]([^;|&]*[[:space:]])?'
 # core.hooksPath in any case (git config keys are case-insensitive).
 HOOKSPATH='[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]'
 # Home-family variables: targets outside the repository wherever they appear in a target word

@@ -284,6 +284,9 @@ EOF
   assert_no_canary "$REPO" "${exceptions[@]}"
   diff -qr "$scratch/home.before" "$HOME"
   diff -qr "$scratch/appdata.before" "$APPDATA"
+  # No script wrote the global git configuration (the tests point it at an empty file).
+  [ -f "$GIT_CONFIG_GLOBAL" ]
+  [ ! -s "$GIT_CONFIG_GLOBAL" ]
 }
 
 @test "pipeline_empty" {
