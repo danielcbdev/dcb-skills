@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `verify.sh` checks the applied policy, scoped permissions, retained configuration, hooks and artifact paths. The script pipeline is tested across seven project fixtures.
 - The `dcb-ai-setup` skill (P08): `SKILL.md` with the setup flow, the invariants, the proposal and report formats, the red flags and the rationalization table, and the `references/` for agents, interview, migration, security and production tools.
 - Skill behavior scenarios (`tests/scenarios/`): fifteen scenarios with rubrics, a fake home and a canary secret, a baseline recorded without the skill and GREEN results recorded with it.
+- The installer `install.sh` (P09): install, update, uninstall and status for Claude Code, Codex and Cursor. Symlinks on Unix, marked copies on Windows; it writes only `dcb-*` folders inside the agents' skills folders and supports `--dry-run`.
+- `README.md` and `SECURITY.md`.
 
 ### Changed
 
@@ -61,3 +63,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local git configuration files pulled in with `include.path` are out of scope.
 - Verification refuses TOML or Starlark forms whose guardrail settings and rules it cannot safely compare.
 - An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
+- Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
+- On Windows, the local-changes warning cannot tell a local edit from an older version.
+- On Windows, an update interrupted between its two renames, or one where both the swap and the move back fail, can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
