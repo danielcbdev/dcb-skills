@@ -54,8 +54,8 @@ jobs:
   test:
     name: test (${{ matrix.os }}, ${{ matrix.sh }})
     runs-on: ${{ matrix.os }}
-    # Git Bash on Windows forks slowly; its full unit suite needs more than 15 minutes.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || 15 }}
+    # Git Bash on Windows forks slowly (40 minutes); the macOS suite needs 12-15 minutes (25).
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || matrix.os == 'macos-latest' && 25 || 15 }}
     strategy:
       fail-fast: false
       matrix:
