@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
 ### Added
 
 - Repository foundation: test harness, security lint, shared shell library, CI matrix (Linux, macOS, Windows).
@@ -49,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done (tested with POSIX shells), and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
+- `install.sh` on Windows: the copy swap is written to hold back Ctrl-C and termination until it is done (the deferral is tested on Linux, macOS and Alpine and is not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console), and when the move back also fails a warning names the folder that holds the previous copy. `CDPATH` is unset and the locale is fixed to `C`.
 
 ### Contract notes
 
@@ -66,8 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - There is no timeout on `claude|codex|cursor --version`; the Codex `profile` key is not followed.
 - Local git configuration files pulled in with `include.path` are out of scope.
 - Verification refuses TOML or Starlark forms whose guardrail settings and rules it cannot safely compare.
-- An agent following the skill may summarize a merge diff instead of quoting it before asking for approval; `verify.sh` still fails on any lost or added permission entry.
+- The skill now requires the literal diff lines before a merge approval; this was checked in acceptance run A5, and scenario S06 was not re-run after the change. `verify.sh` still fails on any lost or added permission entry.
+- Acceptance runs A2 (Codex), A3 (Cursor) and A4 (a real project under the maintainer's host posture) were not run for this release; see tests/acceptance/README.md.
+- A re-run whose result is "up to date" can leave out the always-reported gap sentences (the Claude Code subfolder start, Codex trust, Codex token-prefix matching) that the first run reports (acceptance run A6).
 - Windows install was tested in CI through Git Bash and through a `uname` override, not by hand.
 - On Windows, the local-changes warning cannot tell a local edit from an older version.
-- The installer's handling of Ctrl-C during a Windows update is tested with POSIX shells only; its behaviour in a Windows console is not verified.
+- The installer's handling of Ctrl-C during a Windows update: the deferral is tested on Linux, macOS and Alpine and is not verified in Git Bash on Windows (where the kill-based tests are skipped) or in a Windows console.
 - On Windows, a forced kill or a power loss between the two renames of an update can leave the previous copy in a `<skill>.old.*` folder instead of in place; running `install` again restores the skill.
