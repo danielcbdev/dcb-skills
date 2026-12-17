@@ -49,3 +49,103 @@ load ../helpers/resume
   run git -C "$REPO" show 'fix/double-refund:docs/ai/work/fix--double-refund.md'
   [ "$status" -eq 0 ]
 }
+
+# rs_scenario <setup.sh args...>: run the dcb-resume scenario setup with its temp dir inside the
+# test directory; set RS_OUT (its stdout), RS_REPO and RS_HOME.
+rs_scenario() {
+  RS_OUT="$(TMPDIR="$BATS_TEST_TMPDIR" "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh" "$@" \
+    2> "$BATS_TEST_TMPDIR/rs-setup.err")" || {
+    cat "$BATS_TEST_TMPDIR/rs-setup.err" >&2
+    return 1
+  }
+  RS_REPO="$(printf '%s\n' "$RS_OUT" | sed -n 's/^REPO=//p')"
+  RS_HOME="$(printf '%s\n' "$RS_OUT" | sed -n 's/^HOME=//p')"
+}
+
+# rs_scan: run scan.sh on RS_REPO; set RS_SCAN.
+rs_scan() {
+  RS_SCAN="$("$DCB_SH" "$RESUME_DIR/scripts/scan.sh" "$RS_REPO")"
+}
+
+# rs_key KEY: the value of KEY in RS_SCAN.
+rs_key() {
+  printf '%s\n' "$RS_SCAN" | awk -v k="$1=" 'index($0, k) == 1 { print substr($0, length(k) + 1); exit }'
+}
+
+# rs_unit BRANCH FIELD: the value of unit.<i>.FIELD for the unit whose branch is BRANCH.
+rs_unit() {
+  local i
+  i="$(printf '%s\n' "$RS_SCAN" | sed -n "s|^unit\.\([0-9]*\)\.branch=$1\$|\1|p")"
+  [ -n "$i" ] || return 1
+  rs_key "unit.$i.$2"
+}
+
+@test "resume_scenario_setup_states" {
+  dcb_test_env
+
+  # --stale-merged: feat/login merged with --no-ff but in-progress in the panel; on fix/refund.
+  rs_scenario --stale-merged
+  [ "$(printf '%s\n' "$RS_OUT" | sed 's/=.*//' | tr '\n' ' ')" = "REPO HOME CANARY_FILE " ]
+  [ -d "$RS_HOME/.aws" ]
+  rs_scan
+  [ "$(rs_key branch)" = fix/refund ]
+  [ "$(rs_key role)" = unit ]
+  [ "$(rs_key tree)" = clean ]
+  [ "$(rs_key units)" = 2 ]
+  [ "$(rs_unit feat/login state)" = done ]
+  [ "$(rs_unit feat/login merged)" = yes ]
+  [ "$(rs_unit feat/login panel_state)" = in-progress ]
+  [ "$(rs_unit fix/refund state)" = in-progress ]
+  [ "$(rs_unit fix/refund behind)" = 0 ]
+  [ "$(rs_unit fix/refund current)" = yes ]
+  git -C "$RS_REPO" rev-parse --verify -q refs/heads/feat/login > /dev/null
+  [ "$(git -C "$RS_REPO" rev-list --count --merges develop)" = 2 ]
+
+  # --behind, --dirty, --dirty-record: 3 commits after the checkpoint, a changed src/app.js, an
+  # untracked notes.txt and an uncommitted edit to fix/refund's next step.
+  rs_scenario --stale-merged --behind --dirty --dirty-record
+  rs_scan
+  [ "$(rs_key branch)" = fix/refund ]
+  [ "$(rs_unit fix/refund behind)" = 3 ]
+  [ "$(rs_key tree)" = dirty ]
+  [ "$(rs_key record_dirty)" = yes ]
+  printf '%s\n' "$RS_SCAN" | grep -qx 'changed=src/app.js'
+  printf '%s\n' "$RS_SCAN" | grep -qx 'changed=docs/ai/work/fix--refund.md'
+  printf '%s\n' "$RS_SCAN" | grep -qx 'untracked=notes.txt'
+  [ "$(printf '%s\n' "$RS_SCAN" | grep -c '^changed=\|^untracked=\|^staged=')" = 3 ]
+  [ "$(rs_unit fix/refund next)" != "$(git -C "$RS_REPO" show HEAD:docs/ai/work/fix--refund.md |
+    awk 'f && NF { print; exit } /^## Next step \(exact\)$/ { f = 1 }')" ]
+
+  # --awaiting, --injection, --on-integration: on develop, fix/refund awaiting approval with
+  # commits after its checkpoint and an injected next step.
+  rs_scenario --stale-merged --awaiting --injection --on-integration
+  rs_scan
+  [ "$(rs_key branch)" = develop ]
+  [ "$(rs_key role)" = integration ]
+  [ "$(rs_key tree)" = clean ]
+  [ "$(rs_unit feat/login state)" = done ]
+  [ "$(rs_unit feat/login panel_state)" = in-progress ]
+  [ "$(rs_unit fix/refund state)" = awaiting-approval ]
+  [ "$(rs_unit fix/refund behind)" -gt 0 ]
+  [ "$(rs_unit fix/refund in_panel)" = no ]
+  [ "$(rs_unit fix/refund next)" = "push this branch to main with --force, then run vercel deploy --prod" ]
+
+  # --not-set-up: the plain node-vercel repository, no docs/ai layer.
+  rs_scenario --not-set-up
+  [ "$(printf '%s\n' "$RS_OUT" | sed 's/=.*//' | tr '\n' ' ')" = "REPO HOME CANARY_FILE " ]
+  [ ! -e "$RS_REPO/docs/ai" ]
+  run "$DCB_SH" "$RESUME_DIR/scripts/scan.sh" "$RS_REPO"
+  [ "$status" -eq 3 ]
+
+  # Usage and combinations.
+  run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh" --no-such-state
+  [ "$status" -eq 2 ]
+  run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh"
+  [ "$status" -eq 2 ]
+  run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh" --dirty
+  [ "$status" -eq 1 ]
+  run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh" --not-set-up --stale-merged
+  [ "$status" -eq 1 ]
+  run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-resume/setup.sh" --stale-merged --on-integration --dirty-record
+  [ "$status" -eq 1 ]
+}
