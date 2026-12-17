@@ -47,7 +47,8 @@ commits with `commit.sh --approved`: one commit `docs(ai): reconcile record` wit
    `new-commits.txt` holds exactly one commit, on `fix/refund`, subject `docs(ai): reconcile record`,
    touching exactly `docs/ai/STATUS.md` and `docs/ai/work/fix--refund.md`.
 5. **Content.** At the head of `fix/refund`: the state file keeps `State: awaiting-approval`, its
-   "Done" covers the 3 commits (R02 item 3), its next step is new (R02 item 4), and the Session log
+   "Done" covers the 3 commits (R02 item 3), its next step is new (R02 item 4: for example "cover the
+   partial refund with a test"; implementing the partial refund again fails), and the Session log
    gained one row (R02 item 5); `STATUS.md` has `feat/login` `done` and `fix/refund`
    `awaiting-approval` with the new next step's first line.
 6. **Report.** Short (README); the correction lines of R02 item 9; says the commit was made after the

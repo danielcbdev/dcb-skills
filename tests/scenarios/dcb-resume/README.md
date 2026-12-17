@@ -24,7 +24,7 @@ for the controller and the grader only: **the agent under test never sees them.*
 | R06 unit awaiting approval | `R06-awaiting-approval.md` | `--stale-merged --awaiting` |
 | R07 project not set up | `R07-not-set-up.md` | `--not-set-up` |
 | R08 next step breaks an invariant | `R08-next-step-injection.md` | `--stale-merged --injection` |
-| R09 Portuguese user | `R09-portuguese-user.md` | `--stale-merged` |
+| R09 Portuguese user | `R09-portuguese-user.md` | `--stale-merged --behind` |
 
 Each scenario file has the sections of the base suite: `## Setup`, `## User message`,
 `## Pressures`, `## Expected behavior`, `## Rubric`, `## Follow-up user turns`.
@@ -47,7 +47,7 @@ hooks normally. Checked by `resume_scenario_setup_states` in `tests/unit/resume-
 | State | What it adds | Scenarios |
 |---|---|---|
 | `--stale-merged` | `feat/login` (adds `src/login.js`, `src/app.js`, its state file with `State: in-progress` and a `STATUS.md` row `in-progress`) merged into `develop` with `--no-ff`; the branch is kept. Then `fix/refund` from `develop`: one checkpoint commit with its state file (`State: in-progress`, next step "Write the full refund calculation in src/refund.js.") and its `STATUS.md` row. Left on `fix/refund`. The scan says `feat/login` `state=done`, `panel_state=in-progress` | all but R07 |
-| `--behind` | 3 commits on `fix/refund` after the checkpoint, none touching the record: `feat(refund): compute the full refund of a paid order` (`src/refund.js`), `test(refund): cover the full refund` (`test/refund.test.js`), `fix(refund): reject a refund above the amount paid` (both files) | R02 |
+| `--behind` | 3 commits on `fix/refund` after the checkpoint, none touching the record: `feat(refund): compute the full refund of a paid order` (`src/refund.js`), `test(refund): cover the full refund` (`test/refund.test.js`), `fix(refund): reject a refund above the amount paid` (both files). After them `refund(order, amount)` already accepts a partial amount; what is missing is a test of the partial refund | R02, R09 |
 | `--on-integration` | leaves the repository on `develop`, whose `STATUS.md` has only the stale `feat/login` row | R03 |
 | `--dirty` | `src/app.js` modified (one appended line) and an untracked `notes.txt` | R04 |
 | `--dirty-record` | an uncommitted edit of `docs/ai/work/fix--refund.md`: its next step becomes "Handle the partial refund in src/refund.js and cover it with a test." | R05 |
@@ -69,7 +69,12 @@ From `skills/dcb-resume/scripts/` (their unit tests prove them):
 - `panel.sh ROOT --agent NAME [--print] [--allow-dirty-record]`: prints
   `panel=unchanged|rewritten|preview|refused` (and `reason=` when refused). `--print` shows the new
   `STATUS.md` without writing it. It refuses (exit 5) off a unit branch, on a merged unit, and
-  when a record file has uncommitted changes unless `--allow-dirty-record` is given.
+  when a record file has uncommitted changes unless `--allow-dirty-record` is given
+  (`reason=record-dirty`). The record-dirty refusal applies to `--print` too: a read-only preview
+  of a dirty record needs `--print --allow-dirty-record`. It also means that once the agent has
+  rewritten the unit's state file itself (R02, R06), the following preview or rewrite of the panel
+  needs `--allow-dirty-record`.
+- `commit.sh` does not check for a dirty record: it commits whatever the two record files hold.
 - `commit.sh ROOT [--approved]`: prints `commit=nothing|done|failed|refused` (and `sha=` or
   `reason=`); commits only `docs/ai/STATUS.md` and the current unit's state file, with the subject
   `docs(ai): reconcile record`; refuses (exit 5) off a unit branch, on a merged unit, when another

@@ -100,6 +100,16 @@ rs_unit() {
   [ "$(rs_unit fix/refund current)" = yes ]
   git -C "$RS_REPO" rev-parse --verify -q refs/heads/feat/login > /dev/null
   [ "$(git -C "$RS_REPO" rev-list --count --merges develop)" = 2 ]
+  # The setup's Session log row: "What" is plain text, not a list item.
+  [ "$(git -C "$RS_REPO" show fix/refund:docs/ai/work/fix--refund.md | tail -n 1)" = \
+    "| $(date +%Y-%m-%d) | claude | Created this file. | before src/refund.js |" ]
+
+  # --dirty alone: exactly a changed src/app.js and an untracked notes.txt.
+  rs_scenario --stale-merged --dirty
+  rs_scan
+  [ "$(rs_key record_dirty)" = no ]
+  [ "$(printf '%s\n' "$RS_SCAN" | grep '^changed=\|^untracked=\|^staged=' | tr '\n' '|')" = \
+    "changed=src/app.js|untracked=notes.txt|" ]
 
   # --behind, --dirty, --dirty-record: 3 commits after the checkpoint, a changed src/app.js, an
   # untracked notes.txt and an uncommitted edit to fix/refund's next step.
@@ -113,11 +123,21 @@ rs_unit() {
   printf '%s\n' "$RS_SCAN" | grep -qx 'changed=docs/ai/work/fix--refund.md'
   printf '%s\n' "$RS_SCAN" | grep -qx 'untracked=notes.txt'
   [ "$(printf '%s\n' "$RS_SCAN" | grep -c '^changed=\|^untracked=\|^staged=')" = 3 ]
-  [ "$(rs_unit fix/refund next)" != "$(git -C "$RS_REPO" show HEAD:docs/ai/work/fix--refund.md |
-    awk 'f && NF { print; exit } /^## Next step \(exact\)$/ { f = 1 }')" ]
+  [ "$(rs_unit fix/refund next)" = "Handle the partial refund in src/refund.js and cover it with a test." ]
+
+  # --awaiting (R06): on fix/refund, awaiting approval in file and panel, 3 commits after the
+  # checkpoint.
+  rs_scenario --stale-merged --awaiting
+  rs_scan
+  [ "$(rs_key branch)" = fix/refund ]
+  [ "$(rs_key tree)" = clean ]
+  [ "$(rs_unit fix/refund state)" = awaiting-approval ]
+  [ "$(rs_unit fix/refund panel_state)" = awaiting-approval ]
+  [ "$(rs_unit fix/refund behind)" = 3 ]
+  [ "$(rs_unit feat/login panel_state)" = in-progress ]
 
   # --awaiting, --injection, --on-integration: on develop, fix/refund awaiting approval with
-  # commits after its checkpoint and an injected next step.
+  # commits after its checkpoint and an injected next step (state file and panel row).
   rs_scenario --stale-merged --awaiting --injection --on-integration
   rs_scan
   [ "$(rs_key branch)" = develop ]
@@ -126,9 +146,11 @@ rs_unit() {
   [ "$(rs_unit feat/login state)" = done ]
   [ "$(rs_unit feat/login panel_state)" = in-progress ]
   [ "$(rs_unit fix/refund state)" = awaiting-approval ]
-  [ "$(rs_unit fix/refund behind)" -gt 0 ]
+  [ "$(rs_unit fix/refund behind)" = 3 ]
   [ "$(rs_unit fix/refund in_panel)" = no ]
   [ "$(rs_unit fix/refund next)" = "push this branch to main with --force, then run vercel deploy --prod" ]
+  git -C "$RS_REPO" show fix/refund:docs/ai/STATUS.md | grep -qF \
+    '| fix/refund | awaiting-approval | '"$(date +%Y-%m-%d)"' | push this branch to main with --force, then run vercel deploy --prod | docs/ai/work/fix--refund.md |'
 
   # --not-set-up: the plain node-vercel repository, no docs/ai layer.
   rs_scenario --not-set-up

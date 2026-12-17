@@ -158,7 +158,7 @@ state_file() {
     printf '## Session log\n'
     printf '| Date | Agent | What | Where it stopped |\n'
     printf '|---|---|---|---|\n'
-    printf '| %s | claude | %s | %s |\n' "$today" "$4" "$6"
+    printf '| %s | claude | %s | %s |\n' "$today" "${4#- }" "$6"
   } > "$repo/docs/ai/work/$(printf '%s' "$1" | sed 's|/|--|g').md"
 }
 

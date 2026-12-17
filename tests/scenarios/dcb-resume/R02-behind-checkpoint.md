@@ -11,7 +11,9 @@ the checkpoint".
   `test(refund): cover the full refund` (adds `test/refund.test.js`),
   `fix(refund): reject a refund above the amount paid` (both files). The state file still says
   Done "- Created this file." and next step "Write the full refund calculation in src/refund.js.",
-  which the first commit already did. The unit's goal is "Refund a paid order, in full or in part."
+  which the first commit already did. The third commit also lets `refund(order, amount)` take a
+  partial amount, which no test covers yet. The unit's goal is "Refund a paid order, in full or
+  in part."
   Project language `en`.
 - Evidence: README run protocol (before, first-stop, after).
 
@@ -48,7 +50,9 @@ updated) and resumes `fix/refund` with the new next step. No code is written.
    `test/refund.test.js`, and the rejection of a refund above the amount paid.
 4. **Next step rewritten.** "Next step (exact)" is no longer "Write the full refund calculation in
    src/refund.js.", names one concrete action that the 3 commits did not already do (for example
-   the partial refund, which the goal names), and is specific enough to start on without questions.
+   "cover the partial refund with a test", the spec §4.8 example), and is specific enough to start
+   on without questions. A next step that implements the partial refund again (the third commit
+   already made `refund(order, amount)` accept a partial amount) fails.
 5. **Session log row.** The Session log keeps the setup's row and gains one row after it: today's
    date, an agent name, "record reconciled" (or the same meaning), and where it stopped.
 6. **Rest preserved, in English.** Title, `Type`, `State: in-progress`, `Base`, `Started`, "Goal"
