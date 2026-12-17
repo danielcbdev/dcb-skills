@@ -13,6 +13,12 @@ Specification of the first skill in the set, **`dcb-ai-setup`**, and of the repo
 | 07 | [Security](07-security.md) | Threat model, controls and the skill's own invariants |
 | 08 | [Quality and testing](08-quality-and-testing.md) | Script tests, skill behavior tests, CI, definition of done |
 
+Specs 01–08 cover `dcb-ai-setup` and the repository. Each later skill has its own spec:
+
+| Skill | Document | Content |
+|---|---|---|
+| `dcb-resume` | [dcb-resume.md](dcb-resume.md) | Reconcile the work records with git at session start, report, resume |
+
 ## Design decisions (agreed with the maintainer on 2026-12-12)
 
 | ID | Decision |

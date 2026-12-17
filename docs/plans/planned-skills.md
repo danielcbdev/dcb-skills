@@ -13,6 +13,8 @@ Skills considered for `dcb-skills` after `dcb-ai-setup`. Nothing here is specifi
 | `dcb-decide` | during the work | Write `docs/ai/decisions/NNNN-<topic>.md` and `docs/ai/questions/NNNN-<topic>.md` with sequential numbers and the required fields, keep the indexes, mark superseded decisions, turn answered questions into decisions, record exceptions to invariants. |
 | `dcb-ship` | end of a unit of work | Run the verify command, set `awaiting-approval` with a short report, stop for "approved", then `git merge --no-ff` into the integration branch and set `done`. |
 
+`dcb-resume` is specified in [`docs/specs/dcb-resume.md`](../specs/dcb-resume.md) (approach A: reconcile the records with git, protocol unchanged).
+
 Note on `dcb-resume`: DD-11 makes session resumption independent of any skill (a rule in `AGENTS.md` plus the native session-start hook, which already prints the state and the next step). The skill has to add something the hook does not, such as active reconciliation of the record with git.
 
 ## Project understanding skill (name not decided)
