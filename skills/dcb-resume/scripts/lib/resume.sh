@@ -239,14 +239,14 @@ EOF_IREFS
     _u_checkpoint=$(dcb_git log -1 --format=%H "$_u_refname" -- "$_u_path") ||
       dcb_die "$_rs_op: cannot read the history"
     if [ -n "$_u_checkpoint" ]; then
-      _u_behind=$(dcb_git rev-list --count "$_u_checkpoint..$_u_refname") ||
+      _u_behind=$(dcb_git rev-list --count "$_u_checkpoint..$_u_refname" --) ||
         dcb_die "$_rs_op: cannot count commits"
     else
       # No checkpoint: the commits of the unit that no integration ref has.
       _u_behind=$(_dcb_resume_not_integrated "$_u_refname" | dcb_git rev-list --count --stdin) ||
         dcb_die "$_rs_op: cannot count commits"
     fi
-    _u_date=$(dcb_git log -1 --format=%cd --date=short "$_u_refname") ||
+    _u_date=$(dcb_git log -1 --format=%cd --date=short "$_u_refname" --) ||
       dcb_die "$_rs_op: cannot read the history"
   elif [ -n "$_rs_irefs" ]; then
     _u_date=$(printf '%s\n' "$_rs_irefs" | dcb_git log -1 --format=%cd --date=short --stdin -- "$_u_path") ||
@@ -413,9 +413,15 @@ EOF_UNITS
   if [ -n "$_rs_branch" ]; then
     _rs_state_path="docs/ai/work/$(dcb_slug "$_rs_branch").md" || dcb_die "$_rs_op: cannot compute a slug"
   fi
+  # Record dirty: STATUS.md or the current branch's state file is staged, changed or untracked
+  # (an untracked record has no Git copy). An untracked directory ("dir/") that holds one counts.
   _rs_record_dirty=$(printf '%s\n' "$_rs_wt" | DCB_RS_STATE="$_rs_state_path" awk -F "$_rs_us" '
-    ($1 == "staged" || $1 == "changed") &&
-      ($2 == "docs/ai/STATUS.md" || (ENVIRON["DCB_RS_STATE"] != "" && $2 == ENVIRON["DCB_RS_STATE"])) { d = 1 }
+    function hit(p, t) {
+      if (t == "") return 0
+      if (p == t) return 1
+      return $1 == "untracked" && substr(p, length(p), 1) == "/" && index(t, p) == 1
+    }
+    NF >= 2 && (hit($2, "docs/ai/STATUS.md") || hit($2, ENVIRON["DCB_RS_STATE"])) { d = 1 }
     END { print (d ? "yes" : "no") }')
 
   # Output.

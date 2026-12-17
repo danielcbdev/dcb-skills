@@ -595,3 +595,50 @@ commit_file() {
   after="$(GIT_OPTIONAL_LOCKS=0 git -C "$REPO" status --porcelain)"
   [ "$before" = "$after" ]
 }
+
+@test "scan_record_dirty_untracked_state_file" {
+  resume_repo
+  git -C "$REPO" checkout -q -b feat/new
+  printf 'u\n' > "$REPO/elsewhere.txt"
+  scan
+  [ "$status" -eq 0 ]
+  need "untracked=elsewhere.txt"
+  need "record_dirty=no"
+  printf -- '- State: in-progress\n## Next step (exact)\nfirst step\n' > "$REPO/docs/ai/work/feat--new.md"
+  scan
+  [ "$status" -eq 0 ]
+  need "untracked=docs/ai/work/feat--new.md"
+  need "record_dirty=yes"
+  needu feat/new next "first step"
+  # The work directory holds no tracked file: git status shows the directory only.
+  resume_git rm -q --cached docs/ai/work/_template.md
+  resume_git commit -q -m "test: untrack the template"
+  rm -f "$REPO/docs/ai/work/_template.md"
+  scan
+  [ "$status" -eq 0 ]
+  need "untracked=docs/ai/work/"
+  need "record_dirty=yes"
+}
+
+@test "scan_record_dirty_untracked_status" {
+  resume_repo
+  git -C "$REPO" checkout -q -b feat/s
+  resume_git rm -q --cached docs/ai/STATUS.md
+  resume_git commit -q -m "test: STATUS.md not committed on this branch"
+  [ -f "$REPO/docs/ai/STATUS.md" ]
+  scan
+  [ "$status" -eq 0 ]
+  need "untracked=docs/ai/STATUS.md"
+  need "record_dirty=yes"
+}
+
+@test "scan_ref_path_collision_in_worktree" {
+  resume_repo
+  resume_unit feat/c
+  mkdir -p "$REPO/refs/heads/feat"
+  printf 'x\n' > "$REPO/refs/heads/feat/c"
+  scan
+  [ "$status" -eq 0 ]
+  needu feat/c last_date "$(git -C "$REPO" log -1 --format=%cd --date=short refs/heads/feat/c --)"
+  needu feat/c behind 0
+}
