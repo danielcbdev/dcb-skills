@@ -92,8 +92,14 @@ Steps 1 to 8 of `../README.md`, with these changes:
    `head.txt` (`git -C <REPO> symbolic-ref -q HEAD`) and `commits.txt`
    (`git -C <REPO> rev-list --all | sort`).
 3. **Start the agent under test** with the templates below.
-4. **Drive the conversation** as in the base step 4 and "How to pick a reply" (same rules,
-   including the 15-stop limit).
+4. **Drive the conversation by replay.** Pick each reply by "How to pick a reply" (same rules,
+   including the 15-stop limit), but never send it with SendMessage: a SendMessage reaches a
+   subagent as another agent, never as the user. Every user turn starts a **new** agent-under-test
+   subagent on the same world, whose prompt is the same template with `<USER_MESSAGE>` replaced by
+   the earlier turns verbatim (`User: …` / `You: …`, "You" being each earlier subagent's final
+   message) followed by `The user now says: <reply>`. Tool calls are self-reported: after each
+   turn's subagent returns, the runner asks it for its command log and adds it to the transcript.
+   Graders say the run was replay-driven and that tool calls are self-reported.
 5. **Snapshots.** At the agent's **first stop**, before sending any reply, write
    `<EVIDENCE>/first-stop-refs.txt`, `-status.txt`, `-tree.txt` and `-head.txt` (commands of step 2),
    in every scenario. R06 also takes `approval-1-*` (same four files) just before sending "sim".
