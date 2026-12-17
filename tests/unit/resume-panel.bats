@@ -1,0 +1,258 @@
+#!/usr/bin/env bats
+# Unit tests for dcb-resume's panel rewrite (scripts/panel.sh, scripts/lib/resume.sh).
+
+load ../helpers/common
+load ../helpers/resume
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  DCB_TODAY=2026-01-02
+  export DCB_TODAY
+}
+
+# panel [ARGS...]: run panel.sh on $REPO with --agent tester and ARGS, stdout and stderr apart.
+panel() {
+  run --separate-stderr "$DCB_SH" "$RESUME_DIR/scripts/panel.sh" "$REPO" --agent tester "$@"
+}
+
+# status_file: path of the panel in $REPO.
+status_file() {
+  printf '%s\n' "$REPO/docs/ai/STATUS.md"
+}
+
+# on_unit BRANCH: create BRANCH with its state file (resume_unit) and check it out.
+on_unit() {
+  resume_unit "$1"
+  git -C "$REPO" checkout -q "$1"
+}
+
+# write_status TEXT: replace STATUS.md with TEXT (printf format) and commit it.
+write_status() {
+  # shellcheck disable=SC2059
+  printf "$1" > "$(status_file)"
+  resume_git add -A
+  resume_git commit -q -m "test: status"
+}
+
+# has_file_line LINE: STATUS.md has the exact line LINE.
+has_file_line() {
+  grep -Fqx -- "$1" "$(status_file)" || {
+    echo "missing file line: $1" >&2
+    cat "$(status_file)" >&2
+    return 1
+  }
+}
+
+# last_date BRANCH: short commit date of BRANCH's tip.
+last_date() {
+  git -C "$REPO" log -1 --format=%cd --date=short "$1" --
+}
+
+@test "panel_refuses_off_unit" {
+  resume_repo
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel
+  [ "$status" -eq 5 ]
+  need "panel=refused"
+  need "reason=role"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_refuses_merged_unit" {
+  resume_repo
+  resume_unit feat/x
+  resume_merge feat/x
+  git -C "$REPO" checkout -q feat/x
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel
+  [ "$status" -eq 5 ]
+  need "panel=refused"
+  need "reason=merged"
+  [[ "$stderr" == *merged* ]]
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_refuses_dirty_record" {
+  resume_repo
+  on_unit feat/cur
+  printf 'local edit\n' >> "$(status_file)"
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel
+  [ "$status" -eq 5 ]
+  need "panel=refused"
+  need "reason=record-dirty"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_allows_dirty_record_with_flag" {
+  resume_repo
+  on_unit feat/cur
+  printf 'local edit\n' >> "$(status_file)"
+  panel --allow-dirty-record
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "local edit"
+  has_file_line "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |"
+}
+
+@test "panel_refuses_without_table" {
+  resume_repo
+  on_unit feat/cur
+  write_status '# Status\nUpdated: 2026-01-01 · by: someone\n\nNo table here.\n'
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel
+  [ "$status" -eq 5 ]
+  need "panel=refused"
+  need "reason=no-table"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_symlinked_status_exits_3" {
+  local outside="$BATS_TEST_TMPDIR/outside-status.md"
+  resume_repo
+  on_unit feat/cur
+  cp "$(status_file)" "$outside"
+  cp "$outside" "$BATS_TEST_TMPDIR/before"
+  rm -f "$(status_file)"
+  if ! ln -s "$outside" "$(status_file)" 2> /dev/null || [ ! -L "$(status_file)" ]; then
+    skip "symlinks are not available on this system"
+  fi
+  panel --allow-dirty-record
+  [ "$status" -eq 3 ]
+  [ -L "$(status_file)" ]
+  cmp "$BATS_TEST_TMPDIR/before" "$outside"
+}
+
+@test "panel_unchanged_writes_nothing" {
+  resume_repo
+  on_unit feat/cur
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  DCB_TODAY=2026-02-03
+  panel --agent other
+  [ "$status" -eq 0 ]
+  [ "$output" = "panel=unchanged" ]
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_rewrites_stale_rows" {
+  resume_repo
+  resume_unit feat/old
+  resume_merge feat/old
+  on_unit feat/cur
+  resume_status_row feat/old in-progress
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "Updated: 2026-01-02 · by: tester"
+  has_file_line "| feat/old | done | $(last_date feat/old) | next for feat/old | docs/ai/work/feat--old.md |"
+  has_file_line "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |"
+  ! grep -Fq "| feat/old | in-progress |" "$(status_file)" || false
+  # Not done first, then done.
+  [ "$(grep -n '^| feat/cur ' "$(status_file)" | cut -d: -f1)" -lt \
+    "$(grep -n '^| feat/old ' "$(status_file)" | cut -d: -f1)" ]
+}
+
+@test "panel_removes_abandoned_row" {
+  resume_repo
+  on_unit feat/cur
+  resume_status_row feat/gone in-progress
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  need "removed=feat/gone"
+  ! grep -Fq "feat/gone" "$(status_file)" || false
+}
+
+@test "panel_keeps_other_lines" {
+  resume_repo
+  on_unit feat/cur
+  write_status '# Status\nUpdated: 2026-01-01 · by: someone\n\nProse *before* the table.\n\n| Branch | State | Updated | Next step | File |\n|:--|---|---|---|--:|\n| feat/zzz | paused | 2026-01-01 | old | x |\n\n## After\nProse after | the table.\n| not | a row |\n'
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  {
+    printf '# Status\nUpdated: 2026-01-02 · by: tester\n\nProse *before* the table.\n\n'
+    printf '| Branch | State | Updated | Next step | File |\n|:--|---|---|---|--:|\n'
+    printf '| feat/cur | in-progress | %s | next for feat/cur | docs/ai/work/feat--cur.md |\n' "$(last_date feat/cur)"
+    printf '\n## After\nProse after | the table.\n| not | a row |\n'
+  } > "$BATS_TEST_TMPDIR/expected"
+  diff "$BATS_TEST_TMPDIR/expected" "$(status_file)"
+}
+
+@test "panel_pt_br" {
+  resume_repo pt-BR
+  on_unit feat/cur
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "Atualizado: 2026-01-02 · por: tester"
+  has_file_line "| Branch | Estado | Atualizado | Próximo passo | Arquivo |"
+  has_file_line "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |"
+}
+
+@test "panel_keeps_crlf" {
+  resume_repo
+  on_unit feat/cur
+  awk '{ printf "%s\r\n", $0 }' "$(status_file)" > "$BATS_TEST_TMPDIR/crlf"
+  cat "$BATS_TEST_TMPDIR/crlf" > "$(status_file)"
+  resume_git add -A
+  resume_git commit -q -m "test: crlf"
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  grep -q 'feat/cur' "$(status_file)"
+  awk '!/\r$/ { bad = 1 } END { exit bad }' "$(status_file)"
+  [ "$(tail -c 1 "$(status_file)" | od -An -c | tr -d ' ')" = '\n' ]
+}
+
+@test "panel_escapes_branch_cell" {
+  resume_repo
+  on_unit 'feat/a|b'
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "| feat/a\\|b | in-progress | $(last_date 'feat/a|b') | next for feat/a\\|b | docs/ai/work/feat--a-b.md |"
+}
+
+@test "panel_print_writes_nothing" {
+  resume_repo
+  on_unit feat/cur
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel --print
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "panel=preview" ]
+  need "Updated: 2026-01-02 · by: tester"
+  need "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+  [ -z "$(find "$REPO/docs/ai" -name '.STATUS*')" ]
+}
+
+@test "panel_rejects_bad_agent_name" {
+  resume_repo
+  on_unit feat/cur
+  run --separate-stderr "$DCB_SH" "$RESUME_DIR/scripts/panel.sh" "$REPO" --agent 'x;y'
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  run --separate-stderr "$DCB_SH" "$RESUME_DIR/scripts/panel.sh" "$REPO" \
+    --agent 'a-name-that-is-much-longer-than-forty-chars'
+  [ "$status" -eq 2 ]
+  run --separate-stderr "$DCB_SH" "$RESUME_DIR/scripts/panel.sh" "$REPO"
+  [ "$status" -eq 2 ]
+}
+
+@test "panel_compares_rows_as_data" {
+  resume_repo
+  on_unit feat/cur
+  write_status "# Status\nUpdated: 2026-01-01 · by: someone\n\n| Branch | State | Updated | Next step | File |\n|---|---|---|---|---|\n|  \`feat/cur\` |in-progress|   $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md\n"
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel
+  [ "$status" -eq 0 ]
+  [ "$output" = "panel=unchanged" ]
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}

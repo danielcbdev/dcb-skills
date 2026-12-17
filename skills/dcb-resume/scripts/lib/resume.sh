@@ -11,6 +11,9 @@
 # up (or one of its paths is a symlink); 4 a Git operation (merge, rebase...) is in progress.
 # Nothing is printed on stdout unless the scan succeeds.
 #
+# dcb_resume_panel_rows and dcb_resume_panel_write (end of this file) build the panel rows from
+# the scan output and the new STATUS.md around them; panel.sh decides and writes.
+#
 # Records are data: branch names, STATUS.md and state files may be hostile. Branch names reach
 # Git only as full refnames read from for-each-ref (never as options or revision syntax); a
 # name from STATUS.md that matches no ref is never passed to Git. State files are read through
@@ -464,3 +467,174 @@ EOF_WT
 $_rs_records
 EOF_RECORDS
 )
+
+# _dcb_resume_unit_fields: read the scan output on stdin; print one line per unit, in scan
+# order: "<branch><US><state><US><last_date><US><next><US><in_panel><US><current>".
+_dcb_resume_unit_fields() {
+  LC_ALL=C awk '
+    BEGIN { us = sprintf("%c", 31); n = 0 }
+    {
+      eq = index($0, "=")
+      if (eq == 0) next
+      k = substr($0, 1, eq - 1)
+      v = substr($0, eq + 1)
+      if (k == "units") { n = v + 0; next }
+      if (k !~ /^unit\.[0-9]+\.[a-z_]+$/) next
+      rest = substr(k, 6)
+      dot = index(rest, ".")
+      val[substr(rest, 1, dot - 1) + 0, substr(rest, dot + 1)] = v
+    }
+    END {
+      for (i = 1; i <= n; i++)
+        print val[i, "branch"] us val[i, "state"] us val[i, "last_date"] us val[i, "next"] \
+          us val[i, "in_panel"] us val[i, "current"]
+    }'
+}
+
+# dcb_resume_panel_rows: read the scan output on stdin; print the panel rows, one per unit whose
+# state is not abandoned, in scan order:
+#   | <branch> | <state> | <last_date> | <next> | docs/ai/work/<slug>.md |
+# every cell through dcb_md_escape. Status 1 on failure.
+dcb_resume_panel_rows() {
+  _pr_us=$(printf '\037')
+  _pr_fields=$(_dcb_resume_unit_fields) || return 1
+  [ -n "$_pr_fields" ] || return 0
+  while IFS="$_pr_us" read -r _pr_branch _pr_state _pr_date _pr_next _pr_rest; do
+    : "$_pr_rest"
+    [ "$_pr_state" != abandoned ] || continue
+    _pr_slug=$(dcb_slug "$_pr_branch") || return 1
+    _pr_c1=$(dcb_md_escape "$_pr_branch") || return 1
+    _pr_c2=$(dcb_md_escape "$_pr_state") || return 1
+    _pr_c3=$(dcb_md_escape "$_pr_date") || return 1
+    _pr_c4=$(dcb_md_escape "$_pr_next") || return 1
+    _pr_c5=$(dcb_md_escape "docs/ai/work/$_pr_slug.md") || return 1
+    printf '| %s | %s | %s | %s | %s |\n' "$_pr_c1" "$_pr_c2" "$_pr_c3" "$_pr_c4" "$_pr_c5"
+  done << EOF_FIELDS
+$_pr_fields
+EOF_FIELDS
+}
+
+# dcb_resume_panel_write FILE ROWS TODAY AGENT: print on stdout the panel FILE with the rows of
+# its first table (header row, separator row, then the lines that start with "|") replaced by
+# the lines of the file ROWS. Every other line is kept byte for byte (NUL bytes dropped), except
+# the "Updated" line: the first non-blank line after the "# " title, before the table, that
+# matches "<label>: <YYYY-MM-DD or the literal YYYY-MM-DD> · <label>: ", which gets TODAY and
+# AGENT (labels kept). New rows end in CRLF when the first line of FILE does. FILE is read
+# through head -c 65536; a larger FILE is refused (status 1) rather than truncated.
+# Status: 0 the rows differ (new file printed); 10 the rows are equal as data (cells trimmed
+# and unescaped), nothing printed; 11 no table; 1 failure.
+dcb_resume_panel_write() {
+  [ "$#" -eq 4 ] || return 1
+  _pw_size=$(head -c 65537 < "$1" | wc -c) || return 1
+  if [ "$_pw_size" -gt 65536 ]; then
+    dcb_log error "resume: STATUS.md is larger than 64 KiB: not rewritten"
+    return 1
+  fi
+  _pw_last=$(head -c 65536 < "$1" | tail -c 1 | od -An -tu1 | tr -d ' ') || return 1
+  _pw_final_nl=0
+  [ "$_pw_last" != 10 ] || _pw_final_nl=1
+  _pw_rc=0
+  head -c 65536 < "$1" | LC_ALL=C tr -d '\000' | DCB_PW_TODAY="$3" DCB_PW_AGENT="$4" LC_ALL=C awk \
+    -v rows="$2" -v final_nl="$_pw_final_nl" '
+    function trim(s) {
+      gsub(/[[:cntrl:]]/, "", s)
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      return s
+    }
+    function unescape(s,   out, i, c, d) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        d = substr(s, i + 1, 1)
+        if (c == "\\" && d != "" && index(punct, d) > 0) { out = out d; i++ }
+        else out = out c
+      }
+      return out
+    }
+    # cell RAW: the data of one cell: trimmed, without a surrounding code span or else without
+    # its backslash escapes.
+    function cell(s) {
+      s = trim(s)
+      if (length(s) >= 2 && substr(s, 1, 1) == "`" && substr(s, length(s), 1) == "`") {
+        s = substr(s, 2, length(s) - 2)
+        gsub(/\\\|/, "|", s)
+        return trim(s)
+      }
+      return unescape(s)
+    }
+    # norm ROW: "<count>:<cell><US><cell>..." for a row (CR removed); cells split on "|" but
+    # not on "\|", as the scan reads them.
+    function norm(s,   i, c, n, raw, out) {
+      if (substr(s, 1, 1) == "|") s = substr(s, 2)
+      n = 0; raw = ""; out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && substr(s, i + 1, 1) == "|") { raw = raw "\\|"; i++; continue }
+        if (c == "|") { out = out (n++ ? us : "") cell(raw); raw = ""; continue }
+        raw = raw c
+      }
+      if (trim(raw) != "") out = out (n++ ? us : "") cell(raw)
+      return n ":" out
+    }
+    function updated(s,   p, label1, rest, label2) {
+      p = index(s, ": ")
+      label1 = substr(s, 1, p - 1)
+      rest = substr(s, p + 2 + 10 + 2 + length(dot))
+      label2 = substr(rest, 1, index(rest, ": ") - 1)
+      return label1 ": " today " " dot " " label2 ": " agent
+    }
+    function keep(s) { buf = buf s "\n"; last_kept = 1 }
+    function emit_rows(   i) {
+      for (i = 1; i <= nnew; i++) buf = buf new[i] (crlf ? "\r" : "") "\n"
+      last_kept = 0
+    }
+    BEGIN {
+      us = sprintf("%c", 31)
+      punct = "!\"#$%&\047()*+,-./:;<=>?@[\\]^_`{|}~"
+      dot = "\302\267"
+      today = ENVIRON["DCB_PW_TODAY"]
+      agent = ENVIRON["DCB_PW_AGENT"]
+      d = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+      upd_re = "^[^:|]+: (" d "|YYYY-MM-DD) " dot " [^:|]+: "
+      sep_re = "^\\|[ \t]*:?-+:?[ \t]*(\\|[ \t]*:?-+:?[ \t]*)*\\|?[ \t]*$"
+      err = 0; nnew = 0; nold = 0; state = 0; crlf = 0; buf = ""; last_kept = 0
+      title = 0; upd_done = 0; prevbar = 0
+      while ((r = (getline line < rows)) > 0) { new[++nnew] = line; newn[nnew] = norm(line) }
+      if (r < 0) { err = 1; exit 1 }
+      close(rows)
+    }
+    {
+      line = $0
+      cr = ""
+      if (sub(/\r$/, "", line)) cr = "\r"
+      if (NR == 1 && cr != "") crlf = 1
+      if (state == 1) {
+        if (substr(line, 1, 1) == "|") { old[++nold] = norm(line); next }
+        emit_rows()
+        state = 2
+      }
+      if (state == 0) {
+        if (prevbar && line ~ sep_re) { keep($0); state = 1; next }
+        prevbar = (substr(line, 1, 1) == "|")
+        if (!title) {
+          if (line ~ /^# /) title = 1
+        } else if (!upd_done && line !~ /^[ \t]*$/) {
+          upd_done = 1
+          if (line ~ upd_re) { buf = buf updated(line) cr "\n"; last_kept = 0; next }
+        }
+      }
+      keep($0)
+    }
+    END {
+      if (err) exit 1
+      if (state == 0) exit 11
+      if (state == 1) emit_rows()
+      same = (nold == nnew)
+      for (i = 1; same && i <= nnew; i++) if (old[i] != newn[i]) same = 0
+      if (same) exit 10
+      if (!final_nl && last_kept) buf = substr(buf, 1, length(buf) - 1)
+      printf "%s", buf
+    }' || _pw_rc=$?
+  return "$_pw_rc"
+}
