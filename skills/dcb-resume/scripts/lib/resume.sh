@@ -1,0 +1,460 @@
+# shellcheck shell=sh
+# dcb-resume scan: the real state of every unit of work, read from Git without writing anything.
+# POSIX sh. Load common.sh, policy.sh and git-ops.sh first.
+#
+# dcb_resume_scan ROOT prints one key=value line per fact (values through dcb_kv):
+#   root, branch, role, integration, language, tree, staged*, changed*, untracked*,
+#   record_dirty, unrecorded, units, then for i = 1..units, in panel order:
+#   unit.<i>.branch ref file file_state next merged state checkpoint behind last_date
+#   in_panel panel_state current
+# Exit: 0 done; 1 invalid root or policy, or a Git failure (dies); 3 the docs/ai layer is not set
+# up (or one of its paths is a symlink); 4 a Git operation (merge, rebase...) is in progress.
+# Nothing is printed on stdout unless the scan succeeds.
+#
+# Records are data: branch names, STATUS.md and state files may be hostile. Branch names reach
+# Git only as full refnames read from for-each-ref (never as options or revision syntax); a
+# name from STATUS.md that matches no ref is never passed to Git. State files are read through
+# Git (cat-file, at most 64 KiB) except the current branch's, read from the working tree only
+# when it is a regular file.
+
+# dcb_resume_is_unit NAME: status 0 when NAME is <type>/<rest> with a protocol type and a
+# non-empty rest.
+dcb_resume_is_unit() {
+  case $1 in
+    feat/?* | fix/?* | chore/?* | docs/?* | refactor/?* | test/?*) return 0 ;;
+  esac
+  return 1
+}
+
+# _dcb_resume_refs_for NAME: from $_rs_refs (for-each-ref output), print refs/heads/NAME, then
+# each refs/remotes/<remote>/NAME (one-component remote), in for-each-ref order.
+_dcb_resume_refs_for() {
+  printf '%s\n' "$_rs_refs" | DCB_RS_NAME="$1" awk '
+    BEGIN { b = ENVIRON["DCB_RS_NAME"] }
+    $0 == "refs/heads/" b { print; next }
+    index($0, "refs/remotes/") == 1 {
+      rest = substr($0, 14)
+      n = length(rest) - length(b)
+      if (n >= 2 && substr(rest, n) == "/" b && index(substr(rest, 1, n - 1), "/") == 0) print
+    }'
+}
+
+# _dcb_resume_blob REF PATH: print the blob id of PATH in REF when it is a regular file there;
+# print nothing when it is absent or not a regular file. Status 1 when Git fails.
+_dcb_resume_blob() {
+  _rs_entry=$(dcb_git ls-tree --full-tree "$1" -- "$2") || return 1
+  case $_rs_entry in
+    "100644 blob "* | "100755 blob "*)
+      _rs_entry=${_rs_entry#* blob }
+      printf '%s\n' "${_rs_entry%%"$_rs_tab"*}"
+      ;;
+  esac
+}
+
+# _dcb_resume_parse: read a state file on stdin; print "<State><US><next>" where State is the
+# first "- State:" value before any "##" heading and next is the first non-blank line of the
+# "## Next step (exact)" section. Both are trimmed with control bytes removed; next is cut to
+# at most 200 bytes, on a UTF-8 character boundary.
+_dcb_resume_parse() {
+  LC_ALL=C tr -d '\000' | LC_ALL=C awk '
+    function trim(s) {
+      gsub(/[[:cntrl:]]/, "", s)
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      return s
+    }
+    BEGIN {
+      for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i
+      st = ""; nx = ""; got_st = 0; seen_h2 = 0; in_next = 0; done_next = 0
+    }
+    { sub(/\r$/, "") }
+    !got_st && !seen_h2 && /^- State:/ { st = substr($0, 9); got_st = 1; next }
+    /^#+([ \t]|$)/ {
+      if (in_next) { in_next = 0; done_next = 1 }
+      if (/^##/) seen_h2 = 1
+      if (!done_next && /^## Next step \(exact\)[ \t]*$/) in_next = 1
+      next
+    }
+    in_next {
+      line = trim($0)
+      if (line != "") { nx = line; in_next = 0; done_next = 1 }
+    }
+    END {
+      st = trim(st)
+      if (length(nx) > 200) {
+        nx = substr(nx, 1, 200)
+        k = 200
+        while (k > 0 && ord[substr(nx, k, 1)] >= 128 && ord[substr(nx, k, 1)] < 192) k--
+        if (k > 0) {
+          b = ord[substr(nx, k, 1)]
+          need = 1
+          if (b >= 240) need = 4
+          else if (b >= 224) need = 3
+          else if (b >= 192) need = 2
+          if (200 - k + 1 < need) nx = substr(nx, 1, k - 1)
+        }
+      }
+      printf "%s\037%s\n", st, nx
+    }'
+}
+
+# _dcb_resume_panel FILE: print "<branch><US><state>" for each row of the first table of FILE
+# (the header row, the separator row, then the lines that start with "|"), first row per
+# branch. Cells split on unescaped "|"; "\|" is a literal pipe. The branch cell is trimmed and
+# loses one pair of surrounding backticks (code span), or else its Markdown backslash escapes.
+_dcb_resume_panel() {
+  LC_ALL=C tr -d '\000' < "$1" | LC_ALL=C awk '
+    function trim(s) {
+      gsub(/[[:cntrl:]]/, "", s)
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      return s
+    }
+    function unescape(s,   out, i, c, d) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        d = substr(s, i + 1, 1)
+        if (c == "\\" && d != "" && index(punct, d) > 0) { out = out d; i++ }
+        else out = out c
+      }
+      return out
+    }
+    BEGIN {
+      punct = "!\"#$%&\047()*+,-./:;<=>?@[\\]^_`{|}~"
+      intable = 0; prevbar = 0
+    }
+    { sub(/\r$/, "") }
+    intable {
+      if (substr($0, 1, 1) != "|") exit
+      n = 0; cell = ""
+      for (i = 2; i <= length($0) && n < 2; i++) {
+        c = substr($0, i, 1)
+        if (c == "\\" && substr($0, i + 1, 1) == "|") { cell = cell "\\|"; i++; continue }
+        if (c == "|") { cells[++n] = cell; cell = ""; continue }
+        cell = cell c
+      }
+      if (n < 2) { cells[++n] = cell; if (n < 2) cells[2] = "" }
+      b = trim(cells[1])
+      if (length(b) >= 2 && substr(b, 1, 1) == "`" && substr(b, length(b), 1) == "`") {
+        b = substr(b, 2, length(b) - 2)
+        gsub(/\\\|/, "|", b)
+        b = trim(b)
+      } else {
+        b = unescape(b)
+      }
+      s = cells[2]
+      gsub(/\\\|/, "|", s)
+      s = trim(s)
+      if (b != "" && !(b in seen)) { seen[b] = 1; printf "%s\037%s\n", b, s }
+      next
+    }
+    prevbar && /^\|[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/ { intable = 1; next }
+    { prevbar = (substr($0, 1, 1) == "|") }'
+}
+
+# _dcb_resume_not_integrated REF: print REF, then ^<integration ref> for each integration ref
+# (input for rev-list --stdin).
+_dcb_resume_not_integrated() {
+  printf '%s\n' "$1"
+  printf '%s\n' "$_rs_irefs" | awk 'NF { print "^" $0 }'
+}
+
+# _dcb_resume_unit NAME: print the unit record "<group><US><last_date><US><branch><US><ref><US>
+# <file><US><file_state><US><next><US><merged><US><state><US><checkpoint><US><behind><US>
+# <in_panel><US><panel_state><US><current>" (group 1 for done, else 0). Dies on a Git failure.
+_dcb_resume_unit() {
+  _u_name=$1
+  _u_current=no
+  [ -n "$_rs_branch" ] && [ "$_u_name" = "$_rs_branch" ] && _u_current=yes
+  _u_refs=$(_dcb_resume_refs_for "$_u_name") || dcb_die "$_rs_op: cannot list refs"
+  _u_refname=${_u_refs%%"$_rs_nl"*}
+  case $_u_refname in
+    refs/heads/*) _u_ref=local ;;
+    refs/remotes/*) _u_ref=remote ;;
+    *) _u_ref=none ;;
+  esac
+  _u_slug=$(dcb_slug "$_u_name") || dcb_die "$_rs_op: cannot compute a slug"
+  _u_path="docs/ai/work/$_u_slug.md"
+
+  # The state file: the current branch's from the working tree (the latest record) when it is
+  # a regular file; otherwise from the unit's ref.
+  _u_file=no
+  _u_parsed=$_rs_us
+  if [ "$_u_current" = yes ] && [ -f "$_rs_root/$_u_path" ] && [ ! -L "$_rs_root/$_u_path" ]; then
+    _u_file=yes
+    _u_parsed=$(head -c 65536 < "$_rs_root/$_u_path" | _dcb_resume_parse) ||
+      dcb_die "$_rs_op: cannot read the state file"
+  elif [ "$_u_ref" != none ]; then
+    _u_blob=$(_dcb_resume_blob "$_u_refname" "$_u_path") || dcb_die "$_rs_op: cannot read a tree"
+    if [ -n "$_u_blob" ]; then
+      _u_file=yes
+      _u_parsed=$(dcb_git cat-file blob "$_u_blob" | head -c 65536 | _dcb_resume_parse) ||
+        dcb_die "$_rs_op: cannot read the state file"
+    fi
+  fi
+  _u_file_state=${_u_parsed%%"$_rs_us"*}
+  _u_next=${_u_parsed#*"$_rs_us"}
+
+  # Merged: the state file is in the tree of an integration ref, and the unit has no ref or
+  # its tip is an ancestor of that integration ref.
+  _u_merged=no
+  while IFS= read -r _u_iref; do
+    [ -n "$_u_iref" ] || continue
+    _u_iblob=$(_dcb_resume_blob "$_u_iref" "$_u_path") || dcb_die "$_rs_op: cannot read a tree"
+    [ -n "$_u_iblob" ] || continue
+    if [ "$_u_ref" = none ]; then
+      _u_merged=yes
+      break
+    fi
+    _u_rc=0
+    dcb_git merge-base --is-ancestor "$_u_refname" "$_u_iref" || _u_rc=$?
+    case $_u_rc in
+      0)
+        _u_merged=yes
+        break
+        ;;
+      1) ;;
+      *) dcb_die "$_rs_op: cannot compare commits" ;;
+    esac
+  done << EOF_IREFS
+$_rs_irefs
+EOF_IREFS
+
+  if [ "$_u_merged" = yes ]; then
+    _u_state="done"
+  elif [ "$_u_ref" = none ]; then
+    _u_state=abandoned
+  else
+    case $_u_file_state in
+      in-progress | awaiting-approval | paused) _u_state=$_u_file_state ;;
+      *) _u_state=in-progress ;;
+    esac
+  fi
+
+  _u_checkpoint=
+  _u_behind=0
+  _u_date=
+  if [ "$_u_ref" != none ]; then
+    _u_checkpoint=$(dcb_git log -1 --format=%H "$_u_refname" -- "$_u_path") ||
+      dcb_die "$_rs_op: cannot read the history"
+    if [ -n "$_u_checkpoint" ]; then
+      _u_behind=$(dcb_git rev-list --count "$_u_checkpoint..$_u_refname") ||
+        dcb_die "$_rs_op: cannot count commits"
+    else
+      # No checkpoint: the commits of the unit that no integration ref has.
+      _u_behind=$(_dcb_resume_not_integrated "$_u_refname" | dcb_git rev-list --count --stdin) ||
+        dcb_die "$_rs_op: cannot count commits"
+    fi
+    _u_date=$(dcb_git log -1 --format=%cd --date=short "$_u_refname") ||
+      dcb_die "$_rs_op: cannot read the history"
+  elif [ -n "$_rs_irefs" ]; then
+    _u_date=$(printf '%s\n' "$_rs_irefs" | dcb_git log -1 --format=%cd --date=short --stdin -- "$_u_path") ||
+      dcb_die "$_rs_op: cannot read the history"
+  fi
+
+  _u_in_panel=no
+  _u_panel_state=
+  _u_row=$(printf '%s\n' "$_rs_panel" | DCB_RS_NAME="$_u_name" awk -F "$_rs_us" '
+    $1 == ENVIRON["DCB_RS_NAME"] { print "yes" FS $2; exit }')
+  if [ -n "$_u_row" ]; then
+    _u_in_panel=yes
+    _u_panel_state=${_u_row#*"$_rs_us"}
+  fi
+
+  _u_group=0
+  [ "$_u_state" != "done" ] || _u_group=1
+  printf '%s' "$_u_group$_rs_us$_u_date$_rs_us$_u_name$_rs_us$_u_ref$_rs_us$_u_file"
+  printf '%s' "$_rs_us$_u_file_state$_rs_us$_u_next$_rs_us$_u_merged$_rs_us$_u_state"
+  printf '%s\n' "$_rs_us$_u_checkpoint$_rs_us$_u_behind$_rs_us$_u_in_panel$_rs_us$_u_panel_state$_rs_us$_u_current"
+}
+
+# dcb_resume_scan ROOT: see the top of this file. Runs in a subshell: it sets nothing in the
+# caller, and dcb_die ends only the scan (status 1).
+dcb_resume_scan() (
+  _rs_op=resume
+  [ "$#" -eq 1 ] || dcb_die "$_rs_op: usage: dcb_resume_scan ROOT"
+  _rs_nl='
+'
+  _rs_tab=$(printf '\t')
+  _rs_us=$(printf '\037')
+
+  # 1. ROOT is the repository top level (checked before the layer, which is read under it).
+  dcb_git_use_worktree_environment
+  _rs_root=$(dcb_physical_dir "$1") || dcb_die "$_rs_op: root must be a directory"
+  dcb_git_has_worktree_marker "$_rs_root" || dcb_die "$_rs_op: root must be the repository top level"
+  _rs_top=$(dcb_repo_root "$_rs_root") || exit 1
+  [ "$_rs_top" = "$_rs_root" ] || dcb_die "$_rs_op: root must be the repository top level"
+
+  # 2. The docs/ai layer exists and none of its paths is a symlink.
+  for _rs_p in docs docs/ai docs/ai/policy.conf docs/ai/STATUS.md docs/ai/work; do
+    if [ -L "$_rs_root/$_rs_p" ]; then
+      dcb_log error "$_rs_op: $_rs_p is a symlink: run dcb-ai-setup"
+      return 3
+    fi
+  done
+  if [ ! -f "$_rs_root/docs/ai/policy.conf" ] || [ ! -f "$_rs_root/docs/ai/STATUS.md" ] ||
+    [ ! -d "$_rs_root/docs/ai/work" ]; then
+    dcb_log error "$_rs_op: no docs/ai record: run dcb-ai-setup"
+    return 3
+  fi
+
+  # 3. A valid policy (dies otherwise); 4. no Git operation in progress.
+  _rs_policy="$_rs_root/docs/ai/policy.conf"
+  dcb_git_setup "$_rs_op" "$_rs_policy" "$_rs_root"
+  _rs_language=$(dcb_policy_get "$_rs_policy" language) || dcb_die "$_rs_op: cannot read the language"
+  if ! dcb_git_no_operation; then
+    return 4
+  fi
+  # git status must not refresh and rewrite the index.
+  GIT_OPTIONAL_LOCKS=0
+  export GIT_OPTIONAL_LOCKS
+
+  # Current position.
+  _rs_branch=
+  _rs_rc=0
+  _rs_head=$(dcb_git symbolic-ref --quiet --no-recurse HEAD) || _rs_rc=$?
+  case $_rs_rc in
+    0) case $_rs_head in refs/heads/?*) _rs_branch=${_rs_head#refs/heads/} ;; esac ;;
+    1) ;;
+    *) dcb_die "$_rs_op: cannot read HEAD" ;;
+  esac
+  if [ -z "$_rs_branch" ]; then
+    _rs_role=detached
+  else
+    _rs_role=
+    _rs_fold=$(dcb_git_fold "$_rs_branch") || dcb_die "$_rs_op: cannot compare branch names"
+    _rs_int_fold=$(dcb_git_fold "$DCB_GIT_INTEGRATION") || dcb_die "$_rs_op: cannot compare branch names"
+    _rs_prot_fold=$(dcb_git_fold "$DCB_GIT_PROTECTED") || dcb_die "$_rs_op: cannot compare branch names"
+    if [ "$_rs_fold" = "$_rs_int_fold" ]; then
+      _rs_role=integration
+    else
+      while IFS= read -r _rs_p; do
+        [ "$_rs_fold" != "$_rs_p" ] || _rs_role=protected
+      done << EOF_PROTECTED
+$_rs_prot_fold
+EOF_PROTECTED
+    fi
+    if [ -z "$_rs_role" ]; then
+      if dcb_resume_is_unit "$_rs_branch"; then _rs_role=unit; else _rs_role=other; fi
+    fi
+  fi
+
+  # Refs, integration refs and panel rows.
+  _rs_refs=$(dcb_git for-each-ref --format='%(refname)' refs/heads refs/remotes) ||
+    dcb_die "$_rs_op: cannot list refs"
+  _rs_irefs=$(_dcb_resume_refs_for "$DCB_GIT_INTEGRATION") || dcb_die "$_rs_op: cannot list refs"
+  _rs_panel=$(_dcb_resume_panel "$_rs_root/docs/ai/STATUS.md") || dcb_die "$_rs_op: cannot read STATUS.md"
+
+  # Units: local unit-named branches with a state file, panel branches, the current unit.
+  _rs_units=
+  _rs_unrecorded_list=
+  while IFS= read -r _rs_ref; do
+    case $_rs_ref in refs/heads/*) ;; *) continue ;; esac
+    _rs_name=${_rs_ref#refs/heads/}
+    dcb_resume_is_unit "$_rs_name" || continue
+    [ "$_rs_name" != "$_rs_branch" ] || continue
+    _rs_slug=$(dcb_slug "$_rs_name") || dcb_die "$_rs_op: cannot compute a slug"
+    _rs_blob=$(_dcb_resume_blob "$_rs_ref" "docs/ai/work/$_rs_slug.md") || dcb_die "$_rs_op: cannot read a tree"
+    if [ -n "$_rs_blob" ]; then
+      _rs_units="$_rs_units$_rs_name$_rs_nl"
+    else
+      _rs_unrecorded_list="$_rs_unrecorded_list$_rs_name$_rs_nl"
+    fi
+  done << EOF_REFS
+$_rs_refs
+EOF_REFS
+  _rs_panel_names=$(printf '%s\n' "$_rs_panel" | awk -F "$_rs_us" 'NF { print $1 }')
+  _rs_units="$_rs_units$_rs_panel_names$_rs_nl"
+  [ "$_rs_role" != unit ] || _rs_units="$_rs_units$_rs_branch$_rs_nl"
+  _rs_units=$(printf '%s' "$_rs_units" | awk 'NF && !seen[$0]++')
+  # Unrecorded: unit-named local branches without a state file that are not units otherwise
+  # (a panel row makes a branch a unit).
+  _rs_unrecorded=$(printf '%s' "$_rs_unrecorded_list" | DCB_RS_UNITS="$_rs_units" awk '
+    BEGIN { n = split(ENVIRON["DCB_RS_UNITS"], u, "\n"); for (i = 1; i <= n; i++) unit[u[i]] = 1 }
+    NF && !($0 in unit) { c++ }
+    END { print c + 0 }')
+
+  _rs_records=
+  while IFS= read -r _rs_name; do
+    [ -n "$_rs_name" ] || continue
+    _rs_rec=$(_dcb_resume_unit "$_rs_name") || exit 1
+    _rs_records="$_rs_records$_rs_rec$_rs_nl"
+  done << EOF_UNITS
+$_rs_units
+EOF_UNITS
+  _rs_count=0
+  if [ -n "$_rs_records" ]; then
+    _rs_records=$(printf '%s' "$_rs_records" | LC_ALL=C sort -t "$_rs_us" -k1,1 -k2,2r -k3,3) ||
+      dcb_die "$_rs_op: cannot sort units"
+    _rs_count=$(printf '%s\n' "$_rs_records" | awk 'END { print NR }')
+  fi
+
+  # Working tree: -z keeps names exact; NUL becomes a line break and a line break "?". The
+  # exit status of git status follows its output after a NUL, so the pipeline cannot hide it.
+  _rs_raw=$({
+    dcb_git status --porcelain=v1 -z --no-renames --untracked-files=normal
+    printf '\000%s' "$?"
+  } | LC_ALL=C tr '\000\n' '\n?')
+  [ "${_rs_raw##*"$_rs_nl"}" = 0 ] || dcb_die "$_rs_op: cannot read the working tree status"
+  _rs_wt=$(printf '%s\n' "${_rs_raw%"$_rs_nl"*}" | awk -v us="$_rs_us" '
+    length($0) < 4 { next }
+    {
+      x = substr($0, 1, 1); y = substr($0, 2, 1); p = substr($0, 4)
+      if (x == "?") { u = u "untracked" us p "\n"; next }
+      if (x == "!") next
+      if (x != " ") s = s "staged" us p "\n"
+      if (y != " ") c = c "changed" us p "\n"
+    }
+    END { printf "%s%s%s", s, c, u }')
+  _rs_tree=clean
+  [ -z "$_rs_wt" ] || _rs_tree=dirty
+  _rs_state_path=
+  if [ -n "$_rs_branch" ]; then
+    _rs_state_path="docs/ai/work/$(dcb_slug "$_rs_branch").md" || dcb_die "$_rs_op: cannot compute a slug"
+  fi
+  _rs_record_dirty=$(printf '%s\n' "$_rs_wt" | DCB_RS_STATE="$_rs_state_path" awk -F "$_rs_us" '
+    ($1 == "staged" || $1 == "changed") &&
+      ($2 == "docs/ai/STATUS.md" || (ENVIRON["DCB_RS_STATE"] != "" && $2 == ENVIRON["DCB_RS_STATE"])) { d = 1 }
+    END { print (d ? "yes" : "no") }')
+
+  # Output.
+  dcb_kv root "$_rs_root"
+  dcb_kv branch "$_rs_branch"
+  dcb_kv role "$_rs_role"
+  dcb_kv integration "$DCB_GIT_INTEGRATION"
+  dcb_kv language "$_rs_language"
+  dcb_kv tree "$_rs_tree"
+  if [ -n "$_rs_wt" ]; then
+    while IFS="$_rs_us" read -r _rs_k _rs_v; do
+      dcb_kv "$_rs_k" "$_rs_v"
+    done << EOF_WT
+$_rs_wt
+EOF_WT
+  fi
+  dcb_kv record_dirty "$_rs_record_dirty"
+  dcb_kv unrecorded "$_rs_unrecorded"
+  dcb_kv units "$_rs_count"
+  [ "$_rs_count" -gt 0 ] || return 0
+  _rs_i=0
+  while IFS="$_rs_us" read -r _rs_group _rs_date _rs_name _rs_ref _rs_file _rs_fstate _rs_next \
+    _rs_merged _rs_state _rs_check _rs_behind _rs_inpanel _rs_pstate _rs_current; do
+    _rs_i=$((_rs_i + 1))
+    : "$_rs_group"
+    dcb_kv "unit.$_rs_i.branch" "$_rs_name"
+    dcb_kv "unit.$_rs_i.ref" "$_rs_ref"
+    dcb_kv "unit.$_rs_i.file" "$_rs_file"
+    dcb_kv "unit.$_rs_i.file_state" "$_rs_fstate"
+    dcb_kv "unit.$_rs_i.next" "$_rs_next"
+    dcb_kv "unit.$_rs_i.merged" "$_rs_merged"
+    dcb_kv "unit.$_rs_i.state" "$_rs_state"
+    dcb_kv "unit.$_rs_i.checkpoint" "$_rs_check"
+    dcb_kv "unit.$_rs_i.behind" "$_rs_behind"
+    dcb_kv "unit.$_rs_i.last_date" "$_rs_date"
+    dcb_kv "unit.$_rs_i.in_panel" "$_rs_inpanel"
+    dcb_kv "unit.$_rs_i.panel_state" "$_rs_pstate"
+    dcb_kv "unit.$_rs_i.current" "$_rs_current"
+  done << EOF_RECORDS
+$_rs_records
+EOF_RECORDS
+)
