@@ -51,7 +51,7 @@ Any developer using one or more of the three agents, in any language, alone or i
 - Script tests (bats), skill behavior tests (subagent scenarios), CI on macOS, Linux and Windows.
 
 **Out of v1:**
-- The `dcb-resume`, `dcb-handoff`, `dcb-decide` and `dcb-ship` skills. v1 already generates the written protocol they will automate.
+- The `dcb-resume`, `dcb-handoff`, `dcb-decide` and `dcb-ship` skills. v1 already generates the written protocol they will automate. Planned skills: [`docs/plans/planned-skills.md`](../plans/planned-skills.md).
 - Changing CI, build, `package.json`/`pyproject` or server settings (recommendation only).
 - Changing any agent's global configuration.
 - Other agents (Copilot, Gemini CLI, Windsurf): they only get `AGENTS.md`.

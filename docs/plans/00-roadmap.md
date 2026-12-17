@@ -25,6 +25,8 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 |---|---|---|---|
 | [P11](p11-hardening-1.1.0.md) | `fix/p11-skill-wording`, `fix/p11-installer-signals`, `test/p11-pipeline-coverage`, `fix/p11-minors`, `release/1.1.0` | The 1.0.0 Known limits and deferred minors closed; tag `v1.1.0` | v1.0.0 |
 
+Skills considered after `dcb-ai-setup`, not yet designed: [planned-skills.md](planned-skills.md).
+
 ## Per-plan cycle
 
 1. `git switch develop && git pull --ff-only && git switch -c <branch>`.
