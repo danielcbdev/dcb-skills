@@ -32,13 +32,20 @@ load ../helpers/resume
   grep -q '^language = pt-BR$' "$REPO/docs/ai/policy.conf"
   resume_unit feat/x blocked
   [ "$(git -C "$REPO" branch --show-current)" = develop ]
-  run git -C "$REPO" show feat/x:docs/ai/work/feat-x.md
+  run git -C "$REPO" show feat/x:docs/ai/work/feat--x.md
   [ "$status" -eq 0 ]
   need "- State: blocked"
   printf '%s\n' "$output" | grep -A1 '^## Next step (exact)$' | grep -qx 'next for feat/x'
   resume_merge feat/x
-  [ -f "$REPO/docs/ai/work/feat-x.md" ]
+  [ -f "$REPO/docs/ai/work/feat--x.md" ]
   resume_status_row feat/x done
-  grep -q '^| feat/x | done | 2026-01-01 | old | docs/ai/work/feat-x.md |$' "$REPO/docs/ai/STATUS.md"
+  grep -q '^| feat/x | done | 2026-01-01 | old | docs/ai/work/feat--x.md |$' "$REPO/docs/ai/STATUS.md"
   [ -z "$(git -C "$REPO" status --porcelain)" ]
+}
+
+@test "resume_unit_uses_protocol_slug" {
+  resume_repo
+  resume_unit 'fix/double-refund'
+  run git -C "$REPO" show 'fix/double-refund:docs/ai/work/fix--double-refund.md'
+  [ "$status" -eq 0 ]
 }

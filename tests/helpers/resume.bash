@@ -4,9 +4,9 @@
 RESUME_DIR="$DCB_REPO_ROOT/skills/dcb-resume"
 export RESUME_DIR
 
-# resume_slug <branch>: file-name slug of a branch (slashes become dashes).
+# resume_slug <branch>: protocol file-name slug, computed by dcb_slug of the skill library.
 resume_slug() {
-  printf '%s' "$1" | tr '/' '-'
+  "$DCB_SH" -c '. "$1"; dcb_slug "$2"' sh "$RESUME_DIR/scripts/lib/common.sh" "$1"
 }
 
 # resume_git <args...>: git in $REPO without the developer's hooks or signing.
@@ -38,7 +38,7 @@ resume_repo() {
 # resume_unit BRANCH [STATE]: from develop, create BRANCH with its state file, commit, return to develop.
 resume_unit() {
   local branch="$1" state="${2:-in-progress}" slug file
-  slug="$(resume_slug "$branch")"
+  slug="$(resume_slug "$branch")" || return 1
   file="$REPO/docs/ai/work/$slug.md"
   git -C "$REPO" checkout -q develop || return 1
   git -C "$REPO" checkout -q -b "$branch" || return 1
@@ -60,8 +60,10 @@ resume_merge() {
 
 # resume_status_row BRANCH STATE: append a STATUS.md row on the current branch and commit it.
 resume_status_row() {
+  local slug
+  slug="$(resume_slug "$1")" || return 1
   printf '| %s | %s | 2026-01-01 | old | docs/ai/work/%s.md |\n' \
-    "$1" "$2" "$(resume_slug "$1")" >> "$REPO/docs/ai/STATUS.md" || return 1
+    "$1" "$2" "$slug" >> "$REPO/docs/ai/STATUS.md" || return 1
   resume_git add -A || return 1
   resume_git commit -q -m "docs: status row for $1" || return 1
 }
