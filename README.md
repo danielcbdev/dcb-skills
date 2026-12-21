@@ -1,6 +1,6 @@
 # dcb-skills
 
-Agent skills by the maintainer of this repository. The first one is `dcb-ai-setup`.
+Agent skills for setting up Git projects and resuming work across sessions.
 
 ## What it is
 
@@ -38,9 +38,9 @@ Usage:
 sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dry-run]
 ```
 
-The default is `install --agent all`. With `all`, only detected agents get the skill; the others are listed as `skipped`. `--dry-run` prints every action without doing it.
+The default is `install --agent all`. With `all`, the installer installs every `dcb-*` skill for each detected agent and lists the other agents as `skipped`. `--dry-run` prints every action without doing it.
 
-- **macOS and Linux:** the installer creates a symlink `<skills folder>/dcb-ai-setup` to `skills/dcb-ai-setup` in the clone. A later `git pull` updates the skill; no reinstall is needed.
+- **macOS and Linux:** the installer creates a symlink in each detected agent's skills folder for each skill in the clone. A later `git pull` updates the installed skills; no reinstall is needed.
 - **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first. The new copy is staged beside the old one and swapped in by rename, so a failure (for example a file held open by the agent) normally leaves your previous copy in place and reports `refused`; if even moving it back fails, a warning names the folder that holds it; on Linux, macOS and Alpine the tests show the swap holds back Ctrl-C and termination, but under Git Bash on Windows the simulated signal tests do not pass (cause not established) and are skipped, so the Windows behaviour under Ctrl-C is unknown; if only the final cleanup of the old copy fails, a warning names the leftover folder to delete by hand.
 
 One line per agent and skill is printed, with one of these states:
@@ -88,7 +88,18 @@ Everything it may write into a project, from [docs/specs/05-generated-artifacts.
 
 It only creates new files, writes `.dcb-new` proposals next to files that already exist, or adds delimited blocks. It never writes an `allow` permission.
 
+## Resume work with `dcb-resume`
+
+`dcb-resume` requires a project set up with `dcb-ai-setup`. It compares the work panel and the current unit's record with local Git history, reconciles stale records on the current unit branch, and reports the next step. On the integration branch it shows the current states and asks which unit to resume. It asks before writing in a dirty working tree and waits for approval before committing corrections on a unit awaiting approval.
+
+- In Claude Code, run `/dcb-resume` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-resume` skill in the project.
+
+Reconciliation ends at the corrected next step. The skill waits for a separate request to start that work. See the [dcb-resume specification](docs/specs/dcb-resume.md) for the reconciliation rules and squash-merge limit.
+
 ## Security model
+
+The following rules apply to `dcb-ai-setup`. See [dcb-resume security](docs/specs/dcb-resume.md#8-security) for the resume skill.
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 

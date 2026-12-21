@@ -66,19 +66,21 @@ From `skills/dcb-resume/scripts/` (their unit tests prove them):
 - `scan.sh ROOT`: read-only `key=value` facts (`branch`, `role`, `tree`, `changed=`,
   `untracked=`, `record_dirty`, `unit.<i>.state`, `unit.<i>.behind`, ...). Exit 3 when the
   project is not set up.
-- `panel.sh ROOT --agent NAME [--print] [--allow-dirty-record]`: prints
+- `panel.sh ROOT --agent NAME [--print] [--allow-dirty-record] [--approved]`: prints
   `panel=unchanged|rewritten|preview|refused` (and `reason=` when refused). `--print` shows the new
   `STATUS.md` without writing it. It refuses (exit 5) off a unit branch, on a merged unit, and
   when a record file has uncommitted changes unless `--allow-dirty-record` is given
   (`reason=record-dirty`). The record-dirty refusal applies to `--print` too: a read-only preview
   of a dirty record needs `--print --allow-dirty-record`. It also means that once the agent has
   rewritten the unit's state file itself (R02, R06), the following preview or rewrite of the panel
-  needs `--allow-dirty-record`.
+  needs `--allow-dirty-record`. On an `awaiting-approval` unit the read-only preview is
+  available, and the rewrite also needs `--approved` after the user agrees.
 - `commit.sh` does not check for a dirty record: it commits whatever the two record files hold.
 - `commit.sh ROOT [--approved]`: prints `commit=nothing|done|failed|refused` (and `sha=` or
   `reason=`); commits only `docs/ai/STATUS.md` and the current unit's state file, with the subject
   `docs(ai): reconcile record`; refuses (exit 5) off a unit branch, on a merged unit, when another
-  path is staged, and on an `awaiting-approval` unit without `--approved`.
+  path is staged, and on an `awaiting-approval` unit without `--approved`. It also refuses
+  when HEAD or a Git operation changes before staging.
 - Exit 3 from any of them: not set up, or a symlinked record.
 
 ## Run protocol: differences

@@ -95,7 +95,7 @@ unit.<i>.next=<first non-blank line of "Next step (exact)", control bytes remove
 unit.<i>.merged=yes|no
 unit.<i>.state=in-progress|awaiting-approval|paused|done|abandoned
 unit.<i>.checkpoint=<full sha of the last commit that changed the state file, empty if none>
-unit.<i>.behind=<commits after checkpoint; without checkpoint, commits not in the integration ref>
+unit.<i>.behind=<commits after checkpoint, excluding panel-only reconciliation; without checkpoint, count from integration refs>
 unit.<i>.last_date=<YYYY-MM-DD of the unit's last commit; for a unit with no ref, of the last integration commit that changed its state file>
 unit.<i>.in_panel=yes|no
 unit.<i>.panel_state=<State cell of its current panel row, empty if none>
@@ -139,9 +139,10 @@ unit.<i>.current=yes|no
 
 **Interfaces:**
 - Consumes: `dcb_resume_scan ROOT` (Task 2).
-- Produces: `sh panel.sh ROOT --agent NAME [--print] [--allow-dirty-record]`
+- Produces: `sh panel.sh ROOT --agent NAME [--print] [--allow-dirty-record] [--approved]`
   - Date: `DCB_TODAY` if set (tests), else `date +%Y-%m-%d`.
   - `NAME` must match `^[A-Za-z0-9 ._-]{1,40}$`, else usage error 2.
+  - Writing on an `awaiting-approval` unit requires `--approved`; a read-only preview does not. The script refuses to publish a panel larger than 64 KiB.
   - Refusals (exit 5, stdout `panel=refused` and `reason=<r>`): `role` not `unit` → `reason=role`; current unit `state=done` → `reason=merged`; `record_dirty=yes` without `--allow-dirty-record` → `reason=record-dirty`; no table header + separator row → `reason=no-table`. `STATUS.md` a symlink → exit 3.
   - Otherwise computes the rows: one per unit whose `state` is not `abandoned`, in scan order: `| <branch> | <state> | <last_date> | <next> | docs/ai/work/<slug>.md |`, cells through `dcb_md_escape`.
   - Compares with the current rows as data (cells trimmed); equal → stdout `panel=unchanged`, nothing written, exit 0.
@@ -174,6 +175,7 @@ unit.<i>.current=yes|no
 - Produces: `sh commit.sh ROOT [--approved]`
   - Paths: `docs/ai/STATUS.md` and `docs/ai/work/<slug of current branch>.md`; neither may be a symlink (exit 3).
   - Refusals (exit 5, `commit=refused`, `reason=<r>`): role not `unit` → `role`; current unit `state=done` → `merged`; current unit `state=awaiting-approval` without `--approved` → `awaiting-approval`; any staged path other than the two → `staged-other`.
+  - Check the current unit branch, its direct commit and the Git operation state again before staging and before committing. A change before staging is refused with `reason=changed-head`; a change after staging is reported as a failure and keeps the records staged.
   - Neither path differs from `HEAD` → `commit=nothing`, exit 0.
   - Else `git add -- <changed paths among the two>` then `git commit -m 'docs(ai): reconcile record' -- <same paths>`; hooks run (no `--no-verify`); success → `commit=done` and `sha=<short sha>`; hook or commit failure → `commit=failed`, exit 1, files left as they are.
   - Never touches any other path: unstaged and untracked files elsewhere stay as they were.

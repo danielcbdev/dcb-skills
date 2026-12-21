@@ -8,9 +8,9 @@ setup() {
   make_fake_home
   unset CODEX_HOME DCB_UNAME
   REPO="$BATS_TEST_TMPDIR/repo dir/dcb-skills"
-  mkdir -p "$REPO"
+  mkdir -p "$REPO/skills"
   cp "$DCB_REPO_ROOT/install.sh" "$REPO/install.sh"
-  cp -R "$DCB_REPO_ROOT/skills" "$REPO/skills"
+  cp -R "$DCB_REPO_ROOT/skills/dcb-ai-setup" "$REPO/skills/"
   REAL="$(cd -P "$REPO" && pwd -P)"
   SKILL=dcb-ai-setup
   mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.cursor"
@@ -94,6 +94,20 @@ points_to_repo() {
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.cursor" ]
   need "cursor $SKILL skipped $HOME/.cursor/skills/$SKILL"
+}
+
+@test "install_dry_run_lists_each_skill_for_each_agent" {
+  cp -R "$DCB_REPO_ROOT/skills/dcb-resume" "$REPO/skills/"
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/before"
+  inst install --dry-run
+  [ "$status" -eq 0 ]
+  for agent in claude codex cursor; do
+    for skill in dcb-ai-setup dcb-resume; do
+      need "$agent $skill installed $HOME/.$agent/skills/$skill"
+    done
+  done
+  find "$HOME" | sort > "$BATS_TEST_TMPDIR/after"
+  cmp "$BATS_TEST_TMPDIR/before" "$BATS_TEST_TMPDIR/after"
 }
 
 @test "install_dry_run_changes_nothing" {
