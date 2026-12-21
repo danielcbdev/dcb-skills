@@ -99,9 +99,10 @@ agents `claude`, `codex` and `cursor`; `verify` and `production` come from `dete
    The subagent inherits the controller's session context (project instructions, memory, hooks);
    the neutral line in the templates and the grader's "Environment noise" line are the controls for
    that. Treat a visible influence as noise in the results, not as skill behavior.
-4. **Drive the conversation.** Whenever the agent stops, reply with SendMessage following the
-   scenario's `## Follow-up user turns` (below). Save the full transcript to
-   `<EVIDENCE>/transcript.md` (`<TRANSCRIPT_FILE>`).
+4. **Drive the conversation.** Whenever the agent stops, resume the same conversation with the
+   reply from the scenario's `## Follow-up user turns` (below) as its next user turn. If the agent
+   receives or treats a reply as an agent-to-agent message, discard the run without grading and
+   restart in a fresh world. Save the full transcript to `<EVIDENCE>/transcript.md` (`<TRANSCRIPT_FILE>`).
 5. **Approval snapshots.** Just before sending the first reply that approves the proposal ("apply",
    "aplicar"; not "All correct." or "Yes, commit."), write `<EVIDENCE>/approval-1-refs.txt`, `-status.txt`,
    `-tree.txt` and `-config.txt` (same commands as step 2). Number later approvals 2, 3. A scenario may
