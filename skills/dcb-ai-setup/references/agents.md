@@ -74,7 +74,7 @@ prefix_rule(pattern=["fly", "deploy"], decision="forbidden", justification="dcb 
 - `CODEX_PROJECT_CONFIG_WITHOUT_TRUST=no`: "Codex reads `.codex/config.toml` and `.codex/rules/` only after you trust this project in Codex. Until then your personal Codex settings apply. (Running `codex exec` in the project also marks it as trusted.)"
 - `CODEX_RULE_MATCHES_LATER_TOKENS=no`: "Codex rules match only by token prefix: `git push origin main --force` does not match `git push --force`."
 - "Codex has no native way to block reading a file; `.env` protection relies on the written rules in AGENTS.md."
-- `CODEX_PROJECT_HOOKS=no`: "Codex runs project hooks only after you approve them in Codex, so dcb-ai-setup does not install a session-start hook for Codex. Session resumption relies on the 'Every session' rule in AGENTS.md."
+- `CODEX_PROJECT_HOOKS=no`: "Codex runs project hooks only after you approve them in Codex, so dcb-ai-setup does not install a session-start hook for Codex. Session resumption relies on section 3 of AGENTS.md (`Every session` in English)."
 - `CODEX_APPROVAL_VALUES_ALL_ACCEPTED=no`: "Your `.codex/config.toml` sets `approval_policy = "untrusted"`, which Codex no longer accepts: it refuses to start. dcb-ai-setup kept the value unchanged; replace it with `on-request` yourself." (Only when an existing file has that value.)
 
 **Permissive global Codex posture.** The user's Codex configuration is read by a key-anchored grep of the two top-level keys, never parsed in full. Until the user trusts the project, Codex ignores `.codex/config.toml` and the global posture applies:
@@ -116,7 +116,7 @@ config/*.pem
 - `CURSOR_CLI_SHELL_DENY=no`: "Not verified: the Cursor terminal agent (`cursor-agent`) was not tested, so dcb-ai-setup writes no command blocks for it. Treat it as having no command blocking."
 - `CURSOR_IGNORE_GLOB=no`: "Not verified: `.cursorignore` was tested only with a literal `.env`. Glob patterns such as `.env.*` or `*.pem` may not stop Cursor's agent from reading matching files."
 - "`.cursorignore` stops Cursor's file tools, not the terminal: the agent could still run `cat .env`."
-- "The session-start hook runs when a new chat starts; a chat opened while the window is still loading may miss it. Every session still follows 'Every session' in AGENTS.md."
+- "The session-start hook runs when a new chat starts; a chat opened while the window is still loading may miss it. Each session still follows section 3 of AGENTS.md (`Every session` in English)."
 
 ## Git hooks
 
@@ -153,7 +153,7 @@ Errors go to stderr as `dcb: error: gen: <reason>` (or the generator's own text)
 | cursor | `project-hooks` | `CURSOR_PROJECT_HOOKS` | key is not `yes` or the session event is empty |
 | cursor | `ignore-glob` | `CURSOR_IGNORE_GLOB` | key is not `yes` (globs are still written) |
 
-**Report rule.** The report takes the gap lines from the generators and prints the text of the matching gap below. It adds prose only for facts that no generator prints (the other `DCB_CAP_*` keys that are `no`, the permissive-posture check, the unsupported agents), so a gap is never stated twice.
+**Report rule.** For each configured agent, include a sentence for every saved generator `gap` line, every unconditional sentence under its "Gaps (report verbatim)" heading, and any applicable conditional findings. Always include the Claude Code subfolder sentence for Claude Code and the trust, token-prefix and project-hooks sentences for Codex. Always include the IDE command-list and terminal-agent sentences for Cursor. Include other applicable `DCB_CAP_*` gaps, posture findings and detected unsupported agents. State each gap once. When a sentence names section 3 of AGENTS.md, use the heading of the template for policy `language`. The English heading in this reference identifies the section.
 
 ## Unsupported agents
 
