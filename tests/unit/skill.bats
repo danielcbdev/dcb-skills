@@ -1,51 +1,78 @@
 #!/usr/bin/env bats
 
 setup() {
-    cd "$BATS_TEST_DIRNAME/../../skills/dcb-ai-setup" || return 1
-    [ -f SKILL.md ] || return 1
-    frontmatter=$(tr -d '\r' < SKILL.md | awk 'NR == 1 { if ($0 != "---") exit 1; next }
-        /^---$/ { closed = 1; exit } { print } END { if (!closed) exit 1 }')
+    skills=("$BATS_TEST_DIRNAME"/../../skills/dcb-*)
+    [ -d "${skills[0]}" ]
+}
+
+skill_frontmatter() {
+    tr -d '\r' < "$1/SKILL.md" | awk 'NR == 1 { if ($0 != "---") exit 1; next }
+        /^---$/ { closed = 1; exit } { print } END { if (!closed) exit 1 }'
 }
 
 @test "skill_md_under_500_lines" {
-    [ "$(awk 'END { print NR }' SKILL.md)" -le 500 ]
+    for skill in "${skills[@]}"; do
+        [ -f "$skill/SKILL.md" ] || return 1
+        [ "$(awk 'END { print NR }' "$skill/SKILL.md")" -le 500 ] || return 1
+    done
 }
 
 @test "skill_description_starts_with_use_when_and_fits" {
-    description=$(printf '%s\n' "$frontmatter" | sed -n 's/^description: //p')
-    [[ "$description" == "Use when "* ]]
-    [ "${#description}" -le 1024 ]
+    for skill in "${skills[@]}"; do
+        frontmatter=$(skill_frontmatter "$skill") || return 1
+        name=$(printf '%s\n' "$frontmatter" | sed -n 's/^name: //p')
+        description=$(printf '%s\n' "$frontmatter" | sed -n 's/^description: //p')
+        [ "$name" = "${skill##*/}" ] || return 1
+        [[ "$description" == "Use when "* ]] || return 1
+        [ "${#description}" -le 1024 ] || return 1
+    done
 }
 
 @test "skill_version_matches_VERSION" {
-    version=$(printf '%s\n' "$frontmatter" | awk '/^metadata:$/ { meta=1; next }
-        /^[^ ]/ { meta=0 } meta && /^  version: / { print $2 }')
-    [ "$version" = "$(tr -d '\r' < VERSION)" ]
+    for skill in "${skills[@]}"; do
+        frontmatter=$(skill_frontmatter "$skill") || return 1
+        version=$(printf '%s\n' "$frontmatter" | awk '/^metadata:$/ { meta=1; next }
+            /^[^ ]/ { meta=0 } meta && /^  version: / { print $2 }')
+        [ -n "$version" ] && [ "$version" = "$(tr -d '\r' < "$skill/VERSION")" ] || return 1
+    done
 }
 
 @test "skill_references_exist" {
-    links=$(grep -Eo '\]\([^)]+\)' SKILL.md | sed 's/^](//;s/)$//')
-    [ -n "$links" ]
-    while IFS= read -r link; do
-        [ -f "${link%%#*}" ] || return 1
-    done <<< "$links"
+    for skill in "${skills[@]}"; do
+        links=$(grep -Eo '\]\([^)]+\)' "$skill/SKILL.md" | sed 's/^](//;s/)$//')
+        while IFS= read -r link; do
+            [ -z "$link" ] || [ -f "$skill/${link%%#*}" ] || return 1
+        done <<< "$links"
+    done
 }
 
 @test "skill_scripts_referenced_exist" {
-    scripts=$(grep -Eo 'scripts/[[:alnum:]_./-]+\.sh' SKILL.md)
-    while IFS= read -r script; do
-        [ -f "$script" ] || return 1
-    done <<< "$scripts"
+    for skill in "${skills[@]}"; do
+        scripts=$(grep -Eo 'scripts/[[:alnum:]_./-]+\.sh' "$skill/SKILL.md")
+        [ -n "$scripts" ] || return 1
+        while IFS= read -r script; do
+            [ -f "$skill/$script" ] || return 1
+        done <<< "$scripts"
+    done
 }
 
 @test "skill_links_every_reference_file" {
-    for ref in agents interview migration production-tools security; do
-        grep -Fq "](references/$ref.md)" SKILL.md || return 1
+    for skill in "${skills[@]}"; do
+        for ref in "$skill"/references/*.md; do
+            [ -f "$ref" ] || continue
+            grep -Fq "](references/${ref##*/})" "$skill/SKILL.md" || return 1
+        done
     done
 }
 
 @test "skill_names_every_user_facing_script" {
-    for script in detect inspect-host policy-write stage apply branch verify commit; do
-        grep -Fq "scripts/$script.sh" SKILL.md || return 1
+    for skill in "${skills[@]}"; do
+        for path in "$skill"/scripts/*.sh; do
+            [ -f "$path" ] || continue
+            case ${path##*/} in
+                gen-*.sh|render.sh) continue ;; # Internal setup generators.
+            esac
+            grep -Fq "scripts/${path##*/}" "$skill/SKILL.md" || return 1
+        done
     done
 }

@@ -11,7 +11,7 @@ Two causes, both confirmed by the maintainer as real:
 1. **The panel is stale by construction.** `STATUS.md` is committed with the work, on each unit's branch. From the integration branch only merged state is visible; units in progress, paused or awaiting approval on other branches are not. Parallel branches that edit it conflict or leave old rows at merge. The session-start hook prints the copy of the current branch, so it can show a stale panel even when everyone follows the protocol.
 2. **The unit's file goes stale when a checkpoint is skipped.** Commits land after the last update of "Done" and "Next step (exact)", or a session ends without its end-of-session commit.
 
-`dcb-resume` makes an agent start from the real state: it reads git as the source of truth, corrects both records where it may, reports what was wrong, and continues from the corrected next step. The protocol already says "if git disagrees with the record, git wins: fix the record and say so" (DD-12); today that depends entirely on the agent remembering and getting it right.
+`dcb-resume` makes an agent start from the real state: it reads git as the source of truth, corrects both records where it may, reports what was wrong, and identifies the corrected next step. The protocol already says "if git disagrees with the record, git wins: fix the record and say so" (DD-12); today that depends entirely on the agent remembering and getting it right.
 
 It also covers sessions where the session-start hook does not run: Codex (no project hook, `CODEX_PROJECT_HOOKS=no`), Claude Code started in a subfolder, a Cursor chat opened while the window loads.
 
@@ -59,11 +59,12 @@ The maintainer chose A.
 A script collects, without network, without switching branches and without writing:
 
 - **Current position:** current branch, or detached HEAD; its role: `protected`, `integration`, `unit` (a name `<type>/<topic>` with a protocol type: `feat|fix|chore|docs|refactor|test`) or `other` (any other branch, such as `spike` or `release/1.2`).
-- **Units:** every local unit-named branch that has a state file, every branch named in a row of the current `STATUS.md`, and the current branch when its role is `unit`. Unit-named branches without a state file (for example branches older than the protocol) are counted, not listed: the report gives one line with their number. For each unit:
+- **Units:** every local unit-named branch that has a state file, every branch named in a row of the current `STATUS.md`, and the current branch when its role is `unit`. Local unit-named branches without a state file are counted in `unrecorded` only when they are absent from the panel and are not the current unit. The report gives their number on one line. For each unit:
   - where it exists: local branch, only as a remote-tracking ref already present locally (`refs/remotes/*/<branch>`), or nowhere;
   - its state file, read from that ref (`git show <ref>:docs/ai/work/<slug>.md`, slug as `dcb_slug`): present or not, its `State`, the first line of "Next step (exact)";
-  - merged or not into the integration branch. Merged means either: its tip is an ancestor of the local integration branch or of a local remote-tracking copy of it (`--no-ff` merges keep it reachable); or its state file `docs/ai/work/<slug>.md` is present in the tree of that integration ref. State files are only ever committed on their unit's branch, so their presence on the integration branch proves the unit was merged; this also covers a branch deleted after its merge and a squash or rebase merge done on a hosting site;
-  - the last checkpoint: the last commit on that ref that changed its state file; the number of commits after it;
+  - merged or not into the integration branch. An integration ref is the local integration branch or a remote-tracking copy already present locally. The unit is merged when its regular state file exists in the tree of an integration ref and either the unit has no ref or its selected tip is an ancestor of that same integration ref. This covers a retained branch merged with `--no-ff`, a deleted branch, and a squash or rebase merge whose unit ref is gone. A fresh branch has no merged record, and a reused branch with new commits has a tip outside the integration history.
+  - squash or rebase limit: a surviving unit ref whose tip is outside the integration history remains unmerged even when the state file is already on the integration branch. If the scan says `merged=no` and the file is on the integration branch or the panel said `done`, the report can suggest deleting the local branch after verifying the merge. The skill never deletes it. A surviving remote-tracking unit ref also has to disappear before the no-ref rule applies.
+  - the last checkpoint, which is the last commit on that ref that changed its state file, and the number of commits after it. A single-parent `docs(ai): reconcile record` commit touching only the panel does not count as new work;
   - the date of its last commit.
 - **Panel rows:** the rows of the current `STATUS.md` table, as written.
 - **Working tree:** clean or not; staged changes; untracked files (names only, never contents).
@@ -76,7 +77,7 @@ Git wins, in this order:
 
 | Git says | Real state |
 |---|---|
-| Merged into the integration branch (§4.2, either test), whether or not the branch still exists | `done` |
+| Merged into the integration branch (§4.2), whether or not the branch still exists | `done` |
 | Not merged, exists locally or as a remote-tracking ref | the `State` in its own state file (from that ref); `in-progress` if the file has none or is missing |
 | Exists nowhere (no local branch, no remote-tracking ref) and not merged | abandoned: its row leaves the panel, and the report says so |
 
@@ -94,7 +95,7 @@ The table rewrite is deterministic (a script), so it is the same on every agent 
 
 Only on a `unit` branch that §4.6 allows to write. Section headings ("Done", "Session log") are translated in the `pt-BR` template ("Feito", "Diário de sessões"); the agent finds them by their position in the project's template, not by English text. When the unit is behind its record, or its `State` differs from the real state, or the file is missing:
 
-- The agent reads the commits after the last checkpoint (subjects and changed file names; diffs only as needed to understand them) and rewrites "Done" and "Next step (exact)" so another session could resume without questions. This needs judgment, so the agent does it, not a script.
+- The agent reads the commit subjects, changed path names and diffs of permitted files after the last checkpoint and rewrites "Done" and "Next step (exact)" so another session could resume without questions. This needs judgment, so the agent does it, not a script.
 - It adds a row to the "Session log": date, agent, "record reconciled", where it stopped.
 - It writes in the project's `language` (from `policy.conf`), whatever language the user speaks.
 
@@ -107,7 +108,7 @@ Only on a `unit` branch that §4.6 allows to write. Section headings ("Done", "S
 | `unit` branch already merged (`done`) | Nothing: a commit on top of a merged tip is in no merge. The report says the unit is done and asks which unit to resume. |
 | `integration`, `protected` or `other` branch, or detached HEAD | Nothing. The real panel is shown in the report and the user is asked which unit to resume; corrections happen once on that unit's branch. |
 
-Commit rules: the commit holds only those two paths; if anything else is already staged, ask before committing (never unstage on the user's behalf). Git hooks run normally: never `--no-verify`. If the commit fails, report it and leave the files modified. Never push, merge, rebase, reset, stash or switch branches on its own; switching to a unit's branch only after the user picks it.
+The commit holds only those two paths. If anything else is already staged, ask before committing and leave the user's index alone. Before staging and committing, check that the unit still points directly to the expected commit and that no Git operation is in progress. Run normal Git hooks. Report a failure and leave the files as they are, including any staging that already succeeded. Switch to a unit only after the user picks it.
 
 Automatic commits follow DD-12 ("git wins, fixed automatically and reported"); the maintainer confirmed this for `dcb-resume`.
 
@@ -129,7 +130,7 @@ Record corrected:
 Resuming fix/refund · next step: cover the partial refund with a test
 ```
 
-When nothing was wrong, one line says so. On a non-unit branch the report ends with the question of which unit to resume (the units that are not `done`, with their states). Then the agent continues from "Next step (exact)", within the project's invariants.
+When nothing was wrong, one line says so. On a non-unit branch the report ends with the question of which unit to resume (the units that are not `done`, with their states). The agent stops at the report and starts the recorded next step only if the user explicitly requests that work.
 
 ### 4.9 Invocation
 
@@ -142,7 +143,7 @@ When nothing was wrong, one line says so. On a non-unit branch the report ends w
 - **Self-contained skill folder.** `skills/dcb-resume/` works installed alone; it never reads files from `skills/dcb-ai-setup/`. Functions it needs from `dcb-ai-setup`'s libraries (repo root, slug, `key=value` output, hardened Git invocation, policy reading and branch validation) are copied into `skills/dcb-resume/scripts/lib/`, and a unit test fails if a copied function differs from its source (the same technique as the session-start hook's slug test).
 - **Hardened Git**, as `dcb_git`: `-c core.fsmonitor=false -c safe.bareRepository=explicit`, Git environment variables that redirect the repository or enable traces cleared, `PATH` reduced to absolute entries (`dcb_safe_path`).
 - The installer needs no change: it installs every `skills/dcb-*` folder with a `SKILL.md`.
-- Output of the scan script is bounded (record files read through `head -c 65536`, as the hook does).
+- Each record read by the scan is bounded to 64 KiB. An oversized panel aborts the scan to avoid dropping rows from a partial read.
 
 ## 6. Layout
 
@@ -161,7 +162,11 @@ Exact interfaces (arguments, output keys, exit codes) are defined once, in the i
 
 ## 7. Testing
 
-- **Unit tests (bats)** in `tests/unit/`, named after the script (`resume-scan.bats`, `resume-panel.bats`, `resume-commit.bats`), with fixture repositories built in the test (temporary repos, fake HOME), covering at least: merged branch → `done`; branch deleted after its merge → `done`; squash merge (state file on the integration branch, tip not an ancestor) → `done`; branch only as a remote-tracking ref → kept; branch gone and not merged → row removed; old unit-named branches without a state file → counted, not listed; commits after checkpoint counted; unit branch without state file; nothing changed → nothing written; pt-BR `STATUS.md` rewritten correctly; detached HEAD; integration, protected, `other` and merged unit branches refuse writes; operation in progress; hostile branch names and record contents (control bytes, very long lines, symlinked `docs/ai`); table rewrite keeps every non-table line; `commit.sh` refuses when other paths are staged; copied functions equal their sources.
+- **Unit tests (Bats)** build temporary repositories with a fake home.
+  - `resume-scan.bats` covers merge classification (`scan_merged_branch_done`, `scan_deleted_after_merge_done`, `scan_squash_deleted_done`, `scan_squash_kept_not_merged`, `scan_fresh_branch_not_merged`, `scan_reused_name_not_merged`, `scan_merged_via_remote_integration`), unit discovery (`scan_remote_only_kept`, `scan_gone_unmerged_abandoned`, `scan_counts_unrecorded_branches`), checkpoints and dirty records (`scan_behind_counts_commits`, `scan_behind_without_checkpoint_counts_unintegrated`, `scan_record_dirty_untracked_state_file`), and read-only behavior (`scan_never_writes`, `scan_in_linked_worktree`, `scan_operation_in_progress_exits_4`, `scan_next_step_first_line_capped`, `scan_current_symlinked_record_exits_3`, `scan_refuses_a_panel_marked_secret`, `scan_refuses_a_committed_state_file_marked_secret`, `scan_refuses_a_panel_larger_than_64_kib`).
+  - `resume-panel.bats` covers previews, rewrites, preservation and refusals (`panel_print_writes_nothing`, `panel_rewrites_stale_rows`, `panel_removes_abandoned_row`, `panel_unchanged_writes_nothing`, `panel_keeps_other_lines`, `panel_pt_br`, `panel_keeps_crlf`, `panel_escapes_branch_cell`, `panel_refuses_off_unit`, `panel_refuses_merged_unit`, `panel_refuses_dirty_record`).
+  - `resume-commit.bats` covers position, approval, staging and hooks (`commit_refuses_on_integration`, `commit_refuses_on_protected`, `commit_refuses_on_other_branch`, `commit_refuses_merged_unit`, `commit_refuses_awaiting_without_flag`, `commit_awaiting_with_approved`, `commit_refuses_other_staged`, `commit_only_record_paths`, `commit_nothing_to_commit`, `commit_runs_hooks`, `commit_refuses_symlinked_record`).
+  - `resume-lib.bats` checks the shared library copies (`resume_lib_copies_match_ai_setup`) and the scenario fixtures (`resume_scenario_setup_states`).
 - **Behavior scenarios** in `tests/scenarios/`, same method as S01–S15 (temp repo, fake HOME, canary, RED without the skill, GREEN with it), at least:
   - stale panel with a merged branch, on a unit branch → corrected, committed, reported;
   - commits after the checkpoint → "Done" and "Next step" rewritten from the commits;
@@ -195,7 +200,7 @@ Reuses the threat model of spec 07 where it applies. Specific to this skill:
 
 An independent reader of the first draft raised six points the conversation had not settled. Each was decided by the author of this spec, not by the maintainer; the maintainer checks them when approving:
 
-1. **Merged without an ancestor ref.** A unit is also `done` when its state file is present on the integration branch (§4.2), which covers branches deleted after the merge and squash or rebase merges.
+1. **Merged without an ancestor ref.** When the unit has no ref, a regular state file on an integration ref is enough to classify it as `done` (§4.2). A surviving ref requires the ancestry check.
 2. **Branches outside the protocol** (`spike`, `release/1.2`, any name that is not `<type>/<topic>`) get the role `other`: read-only, like the integration branch.
 3. **Uncommitted record files** are the latest record: proposed as the base of the reconciliation, never overwritten before the user's answer (§4.7).
 4. **Merged and awaiting-approval branches:** no write on a merged unit branch; on a branch awaiting approval, corrections are committed only after a yes (§4.6).

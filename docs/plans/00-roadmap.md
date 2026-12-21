@@ -24,9 +24,9 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | Plan | Branches | Delivers | Depends on |
 |---|---|---|---|
 | [P11](p11-hardening-1.1.0.md) | `fix/p11-skill-wording`, `fix/p11-installer-signals`, `test/p11-pipeline-coverage`, `fix/p11-minors`, `release/1.1.0` | The 1.0.0 Known limits and deferred minors closed; tag `v1.1.0` | v1.0.0 |
-| [P12](p12-dcb-resume.md) | `feat/dcb-resume` | The `dcb-resume` skill (spec [`dcb-resume.md`](../specs/dcb-resume.md)) | v1.0.0 |
+| [P12](p12-dcb-resume.md) | `feat/dcb-resume` | The `dcb-resume` skill reconciles work records with local Git history ([spec](../specs/dcb-resume.md)). Implemented on the feature branch | v1.0.0 |
 
-Skills considered after `dcb-ai-setup`, not yet designed: [planned-skills.md](planned-skills.md).
+Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 
 ## Per-plan cycle
 
