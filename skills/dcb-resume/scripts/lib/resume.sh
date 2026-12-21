@@ -622,8 +622,10 @@ dcb_resume_panel_write() {
   _pw_final_nl=0
   [ "$_pw_last" != 10 ] || _pw_final_nl=1
   _pw_rc=0
-  head -c 65536 < "$1" | LC_ALL=C tr -d '\000' |
-    DCB_PW_ROWS="$2" DCB_PW_TODAY="$3" DCB_PW_AGENT="$4" LC_ALL=C awk -v final_nl="$_pw_final_nl" '
+  # Git for Windows awk can strip CR on input. Carry it as US through rendering and
+  # restore it before writing. The scan already rejects US in the source panel.
+  head -c 65536 < "$1" | LC_ALL=C tr -d '\000' | LC_ALL=C tr '\015' '\037' |
+    DCB_PW_ROWS="$2" DCB_PW_TODAY="$3" DCB_PW_AGENT="$4" LC_ALL=C awk -v BINMODE=3 -v final_nl="$_pw_final_nl" '
     function trim(s) {
       gsub(/[[:cntrl:]]/, "", s)
       sub(/^[ \t]+/, "", s)
@@ -696,7 +698,7 @@ dcb_resume_panel_write() {
     {
       line = $0
       cr = ""
-      if (sub(/\r$/, "", line)) cr = "\r"
+      if (sub(us "$", "", line)) cr = "\r"
       if (NR == 1 && cr != "") crlf = 1
       if (state == 1) {
         if (substr(line, 1, 1) == "|") { old[++nold] = norm(line); next }
@@ -728,6 +730,7 @@ dcb_resume_panel_write() {
         ending = (!last_kept && crlf) ? 2 : 1
         buf = substr(buf, 1, length(buf) - ending)
       }
+      gsub(us, "\r", buf)
       printf "%s", buf
     }' || _pw_rc=$?
   return "$_pw_rc"

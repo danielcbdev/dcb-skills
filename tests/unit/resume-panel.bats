@@ -199,25 +199,44 @@ last_date() {
 @test "panel_keeps_crlf" {
   resume_repo
   on_unit feat/cur
-  awk '{ printf "%s\r\n", $0 }' "$(status_file)" > "$BATS_TEST_TMPDIR/crlf"
-  cat "$BATS_TEST_TMPDIR/crlf" > "$(status_file)"
-  resume_git add -A
-  resume_git commit -q -m "test: crlf"
+  write_status '# Status\r\nUpdated: YYYY-MM-DD · by: someone\r\n\r\n| Branch | State | Updated | Next step | File |\r\n|---|---|---|---|---|\r\n\r\nKeep this prose.\r\n'
   panel
   [ "$status" -eq 0 ]
   need "panel=rewritten"
-  grep -q 'feat/cur' "$(status_file)"
-  awk '!/\r$/ { bad = 1 } END { exit bad }' "$(status_file)"
-  [ "$(tail -c 1 "$(status_file)" | od -An -c | tr -d ' ')" = '\n' ]
+  printf '%s\r\n' '# Status' 'Updated: 2026-01-02 · by: tester' '' \
+    '| Branch | State | Updated | Next step | File |' '|---|---|---|---|---|' \
+    "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |" \
+    '' 'Keep this prose.' > "$BATS_TEST_TMPDIR/expected"
+  cmp "$BATS_TEST_TMPDIR/expected" "$(status_file)"
 }
 
 @test "panel_escapes_branch_cell" {
+  local branch='feat/a`b' escaped='feat/a\`b'
   resume_repo
-  on_unit 'feat/a|b'
+  on_unit "$branch"
   panel
   [ "$status" -eq 0 ]
   need "panel=rewritten"
-  has_file_line "| feat/a\\|b | in-progress | $(last_date 'feat/a|b') | next for feat/a\\|b | docs/ai/work/feat--a-b.md |"
+  has_file_line "| $escaped | in-progress | $(last_date "$branch") | next for $escaped | docs/ai/work/feat--a-b.md |"
+}
+
+@test "panel_rows_escape_literal_pipes" {
+  # Supply scan output directly because files-backed Git refs cannot contain pipes on Windows.
+  run "$DCB_SH" -c '
+    . "$1/scripts/lib/common.sh"
+    . "$1/scripts/lib/resume.sh"
+    dcb_resume_panel_rows
+  ' sh "$RESUME_DIR" <<'EOF'
+units=1
+unit.1.branch=feat/a|b
+unit.1.state=in-progress
+unit.1.last_date=2026-01-02
+unit.1.next=next for feat/a|b
+unit.1.in_panel=no
+unit.1.current=yes
+EOF
+  [ "$status" -eq 0 ]
+  [ "$output" = '| feat/a\|b | in-progress | 2026-01-02 | next for feat/a\|b | docs/ai/work/feat--a-b.md |' ]
 }
 
 @test "panel_print_writes_nothing" {

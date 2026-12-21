@@ -653,10 +653,10 @@ commit_file() {
 }
 
 @test "scan_slug_matches_dcb_slug" {
-  local b='feat/ação|x' slug
+  local b='feat/ação/x' slug
   resume_repo
   slug="$(resume_slug "$b")"
-  [ "$slug" = "feat--a----o-x" ]
+  [ "$slug" = "feat--a----o--x" ]
   resume_unit "$b" paused
   scan
   [ "$status" -eq 0 ]
