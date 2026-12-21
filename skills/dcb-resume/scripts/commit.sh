@@ -6,7 +6,7 @@
 # Each of the two paths is committed when it is a regular file that differs from HEAD (a state
 # file that was never committed counts). Git hooks run (never --no-verify).
 # Stdout: commit=nothing | commit=done + sha=<short sha> | commit=failed |
-#   commit=refused + reason=<role|merged|awaiting-approval|staged-other>.
+#   commit=refused + reason=<role|merged|awaiting-approval|staged-other|changed-head>.
 # Exit: 0 done (including nothing to do); 1 error, or the commit failed (files left as they
 # are); 2 usage; 3 not set up, or a symlinked record; 4 a Git operation is in progress;
 # 5 refused.
@@ -123,6 +123,16 @@ check_paths
 # Git context in this shell (the scan ran in a subshell); a second guard on the branch.
 dcb_git_setup commit "$root/docs/ai/policy.conf" "$root"
 dcb_git_require_topic "$branch"
+expected_tip=$(dcb_git_branch_commit "$branch") ||
+  refuse changed-head 'the unit branch no longer points directly to a commit'
+
+same_head() {
+  current_ref=$(dcb_git symbolic-ref --quiet --no-recurse HEAD) || return 1
+  [ "$current_ref" = "refs/heads/$branch" ] || return 1
+  current_tip=$(dcb_git_branch_commit "$branch") || return 1
+  [ "$current_tip" = "$expected_tip" ] && dcb_git_no_operation
+}
+same_head || refuse changed-head 'the unit branch or Git operation changed during reconciliation'
 
 # differs PATH: status 0 when PATH (a regular file) differs from HEAD or is not in HEAD.
 differs() {
@@ -156,7 +166,9 @@ set -- "$first"
 [ -z "$second" ] || set -- "$first" "$second"
 
 check_paths
+same_head || refuse changed-head 'the unit branch or Git operation changed before staging'
 dcb_git add -- "$@" >&2 || fail 'git add failed: the record files are left as they are'
+same_head || fail 'the unit branch or Git operation changed after staging: the record files are left as they are'
 dcb_git commit -q -m "$message" -- "$@" >&2 ||
   fail 'git commit failed (a hook may have refused it): the record files are left as they are'
 sha=$(dcb_git rev-parse --short HEAD) || dcb_die 'commit: cannot read the new commit'

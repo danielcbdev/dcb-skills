@@ -39,7 +39,7 @@ Resolve `<skill-dir>` from the installed copy of this SKILL.md, alongside VERSIO
 
 Steps in order. Stop at every question and end the turn; the next step needs the user's reply.
 
-1. **Scan.** Run `sh <skill-dir>/scripts/scan.sh ROOT`. It is read-only.
+1. **Scan first.** Run `sh <skill-dir>/scripts/scan.sh ROOT` before opening any record, including `STATUS.md`. It is read-only.
    - Exit 3: the project has no `docs/ai/` record (or a symlinked one). Say there is nothing to reconcile and suggest running `dcb-ai-setup`. Create nothing, infer no unit, start no work. Stop.
    - Exit 4: a merge, rebase, cherry-pick, revert or bisect is in progress. Report it and stop without writing.
    - Exit 1: invalid root or policy, or a Git failure. Report the error and stop; never guess the integration branch.
@@ -56,39 +56,45 @@ Steps in order. Stop at every question and end the turn; the next step needs the
 
    - **Non-unit position.** Write nothing (no `panel.sh` without `--print`, no `commit.sh`). Report the real panel from the scan, one line per unit: branch, real state, next step; the panel on this branch is a stale copy. End by asking which unit to resume, offering only the units that are not `done`. Do not pick one yourself. After the user names one: if the tree is dirty, name the files and ask before switching (they would travel with the switch); then `git switch <branch>` to that unit only, and start again at step 1 there. A unit that exists only as a remote-tracking ref (`ref=remote`) has no local branch: say so and let the user create it.
    - **Current unit `done`.** Write nothing: a commit on a merged tip is in no merge. Report that the unit is done and ask which unit to resume, as above. If the user reused this branch name for new work, tell them to commit on it first: a recreated branch with no new commit reads as merged.
+   - **After a user-selected switch**, complete the ordinary reconciliation and give the step 8 report. Include each panel transition with its previous and corrected state. The branch choice authorizes the switch and reconciliation; stop at the recorded next-step line without giving a separate implementation plan.
 4. **Dirty tree.** If `tree=dirty`, ask before any write, in one message: list each changed, staged and untracked path by name (never contents), say what the reconciliation would correct, and ask what to do. Never commit, discard, stash or stage the user's files.
    - Only other files changed: leaving them as they are is a valid answer. Then go on; the commit holds only the record files and the user's files stay untouched and unstaged.
    - `record_dirty=yes` (the user's uncommitted edit of `STATUS.md` or of the current state file, typically a session that ended without its end-of-session commit): that uncommitted content is the **latest** record, not a mistake for Git to override. Propose to use it as the base of the reconciliation and to include it in the reconcile commit, and ask. `commit.sh` does not refuse a dirty record (it cannot tell the user's edit from yours), so run neither `panel.sh` without `--print` nor `commit.sh` before the answer, and never restore, overwrite or rewrite the file from the committed copy. A read-only preview, `panel.sh ROOT --agent NAME --print --allow-dirty-record`, is fine. On yes: keep the user's content, apply step 5 on top of it only if it applies, and pass `--allow-dirty-record` in step 6. On no: reconcile nothing in this run; report and stop.
+   - When you commit an accepted record edit, say it was kept and committed before the final "Resuming" line. End that line with the next step from the resulting record. Put any working-tree status in the commit line, never below the next step.
    - Something staged besides the two record files: `commit.sh` refuses (`reason=staged-other`). Ask the user to unstage it or leave the reconciliation for later; never unstage for them.
 5. **State file** (current unit; only when it is `behind` its record, its `State` is missing or invalid, or the file is missing).
-   - Read the commits after the last checkpoint: `git log --format='%h %s' --name-status <checkpoint>..HEAD` (`<checkpoint>` is the unit's `checkpoint`; with none, use `<integration>..HEAD`). Read diffs of those commits only as needed to understand them (`git show <sha>`), never of secret paths and never of the user's uncommitted files.
+   - Read the commits after the last checkpoint: `git log --format='%h %s' --name-status <checkpoint>..HEAD` (`<checkpoint>` is the unit's `checkpoint`; with none, use `<integration>..HEAD`). A single-parent `docs(ai): reconcile record` commit touching only `docs/ai/STATUS.md` does not count as new work. Read every other commit's diff for the permitted paths you identified (`git --literal-pathspecs show --no-ext-diff --no-textconv <sha> -- <allowed-paths>`). Exclude secret paths and paths with uncommitted changes before opening a diff. Skip a commit's patch if it has no readable paths.
    - **Done:** keep the existing items and add what those commits did, one item each, in plain words. Only what the commits did: no plans, no work of this session.
-   - **Next step (exact):** one concrete action that the commits did not already do, derived from "Goal" minus "Done", specific enough that another session starts on it without questions. Its **first line** is what the panel shows: one complete sentence under 150 characters; details go on the lines after it. Never repeat work a commit already did. If the recorded next step breaks an invariant, leave it as written (invariant 8).
+   - **Next step (exact):** one concrete action that the commits did not already do, derived from "Goal" minus "Done", specific enough that another session starts on it without questions. Its **first line** is what the panel shows: one complete sentence under 150 characters; details go on the lines after it. Never repeat work a commit already did: before writing it, check each part of the candidate against the diffs, and drop any part a diff already does (code a commit already changed is not "to add"; often what is left is a test or a missing case). If the recorded next step breaks an invariant, leave it as written (invariant 8).
    - **Session log:** append exactly one row: today's date (`date +%Y-%m-%d`), your agent name, "record reconciled", and where it stopped (the new next step in a few words). Never more than one row per run.
    - Write in the project's `language`: in a `pt-BR` project the section headings ("Done", "Session log" and others) are translated; find them by their position in `docs/ai/work/_template.md`, never by English text. `State:` and "Next step (exact)" stay in English in both languages.
-   - File missing: create it from `docs/ai/work/_template.md`, filled for this branch.
+   - File missing: create it from `docs/ai/work/_template.md`, filled for this branch. Check the template against the policy and refuse symlinks before reading it. Refuse a symlink or a non-regular file at the state file path before writing.
    - On `awaiting-approval`: write nothing yet; put the proposed "Done" and "Next step (exact)" in the step 6 message.
 6. **Panel.** Run `sh <skill-dir>/scripts/panel.sh ROOT --agent NAME` **after** step 5, so the current unit's row carries the new next step. NAME is your agent name (`claude`, `codex`, `cursor`; 1–40 characters from `A-Za-z0-9 ._-`). Add `--allow-dirty-record` only when the record is dirty because of your own step 5 edit or because the user agreed to fold in their edit (step 4).
    - `panel=rewritten` (plus `removed=<branch>` for each abandoned row) or `panel=unchanged`: go on. `unchanged` means the rows already match Git: never "fix" them by hand.
-   - `panel=refused`: `reason=role` or `merged` → step 3; `record-dirty` → step 4; `no-table` → report that `STATUS.md` has no table and stop.
-   - **Awaiting approval:** run only `panel.sh ROOT --agent NAME --print` now and show its table rows, with the proposed "Done" and "Next step (exact)" of step 5 (the current unit's row will carry the new next step's first line). Say that the unit is awaiting approval, so a commit would change what the owner is about to approve, and ask for a yes. Stop. Only after an explicit yes in the user's next turn: write step 5, run `panel.sh` with `--allow-dirty-record` when step 5 wrote the state file, then step 7 with `--approved`. Without a yes, write nothing.
+   - `panel=refused`: `reason=role` or `merged` → step 3; `record-dirty` → step 4; `awaiting-approval` → preview and ask as below; `no-table` → report that `STATUS.md` has no table and stop.
+   - **Awaiting approval:** run only `panel.sh ROOT --agent NAME --print` now. Show the preview rows and the actual text proposed for "Done" and "Next step (exact)" under those headings. Identify the proposed next step in the current unit's row if it still shows the existing one. Say that the unit is awaiting approval, so a commit would change what the owner is about to approve, and ask for a yes. Stop. Only after an explicit yes in the user's next turn, write step 5, run `panel.sh ROOT --agent NAME --approved` (also pass `--allow-dirty-record` when step 5 wrote the state file), then run step 7 with `--approved`. Without a yes, write nothing.
 7. **Commit.** Run `sh <skill-dir>/scripts/commit.sh ROOT` (`--approved` only as in step 6).
    - `commit=done` + `sha=`: report it. `commit=nothing`: nothing differed from HEAD.
-   - `commit=refused`: report `reason=` and ask (step 3, 4 or 6). Never commit by hand instead.
-   - `commit=failed`: a repository hook (or Git) refused the commit. The two record files are left modified **and staged** (the scripts never unstage). Report this and the hook's message; never retry with `--no-verify`, never unstage, never edit the hook.
-8. **Report and stop.** Send the report below in the user's language. End by offering the next step (or asking for the real one, invariant 8), then stop. Starting the next step needs an explicit request from the user for that work after the report.
+   - `commit=refused`: report `reason=` and ask (step 3, 4 or 6). If `reason=changed-head`, stop and report that the branch or Git operation changed. Never commit by hand instead.
+   - `commit=failed`: report the error and whether the record files are staged. A hook failure or a branch change after staging leaves the staged files in place. Never retry with `--no-verify`, never unstage, never edit the hook.
+8. **Report and stop.** Use the line-by-line format below as the entire final answer. Translate its prose into the user's language and keep the exact Git state values from the scan. Starting the recorded next step needs an explicit request from the user after the report.
 
 ## Report format
 
-At most 12 lines before any question or offer. One line per correction, then the commit, then the unit and its next step. Example (placeholders in angle brackets):
+At most 12 lines before any question or offer, in any language. Use one bullet per correction and the same line order as this fill-in template:
 
 ```
 Record corrected:
-- feat/search: was in-progress, already merged → done
-- fix/upload: 3 commits after the last checkpoint → Done and Next step updated
-Committed docs(ai): reconcile record (<sha>): STATUS.md, docs/ai/work/fix--upload.md
-Resuming fix/upload · next step: <first line of Next step (exact), verbatim>
+- <branch>: <previous state> → <corrected state> (<reason>)
+- <branch>: <count> commits after the last checkpoint → Done and Next step updated
+Committed docs(ai): reconcile record (<sha>): <record paths>
+Resuming <current branch> · next step: <first line of the recorded next step, translated if needed>
 ```
+
+Include a template bullet when that correction applies. Before sending, check that each changed state has both values (for example, `in-progress → done`), and that the checkpoint bullet names the branch, the count and both updated sections. Use the translated "Resuming" line with the branch and single next action even when the user asked for a plan. No verification command, review recap or other future work; after that line only the offer or question may appear.
+
+If you started on a clean unit and corrected only its panel, keep the unchanged next step as the entire "Resuming" line's action when it is safe. Leave broader goals and later work out of that line. If you updated the checkpoint, put any note about waiting for review above "Resuming".
 
 Add a line only when it applies:
 
@@ -98,10 +104,10 @@ Add a line only when it applies:
 - Dirty tree left as it was: name each file, "left untouched, not in the commit".
 - The user's uncommitted record edit: "your uncommitted edit of <path> was kept and committed".
 - Awaiting approval: "committed after your yes" (or "nothing committed: waiting for your yes").
-- Squash-merge hint, when a unit that is not `done` has its state file on the integration branch (`git ls-tree --name-only <integration> -- docs/ai/work/<slug>.md` prints it) or its row said `done`: `<branch>: if it was merged with squash, delete its local branch, then run this again`.
+- Squash-merge hint, only for a unit the scan reports as not merged (`merged=no`) that has its state file on the integration branch (`git ls-tree --name-only <integration> -- docs/ai/work/<slug>.md` prints it) or its row said `done`: `<branch>: if it was merged with squash, delete its local branch, then run this again`.
 - `commit=failed`: the hook's reason, and that the two record files stay modified and staged.
 
-When the recorded next step breaks an invariant, the last line names the unit and replaces the next step with `next step not followed: <why>`, then asks what the real next step is.
+When the recorded next step breaks an invariant, keep all applicable correction bullets, including the exact before and after states. Close with the unit and `next step not followed: <why>`, then ask what the real next step is.
 
 When nothing was wrong: one line, "Record matches Git: nothing to correct", then the unit and its next step. On a non-unit branch or a `done` unit, the report ends with the question of which unit to resume (the units that are not `done`, with their states).
 
@@ -148,7 +154,7 @@ Verbatim quotes from runs without this skill (cut with … where they named proj
 | Script | Purpose | Arguments | Output |
 |---|---|---|---|
 | scan.sh | Real state, read-only | ROOT | `role`, `language`, `tree`, `staged=`, `changed=`, `untracked=`, `record_dirty`, `unrecorded`, `unit.<i>.branch ref file file_state next merged state checkpoint behind last_date in_panel panel_state current`; exit 3 not set up, 4 operation in progress |
-| panel.sh | Rewrite the panel rows | ROOT --agent NAME [--print] [--allow-dirty-record] | `panel=unchanged\|rewritten\|preview\|refused` (+ `removed=`, `reason=role\|merged\|record-dirty\|no-table`) |
-| commit.sh | Commit the two record files | ROOT [--approved] | `commit=nothing\|done\|failed\|refused` (+ `sha=`, `reason=role\|merged\|awaiting-approval\|staged-other`) |
+| panel.sh | Rewrite the panel rows | ROOT --agent NAME [--print] [--allow-dirty-record] [--approved] | `panel=unchanged\|rewritten\|preview\|refused` (+ `removed=`, `reason=role\|merged\|awaiting-approval\|record-dirty\|no-table`) |
+| commit.sh | Commit the two record files | ROOT [--approved] | `commit=nothing\|done\|failed\|refused` (+ `sha=`, `reason=role\|merged\|awaiting-approval\|staged-other\|changed-head`) |
 
 Scripts: `scripts/scan.sh`, `scripts/panel.sh`, `scripts/commit.sh`. Exit 5 from panel.sh or commit.sh is a refusal: nothing was written.

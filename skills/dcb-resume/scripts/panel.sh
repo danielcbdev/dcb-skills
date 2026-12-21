@@ -1,12 +1,13 @@
 #!/bin/sh
 # Rewrite the rows of docs/ai/STATUS.md from the real state the scan computed (see lib/resume.sh).
-# Usage: panel.sh ROOT --agent NAME [--print] [--allow-dirty-record]
+# Usage: panel.sh ROOT --agent NAME [--print] [--allow-dirty-record] [--approved]
 #   NAME: 1 to 40 characters from [A-Za-z0-9 ._-]. The date is DCB_TODAY when set, else today.
 #   --print: print "panel=preview" and the new file instead of writing it.
 #   --allow-dirty-record: rewrite even when STATUS.md or the unit's state file has uncommitted
 #   changes (the rewrite keeps every non-table line of the working-tree file).
+#   --approved: allow writing on a unit whose state is awaiting-approval.
 # Stdout: panel=unchanged | panel=preview + file | panel=rewritten + removed=<branch> lines |
-#   panel=refused + reason=<role|merged|record-dirty|no-table>.
+#   panel=refused + reason=<role|merged|awaiting-approval|record-dirty|no-table>.
 # Exit: 0 done (including nothing to do); 1 error; 2 usage; 3 not set up, or a symlinked record;
 # 4 a Git operation is in progress; 5 refused.
 # Writes only docs/ai/STATUS.md, through a temporary file in docs/ai/ renamed over it.
@@ -31,7 +32,7 @@ LC_ALL=C
 export LC_ALL
 
 usage() {
-  dcb_die 'panel: usage: panel.sh ROOT --agent NAME [--print] [--allow-dirty-record]' 2
+  dcb_die 'panel: usage: panel.sh ROOT --agent NAME [--print] [--allow-dirty-record] [--approved]' 2
 }
 
 # refuse REASON MESSAGE: report a refusal and exit 5 (nothing written).
@@ -54,6 +55,7 @@ agent=
 have_agent=0
 print=0
 allow_dirty=0
+approved=0
 while [ "$#" -gt 0 ]; do
   case $1 in
     --agent)
@@ -68,6 +70,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --allow-dirty-record)
       allow_dirty=1
+      shift
+      ;;
+    --approved)
+      approved=1
       shift
       ;;
     *) usage ;;
@@ -106,6 +112,8 @@ fields=$(printf '%s\n' "$scan" | _dcb_resume_unit_fields) || dcb_die 'panel: can
 current_state=$(printf '%s\n' "$fields" | awk -F "$us" '$6 == "yes" { print $2; exit }')
 [ "$current_state" != "done" ] ||
   refuse merged "the current unit looks merged: nothing written (if you reused the branch name for new work, commit on it first)"
+[ "$current_state" != awaiting-approval ] || [ "$print" -eq 1 ] || [ "$approved" -eq 1 ] ||
+  refuse awaiting-approval 'the current unit is awaiting approval: preview or wait for approval before writing'
 [ "$(scan_get record_dirty)" = no ] || [ "$allow_dirty" -eq 1 ] ||
   refuse record-dirty "STATUS.md or the unit's state file has uncommitted changes: commit or discard them first"
 
@@ -144,6 +152,8 @@ case $rc in
   11) refuse no-table "STATUS.md has no table (header and separator rows): nothing written" ;;
   *) dcb_die 'panel: cannot rebuild STATUS.md' ;;
 esac
+new_size=$(wc -c < "$tmp/new") || dcb_die 'panel: cannot check the size of the rewritten panel'
+[ "$new_size" -le 65536 ] || dcb_die 'panel: the rewritten STATUS.md would exceed 64 KiB'
 
 if [ "$print" -eq 1 ]; then
   dcb_kv panel preview

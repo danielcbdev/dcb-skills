@@ -442,6 +442,26 @@ commit_file() {
   needu feat/now current yes
 }
 
+@test "scan_unrecorded_excludes_panel_rows" {
+  resume_repo
+  resume_git branch feat/old develop
+  resume_status_row feat/old in-progress
+  scan
+  [ "$status" -eq 0 ]
+  need "unrecorded=0"
+  needu feat/old in_panel yes
+  needu feat/old file no
+}
+
+@test "scan_treats_option_like_panel_names_as_data" {
+  resume_repo
+  resume_status_row --output=ignored in-progress
+  scan
+  [ "$status" -eq 0 ]
+  needu --output=ignored state abandoned
+  [ ! -e "$REPO/ignored" ]
+}
+
 @test "scan_dirty_tree_lists_names" {
   resume_repo
   printf 'new\n' > "$REPO/staged.txt"
@@ -485,7 +505,7 @@ commit_file() {
   needu feat/c file yes
 }
 
-@test "scan_current_symlinked_record_read_from_ref" {
+@test "scan_current_symlinked_record_exits_3" {
   local outside="$BATS_TEST_TMPDIR/outside-record.md"
   resume_repo
   resume_unit feat/c
@@ -496,9 +516,93 @@ commit_file() {
     skip "symlinks are not available on this system"
   fi
   scan
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 3 ]
   lack_re 'outside text'
-  needu feat/c next "next for feat/c"
+  [[ "$stderr" == *'state file is a symlink'* ]]
+}
+
+@test "scan_refuses_a_panel_marked_secret" {
+  resume_repo
+  printf '%s\n' 'secret_path = **/STATUS.md' >> "$REPO/docs/ai/policy.conf"
+  scan
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *'record path blocked by policy'* ]]
+}
+
+@test "scan_refuses_a_committed_state_file_marked_secret" {
+  resume_repo
+  resume_unit feat/c
+  printf '%s\n' 'secret_path = docs/ai/work/feat--c.md' >> "$REPO/docs/ai/policy.conf"
+  scan
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *'record path blocked by policy'* ]]
+}
+
+@test "scan_refuses_a_panel_larger_than_64_kib" {
+  resume_repo
+  dd if=/dev/zero bs=1024 count=64 >> "$REPO/docs/ai/STATUS.md" 2>/dev/null
+  scan
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *'STATUS.md is larger than 64 KiB'* ]]
+}
+
+@test "scan_refuses_an_indirect_current_unit_ref" {
+  resume_repo
+  resume_unit feat/direct
+  resume_git symbolic-ref refs/heads/feat/alias refs/heads/feat/direct
+  resume_git symbolic-ref HEAD refs/heads/feat/alias
+  scan
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *'branch must point directly to a commit'* ]]
+}
+
+@test "scan_refuses_an_unreadable_current_state_file" {
+  resume_repo
+  resume_unit feat/c awaiting-approval
+  resume_git checkout -q feat/c
+  local state="$REPO/docs/ai/work/feat--c.md"
+  chmod 000 "$state"
+  if [ -r "$state" ]; then
+    chmod 644 "$state"
+    skip "the filesystem or user does not enforce read permissions"
+  fi
+  scan
+  chmod 644 "$state"
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *'cannot read the state file'* ]]
+}
+
+@test "scan_reads_empty_committed_state_file_without_an_error" {
+  resume_repo
+  resume_unit feat/c
+  resume_git checkout -q feat/c
+  : > "$REPO/docs/ai/work/feat--c.md"
+  resume_git add -- docs/ai/work/feat--c.md
+  resume_git commit -q -m 'test: empty record'
+  resume_git checkout -q develop
+  scan
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  needu feat/c file yes
+  needu feat/c state in-progress
+}
+
+@test "scan_excludes_panel_only_reconciliation_from_checkpoint_work" {
+  resume_repo
+  resume_unit feat/c
+  resume_git checkout -q feat/c
+  commit_file src.txt "work after the checkpoint"
+  printf '\nPanel correction.\n' >> "$REPO/docs/ai/STATUS.md"
+  resume_git add -- docs/ai/STATUS.md
+  resume_git commit -q -m 'docs(ai): reconcile record'
+  scan
+  [ "$status" -eq 0 ]
+  needu feat/c behind 1
 }
 
 @test "scan_other_branch_reads_committed_record" {

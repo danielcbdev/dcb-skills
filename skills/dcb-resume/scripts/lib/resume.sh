@@ -29,6 +29,24 @@ dcb_resume_is_unit() {
   return 1
 }
 
+# Refuse protected record paths before opening their files or blobs. The policy has already
+# validated these shell patterns. Record paths always end in .md, so the dotenv example
+# exceptions do not apply.
+_dcb_resume_require_record_path() {
+  while IFS= read -r _rp_pattern; do
+    [ -n "$_rp_pattern" ] || continue
+    _rp_bare=${_rp_pattern#\*\*/}
+    # shellcheck disable=SC2254
+    case $1 in
+      $_rp_pattern | */$_rp_pattern | $_rp_bare | */$_rp_bare)
+        dcb_die "$_rs_op: record path blocked by policy: $1"
+        ;;
+    esac
+  done << EOF_SECRET_PATHS
+$_rs_secret_paths
+EOF_SECRET_PATHS
+}
+
 # _dcb_resume_refs_for NAME: from $_rs_refs (for-each-ref output), print refs/heads/NAME, then
 # each refs/remotes/<remote>/NAME (one-component remote), in for-each-ref order.
 _dcb_resume_refs_for() {
@@ -54,12 +72,39 @@ _dcb_resume_blob() {
   esac
 }
 
+# Return bounded file bytes with a trailing marker, so command substitution preserves newlines.
+# Keep head's status separate from the bytes: a POSIX pipeline returns the status of tr.
+_dcb_resume_file_text() (
+  _rf_text=$({
+    _rf_rc=0
+    head -c "$2" < "$1" || _rf_rc=$?
+    printf '\n%s' "$_rf_rc"
+  } | LC_ALL=C tr '\000' '\037') || return 1
+  [ "${_rf_text##*"$_rs_nl"}" = 0 ] || return 1
+  printf '%s.' "${_rf_text%"$_rs_nl"*}"
+)
+
+# Git can receive SIGPIPE when a large blob reaches the cap. Require the full expected
+# prefix, which also catches missing or truncated blob data without reading beyond the cap.
+_dcb_resume_blob_text() (
+  _rb_size=$(dcb_git cat-file -s "$1") || return 1
+  case $_rb_size in '' | *[!0-9]*) return 1 ;; esac
+  [ "$_rb_size" != 0 ] || { printf '.'; return 0; }
+  if [ "${#_rb_size}" -gt 5 ] || [ "$_rb_size" -gt 65536 ]; then _rb_size=65536; fi
+  _rb_text=$(
+    dcb_git cat-file blob "$1" | head -c "$_rb_size" | LC_ALL=C tr '\000' '\037' || exit 1
+    printf '.'
+  ) || return 1
+  [ "${#_rb_text}" -eq "$((_rb_size + 1))" ] || return 1
+  printf '%s' "$_rb_text"
+)
+
 # _dcb_resume_parse: read a state file on stdin; print "<State><US><next>" where State is the
 # first "- State:" value before any "##" heading and next is the first non-blank line of the
 # "## Next step (exact)" section. Both are trimmed with control bytes removed; next is cut to
 # at most 200 bytes, on a UTF-8 character boundary.
 _dcb_resume_parse() {
-  LC_ALL=C tr -d '\000' | LC_ALL=C awk '
+  LC_ALL=C tr -d '\000\037' | LC_ALL=C awk '
     function trim(s) {
       gsub(/[[:cntrl:]]/, "", s)
       sub(/^[ \t]+/, "", s)
@@ -101,12 +146,12 @@ _dcb_resume_parse() {
     }'
 }
 
-# _dcb_resume_panel FILE: print "<branch><US><state>" for each row of the first table of FILE
+# _dcb_resume_panel: print "<branch><US><state>" for each row of the first table on stdin
 # (the header row, the separator row, then the lines that start with "|"), first row per
 # branch. Cells split on unescaped "|"; "\|" is a literal pipe. The branch cell is trimmed and
 # loses one pair of surrounding backticks (code span), or else its Markdown backslash escapes.
 _dcb_resume_panel() {
-  LC_ALL=C tr -d '\000' < "$1" | LC_ALL=C awk '
+  LC_ALL=C tr -d '\000\037' | LC_ALL=C awk '
     function trim(s) {
       gsub(/[[:cntrl:]]/, "", s)
       sub(/^[ \t]+/, "", s)
@@ -163,6 +208,27 @@ _dcb_resume_not_integrated() {
   printf '%s\n' "$_rs_irefs" | awk 'NF { print "^" $0 }'
 }
 
+# Count commits in a revision set except single-parent reconciliation commits that touched
+# only the panel. Those commits leave the unit's last checkpoint and pending work unchanged.
+_dcb_resume_work_count() (
+  _rc_total=$(printf '%s\n' "$1" | dcb_git rev-list --count --stdin) || return 1
+  [ "$_rc_total" -gt 0 ] || { printf '0\n'; return 0; }
+  _rc_candidates=$(printf '%s\n' "$1" | dcb_git rev-list --min-parents=1 --max-parents=1 \
+    --fixed-strings --grep='docs(ai): reconcile record' --stdin) || return 1
+  _rc_panel_only='docs(ai): reconcile record
+
+docs/ai/STATUS.md'
+  while IFS= read -r _rc_sha; do
+    [ -n "$_rc_sha" ] || continue
+    _rc_commit=$(dcb_git show --format=%s --name-only --no-renames --no-ext-diff --no-textconv "$_rc_sha" --) ||
+      return 1
+    if [ "$_rc_commit" = "$_rc_panel_only" ]; then _rc_total=$((_rc_total - 1)); fi
+  done << EOF_COMMITS
+$_rc_candidates
+EOF_COMMITS
+  printf '%s\n' "$_rc_total"
+)
+
 # _dcb_resume_unit NAME: print the unit record "<group><US><last_date><US><branch><US><ref><US>
 # <file><US><file_state><US><next><US><merged><US><state><US><checkpoint><US><behind><US>
 # <in_panel><US><panel_state><US><current>" (group 1 for done, else 0). Dies on a Git failure.
@@ -179,23 +245,26 @@ _dcb_resume_unit() {
   esac
   _u_slug=$(dcb_slug "$_u_name") || dcb_die "$_rs_op: cannot compute a slug"
   _u_path="docs/ai/work/$_u_slug.md"
+  _dcb_resume_require_record_path "$_u_path"
 
   # The state file: the current branch's from the working tree (the latest record) when it is
   # a regular file; otherwise from the unit's ref.
   _u_file=no
-  _u_parsed=$_rs_us
+  _u_text=
   if [ "$_u_current" = yes ] && [ -f "$_rs_root/$_u_path" ] && [ ! -L "$_rs_root/$_u_path" ]; then
     _u_file=yes
-    _u_parsed=$(head -c 65536 < "$_rs_root/$_u_path" | _dcb_resume_parse) ||
+    _u_text=$(_dcb_resume_file_text "$_rs_root/$_u_path" 65536) ||
       dcb_die "$_rs_op: cannot read the state file"
   elif [ "$_u_ref" != none ]; then
     _u_blob=$(_dcb_resume_blob "$_u_refname" "$_u_path") || dcb_die "$_rs_op: cannot read a tree"
     if [ -n "$_u_blob" ]; then
       _u_file=yes
-      _u_parsed=$(dcb_git cat-file blob "$_u_blob" | head -c 65536 | _dcb_resume_parse) ||
+      _u_text=$(_dcb_resume_blob_text "$_u_blob") ||
         dcb_die "$_rs_op: cannot read the state file"
     fi
   fi
+  _u_parsed=$(printf '%s' "${_u_text%.}" | _dcb_resume_parse) ||
+    dcb_die "$_rs_op: cannot parse the state file"
   _u_file_state=${_u_parsed%%"$_rs_us"*}
   _u_next=${_u_parsed#*"$_rs_us"}
 
@@ -242,13 +311,12 @@ EOF_IREFS
     _u_checkpoint=$(dcb_git log -1 --format=%H "$_u_refname" -- "$_u_path") ||
       dcb_die "$_rs_op: cannot read the history"
     if [ -n "$_u_checkpoint" ]; then
-      _u_behind=$(dcb_git rev-list --count "$_u_checkpoint..$_u_refname" --) ||
-        dcb_die "$_rs_op: cannot count commits"
+      _u_revs=$_u_checkpoint..$_u_refname
     else
       # No checkpoint: the commits of the unit that no integration ref has.
-      _u_behind=$(_dcb_resume_not_integrated "$_u_refname" | dcb_git rev-list --count --stdin) ||
-        dcb_die "$_rs_op: cannot count commits"
+      _u_revs=$(_dcb_resume_not_integrated "$_u_refname") || dcb_die "$_rs_op: cannot list revisions"
     fi
+    _u_behind=$(_dcb_resume_work_count "$_u_revs") || dcb_die "$_rs_op: cannot count commits"
     _u_date=$(dcb_git log -1 --format=%cd --date=short "$_u_refname" --) ||
       dcb_die "$_rs_op: cannot read the history"
   elif [ -n "$_rs_irefs" ]; then
@@ -275,6 +343,8 @@ EOF_IREFS
 # dcb_resume_scan ROOT: see the top of this file. Runs in a subshell: it sets nothing in the
 # caller, and dcb_die ends only the scan (status 1).
 dcb_resume_scan() (
+  LC_ALL=C
+  export LC_ALL
   _rs_op=resume
   [ "$#" -eq 1 ] || dcb_die "$_rs_op: usage: dcb_resume_scan ROOT"
   _rs_nl='
@@ -306,6 +376,7 @@ dcb_resume_scan() (
   _rs_policy="$_rs_root/docs/ai/policy.conf"
   dcb_git_setup "$_rs_op" "$_rs_policy" "$_rs_root"
   _rs_language=$(dcb_policy_get "$_rs_policy" language) || dcb_die "$_rs_op: cannot read the language"
+  _rs_secret_paths=$(dcb_policy_list "$_rs_policy" secret_path) || dcb_die "$_rs_op: cannot read secret paths"
   if ! dcb_git_no_operation; then
     return 4
   fi
@@ -343,11 +414,32 @@ EOF_PROTECTED
     fi
   fi
 
+  _rs_state_path=
+  if [ -n "$_rs_branch" ]; then
+    _rs_state_path="docs/ai/work/$(dcb_slug "$_rs_branch").md" || dcb_die "$_rs_op: cannot compute a slug"
+  fi
+  if [ "$_rs_role" = unit ] && [ -L "$_rs_root/$_rs_state_path" ]; then
+    dcb_log error "$_rs_op: current unit's state file is a symlink"
+    return 3
+  fi
+  if [ "$_rs_role" = unit ]; then
+    dcb_git_branch_commit "$_rs_branch" > /dev/null ||
+      dcb_die "$_rs_op: current unit branch must point directly to a commit"
+  fi
+
   # Refs, integration refs and panel rows.
   _rs_refs=$(dcb_git for-each-ref --format='%(refname)' refs/heads refs/remotes) ||
     dcb_die "$_rs_op: cannot list refs"
   _rs_irefs=$(_dcb_resume_refs_for "$DCB_GIT_INTEGRATION") || dcb_die "$_rs_op: cannot list refs"
-  _rs_panel=$(_dcb_resume_panel "$_rs_root/docs/ai/STATUS.md") || dcb_die "$_rs_op: cannot read STATUS.md"
+  _dcb_resume_require_record_path docs/ai/STATUS.md
+  _rs_panel_text=$(_dcb_resume_file_text "$_rs_root/docs/ai/STATUS.md" 65537) ||
+    dcb_die "$_rs_op: cannot read STATUS.md"
+  [ "${#_rs_panel_text}" -le 65537 ] || dcb_die "$_rs_op: STATUS.md is larger than 64 KiB"
+  case $_rs_panel_text in
+    *"$_rs_us"*) dcb_die "$_rs_op: STATUS.md contains unsupported control bytes" ;;
+  esac
+  _rs_panel=$(printf '%s' "${_rs_panel_text%.}" | _dcb_resume_panel) ||
+    dcb_die "$_rs_op: cannot parse STATUS.md"
 
   # Units: local unit-named branches with a state file, panel branches, the current unit.
   _rs_units=
@@ -412,10 +504,6 @@ EOF_UNITS
     END { printf "%s%s%s", s, c, u }')
   _rs_tree=clean
   [ -z "$_rs_wt" ] || _rs_tree=dirty
-  _rs_state_path=
-  if [ -n "$_rs_branch" ]; then
-    _rs_state_path="docs/ai/work/$(dcb_slug "$_rs_branch").md" || dcb_die "$_rs_op: cannot compute a slug"
-  fi
   # Record dirty: STATUS.md or the current branch's state file is staged, changed or untracked
   # (an untracked record has no Git copy). An untracked directory ("dir/") that holds one counts.
   _rs_record_dirty=$(printf '%s\n' "$_rs_wt" | DCB_RS_STATE="$_rs_state_path" awk -F "$_rs_us" '
@@ -534,8 +622,8 @@ dcb_resume_panel_write() {
   _pw_final_nl=0
   [ "$_pw_last" != 10 ] || _pw_final_nl=1
   _pw_rc=0
-  head -c 65536 < "$1" | LC_ALL=C tr -d '\000' | DCB_PW_TODAY="$3" DCB_PW_AGENT="$4" LC_ALL=C awk \
-    -v rows="$2" -v final_nl="$_pw_final_nl" '
+  head -c 65536 < "$1" | LC_ALL=C tr -d '\000' |
+    DCB_PW_ROWS="$2" DCB_PW_TODAY="$3" DCB_PW_AGENT="$4" LC_ALL=C awk -v final_nl="$_pw_final_nl" '
     function trim(s) {
       gsub(/[[:cntrl:]]/, "", s)
       sub(/^[ \t]+/, "", s)
@@ -595,6 +683,7 @@ dcb_resume_panel_write() {
       dot = "\302\267"
       today = ENVIRON["DCB_PW_TODAY"]
       agent = ENVIRON["DCB_PW_AGENT"]
+      rows = ENVIRON["DCB_PW_ROWS"]
       d = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
       upd_re = "^[^:|]+: (" d "|YYYY-MM-DD) " dot " [^:|]+: "
       sep_re = "^\\|[ \t]*:?-+:?[ \t]*(\\|[ \t]*:?-+:?[ \t]*)*\\|?[ \t]*$"
@@ -619,9 +708,11 @@ dcb_resume_panel_write() {
         prevbar = (substr(line, 1, 1) == "|")
         if (!title) {
           if (line ~ /^# /) title = 1
-        } else if (!upd_done && line !~ /^[ \t]*$/) {
+        } else if (!upd_done && line ~ upd_re) {
           upd_done = 1
-          if (line ~ upd_re) { buf = buf updated(line) cr "\n"; last_kept = 0; next }
+          buf = buf updated(line) cr "\n"
+          last_kept = 0
+          next
         }
       }
       keep($0)
@@ -633,7 +724,10 @@ dcb_resume_panel_write() {
       same = (nold == nnew)
       for (i = 1; same && i <= nnew; i++) if (old[i] != newn[i]) same = 0
       if (same) exit 10
-      if (!final_nl && last_kept) buf = substr(buf, 1, length(buf) - 1)
+      if (!final_nl && (last_kept || nnew)) {
+        ending = (!last_kept && crlf) ? 2 : 1
+        buf = substr(buf, 1, length(buf) - ending)
+      }
       printf "%s", buf
     }' || _pw_rc=$?
   return "$_pw_rc"

@@ -118,6 +118,33 @@ assert_refused() {
   [ "$(git -C "$REPO" rev-parse HEAD^)" = "$before" ]
 }
 
+@test "commit_refuses_when_head_changes_before_staging" {
+  resume_repo
+  on_unit feat/x
+  edit_records feat/x
+  local before real_git stub="$BATS_TEST_TMPDIR/git-stub"
+  before="$(head_sha)"
+  real_git="$(command -v git)"
+  mkdir -p "$stub"
+  cat > "$stub/git" <<'EOF'
+#!/bin/sh
+case " $* " in
+  *' diff --quiet '*) : > "$DCB_HEAD_CHECKPOINT" ;;
+  *' symbolic-ref --quiet --no-recurse HEAD '*)
+    if [ -f "$DCB_HEAD_CHECKPOINT" ]; then
+      printf '%s\n' refs/heads/feat/other
+      exit 0
+    fi
+    ;;
+esac
+exec "$DCB_REAL_GIT" "$@"
+EOF
+  chmod +x "$stub/git"
+  DCB_REAL_GIT="$real_git" DCB_HEAD_CHECKPOINT="$stub/checkpoint" PATH="$stub:$PATH" commit_rec
+  assert_refused changed-head "$before"
+  [ -z "$(git -C "$REPO" diff --cached --name-only)" ]
+}
+
 @test "commit_refuses_other_staged" {
   local before
   resume_repo
@@ -152,6 +179,46 @@ assert_refused() {
   [ "$status" -eq 0 ]
   [ "$output" = "commit=nothing" ]
   [ "$(head_sha)" = "$before" ]
+}
+
+@test "commit_refuses_detached_head" {
+  resume_repo
+  on_unit feat/x
+  resume_git checkout -q --detach
+  edit_records feat/x
+  local before
+  before="$(head_sha)"
+  commit_rec
+  assert_refused role "$before"
+}
+
+@test "commit_approved_with_no_changes_does_not_write" {
+  resume_repo
+  on_unit feat/x awaiting-approval
+  local before
+  before="$(head_sha)"
+  commit_rec --approved
+  [ "$status" -eq 0 ]
+  need "commit=nothing"
+  [ "$(head_sha)" = "$before" ]
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+}
+
+@test "commit_leaves_staged_record_when_working_copy_matches_head" {
+  resume_repo
+  on_unit feat/x
+  printf '\nStaged record edit.\n' >> "$(status_file)"
+  resume_git add -- docs/ai/STATUS.md
+  resume_git show HEAD:docs/ai/STATUS.md > "$(status_file)"
+  local before staged
+  before="$(head_sha)"
+  staged="$(resume_git diff --cached -- docs/ai/STATUS.md)"
+  [ -n "$staged" ]
+  commit_rec
+  [ "$status" -eq 0 ]
+  need "commit=nothing"
+  [ "$(head_sha)" = "$before" ]
+  [ "$(resume_git diff --cached -- docs/ai/STATUS.md)" = "$staged" ]
 }
 
 @test "commit_only_record_paths" {

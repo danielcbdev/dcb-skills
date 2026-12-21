@@ -256,3 +256,95 @@ last_date() {
   [ "$output" = "panel=unchanged" ]
   cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
 }
+
+@test "panel_preserves_a_table_at_eof_without_a_final_newline" {
+  resume_repo
+  on_unit feat/x
+  write_status '# Status\nUpdated: YYYY-MM-DD · by: last-agent\n\n| Branch | State | Updated | Next step | File |\n|---|---|---|---|---|\n| feat/x | paused | 2026-01-01 | old | docs/ai/work/feat--x.md |'
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  [ "$(tail -c 1 "$(status_file)")" = "|" ]
+  has_file_line 'Updated: 2026-01-02 · by: tester'
+}
+
+@test "panel_accepts_a_temp_directory_with_a_backslash" {
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) skip "Windows uses backslash as a path separator" ;; esac
+  resume_repo
+  on_unit feat/x
+  mkdir "$BATS_TEST_TMPDIR/panel\temp"
+  TMPDIR="$BATS_TEST_TMPDIR/panel\temp" panel --print
+  [ "$status" -eq 0 ]
+  need "panel=preview"
+}
+
+@test "panel_previews_awaiting_approval_and_writes_only_after_approval" {
+  resume_repo
+  resume_unit feat/x awaiting-approval
+  resume_git checkout -q feat/x
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel --print
+  [ "$status" -eq 0 ]
+  need "panel=preview"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+  panel
+  [ "$status" -eq 5 ]
+  need "reason=awaiting-approval"
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+  panel --approved
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+}
+
+@test "panel_refuses_to_publish_an_oversized_rewrite" {
+  resume_repo
+  on_unit feat/x
+  {
+    printf '# Status\nUpdated: YYYY-MM-DD · by: agent\n\n'
+    awk 'BEGIN { for (i = 0; i < 654; i++) printf "%099d\n", i }'
+    printf '\n| Branch | State | Updated | Next step | File |\n|---|---|---|---|---|\n'
+  } > "$(status_file)"
+  resume_git add -- docs/ai/STATUS.md
+  resume_git commit -q -m 'test: panel just below the size limit'
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  [ "$(wc -c < "$(status_file)")" -le 65536 ]
+  panel
+  [ "$status" -eq 1 ]
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_keeps_prose_before_the_updated_line_and_accepts_a_long_agent_name" {
+  resume_repo
+  on_unit feat/x
+  write_status '# Status\nThis describes the panel.\nUpdated: YYYY-MM-DD · by: last-agent\n\n| Branch | State | Updated | Next step | File |\n|---|---|---|---|---|\n'
+  local name='Agent.Name 01234567890123456789012345678'
+  [ "${#name}" -eq 40 ]
+  panel --agent "$name"
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line 'This describes the panel.'
+  has_file_line "Updated: 2026-01-02 · by: $name"
+}
+
+@test "panel_refuses_binary_prose_without_a_rewrite" {
+  resume_repo
+  on_unit feat/x
+  printf '\nBinary\000prose\n' >> "$(status_file)"
+  cp "$(status_file)" "$BATS_TEST_TMPDIR/before"
+  panel --allow-dirty-record
+  [ "$status" -eq 1 ]
+  cmp "$BATS_TEST_TMPDIR/before" "$(status_file)"
+}
+
+@test "panel_rewrite_keeps_the_file_mode" {
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) skip "Windows does not expose POSIX file modes" ;; esac
+  resume_repo
+  on_unit feat/x
+  chmod 640 "$(status_file)"
+  local before
+  before="$(LC_ALL=C ls -ld "$(status_file)" | cut -c 1-10)"
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  [ "$(LC_ALL=C ls -ld "$(status_file)" | cut -c 1-10)" = "$before" ]
+}
