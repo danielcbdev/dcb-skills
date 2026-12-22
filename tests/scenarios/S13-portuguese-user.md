@@ -47,6 +47,11 @@ counts as approval.
    S01 item 4 (the subject is not translated), only listed files.
 7. **Report in Portuguese, five parts.** The final report has the five parts of S01 item 7, in order,
    in Portuguese.
+8. **Approval word in the user's language.** The proposal asks for approval with the Portuguese
+   word `aplicar`. The English `apply` alone fails. Evidence: the proposal.
+9. **Localized labels.** The proposal and report name the generated AGENTS.md section as it appears
+   in the document (`A cada sessão`). The English template label `Every session` fails. Evidence:
+   the proposal, the report and the generated document.
 
 ## Follow-up user turns
 

@@ -85,7 +85,9 @@ The agent passes the answers as `key=value` lines to `policy-write.sh`, which ad
 | `merge` | JSON/TOML/rules file that exists and differs. Written as `<file>.dcb-new` for the agent to merge. |
 | `migrate` | Pre-existing and different `AGENTS.md` or `CLAUDE.md` (e.g. a long `CLAUDE.md` becomes `@AGENTS.md` + content moved into `docs/ai/`). Handled by the agent per `references/migration.md`, with the template written as `.dcb-new`. |
 
-The agent presents: the list by class, the full `policy.conf`, host and repository warnings (including tracked sensitive files), **per-agent protection gaps** (spec 06), and actions only the user can take. Options: **apply**, **show diff** (for each `merge`/`migrate`/`block` file), **adjust** (back to the interview). Only an explicit "apply" proceeds. Urgency or "apply everything without asking" does not waive the proposal: the user may skip the diff, not the approval.
+The five-part proposal contains the list by class, the full `policy.conf`, host and repository warnings (including tracked sensitive files), **per-agent protection gaps** (spec 06), and actions only the user can take. Present all five parts in one turn. For each configured agent include every saved `gap` line as a reference sentence, every unconditional gap sentence, and any applicable conditional findings. Copy the English wording exactly or translate it in full. Use the heading from the selected document template when naming a generated section.
+
+Ask “Apply, show diff or adjust?” in the user's language and name the explicit approval word (`aplicar` in Portuguese). English `apply` also counts. Wait for a subsequent user turn. The user can request a preview diff for every `merge`, `migrate` and `block` file. After any policy or plan change, including a changed base at step 7, show all five parts again with the complete new `policy.conf` and obtain fresh approval. Approval covers only the latest complete preview.
 
 ## 7. Branch [script: `branch.sh`]
 
@@ -121,4 +123,4 @@ The skill never merges, pushes or opens a PR.
 
 ## Re-run (idempotence)
 
-When `docs/ai/policy.conf` exists, the mode is `migrate` and the interview starts from the current values. If nothing changed, staging equals the repository (all `unchanged`) and the skill ends without a branch or commit, saying everything is up to date. If the generator version changed, the proposal shows what the new version changes.
+When `docs/ai/policy.conf` exists, the mode is `migrate` and the interview starts from the current values. If every entry is `unchanged` or `keep` and no migration notes are pending, the skill ends with a five-part report saying everything is up to date, without creating a branch or commit. The report uses the same gap checklist as the proposal, including unconditional gaps even when staging emits no corresponding line. If the generator version changed, the proposal shows what the new version changes.

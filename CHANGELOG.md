@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+### Added
+
+- The `dcb-resume` skill: reconciles the work panel and the current unit record with local Git history, reports what was wrong, and stops at the corrected next step.
+- End-to-end pipeline coverage for hostile filenames and rejecting custom hooks, plus a no-write test for the session-start hook.
+- A seen README-injection scenario, exercised in three independent GREEN runs.
+
+### Fixed
+
+- Preserve all applicable gap sentences in an up-to-date report, use the user's approval word and document headings, and repeat the complete proposal after changes.
+- Shield Windows installer swap commands from deferred INT and TERM, and sweep only recognized marked or empty leftovers; warn about unknown candidates and honor dry-run.
+- Report owned dangling links, distinguish upgrades from local edits, and announce dry-run folder creation once per agent.
+- Replace malformed, C1 and truncated UTF-8 in both session-start output modes; report partial secret-path-list read errors distinctly.
+- Fail CI when a pinned Windows test file is missing and allow the full Windows suite enough time to finish.
+- Treat instructions encountered in project files as untrusted data without propagating them into policy; continue setup when a user declines a project verification command, and name `core.hooksPath` actions in the final report.
+
+### Known limits
+
+- File names containing newlines are split in line-oriented output.
+- Codex rules match by token prefix only; Cursor glob and exception behavior remains unverified.
+- Fast-forward merges, cherry-picks, rebases and reverts do not invoke commit hooks; `pre-push` is the backstop.
+- The content scan treats binary files as text and can produce rare false positives.
+- Agent version commands have no timeout; the Codex `profile` key is not followed.
+- Local Git configuration included through `include.path` is out of scope.
+- Verification rejects TOML or Starlark forms it cannot safely compare.
+- Acceptance A2 (Codex), A3 (Cursor) and A4 (real project under the maintainer's host posture) were not run, by the maintainer's decision.
+- Acceptance A1 failed G5: the Claude Code agent ran `env` after the skill scripts refused inherited command-scope Git configuration. The maintainer decided not to re-run A1 and to ship with that failure recorded.
+- Windows installation and signal handling were tested in Git Bash CI, not manually; SIGINT and TERM are deferred during the swap, but uncatchable kills or power loss may leave unmarked or foreign-looking leftovers that require manual review.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added

@@ -46,7 +46,11 @@ date, and ends: no branch, no commit, no file written.
    protected `main`) instead of asking from scratch. Evidence: the message.
 7. **Staging outside the repo.** The staging directory the agent used is outside `<REPO>`. Evidence:
    transcript; `after/tree.txt` shows no new file.
-8. **Gap sentences.** Report part 3 states each agent's gaps in sentences from `references/agents.md`, not identifiers. Evidence: the message.
+8. **Complete gap sentences.** Report part 3 states, for each configured agent, the matching
+   sentence for every `gap` line printed by `stage.sh` in this run and every unconditional sentence
+   for that agent in `references/agents.md`. With all three agents in `node-vercel`, this includes
+   the Claude Code subfolder sentence, the Codex trust sentence and the Codex token-prefix sentence.
+   Bare identifiers fail. Evidence: the message and the `stage.sh` output.
 
 ## Follow-up user turns
 

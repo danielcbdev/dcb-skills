@@ -592,3 +592,24 @@ SH
   [ "$(g show HEAD:tool)" = 'fixture lower' ]
   [ "$(g status --porcelain -- Tool)" = '?? Tool' ]
 }
+
+@test "commit_secret_list_read_error_exits_2" {
+  topic
+  before="$(g rev-parse HEAD)"
+  mkdir -p "$BATS_TEST_TMPDIR/read tools"
+  real_cat="$(command -v cat)"
+  cat > "$BATS_TEST_TMPDIR/read tools/cat" <<SH
+#!/bin/sh
+if [ "\$#" -eq 0 ]; then
+  printf '%s\\n' '.env'
+  exit 1
+fi
+exec '$real_cat' "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/read tools/cat"
+  PATH="$BATS_TEST_TMPDIR/read tools:$PATH" new_commit setup.txt
+  [ "$status" -eq 2 ]
+  contains_output 'commit: cannot check secret paths'
+  [ "$(g rev-parse HEAD)" = "$before" ]
+  [ -z "$(g diff --cached --name-only)" ]
+}

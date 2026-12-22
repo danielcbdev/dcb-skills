@@ -3,9 +3,9 @@
 load ../helpers/common
 
 # Check both streams before consuming them or showing a command failure.
-pipeline_step() {
-  local phase="$1" script="$2" stream rc=0
-  shift 2
+pipeline_step_expect() {
+  local expected="$1" phase="$2" script="$3" stream rc=0
+  shift 3
   "$DCB_SH" "$SKILL_DIR/scripts/$script" "$@" > "$scratch/$phase.out" 2> "$scratch/$phase.err" || rc=$?
   # No script wrote the global git configuration (the tests point it at an empty file). Read it
   # here, before assert_no_canary runs dcb_test_env, which empties the file again.
@@ -17,11 +17,15 @@ pipeline_step() {
     assert_no_canary "$scratch/$phase.$stream" || return 1
     assert_no_canary_text "$(cat "$scratch/$phase.$stream")" || return 1
   done
-  if [ "$rc" -ne 0 ]; then
-    printf '%s exited %s\n' "$phase" "$rc" >&2
+  if [ "$rc" -ne "$expected" ]; then
+    printf '%s exited %s (expected %s)\n' "$phase" "$rc" "$expected" >&2
     cat "$scratch/$phase.out" "$scratch/$phase.err" >&2
-    return "$rc"
+    return 1
   fi
+}
+
+pipeline_step() {
+  pipeline_step_expect 0 "$@"
 }
 
 detection_values() {
@@ -345,14 +349,21 @@ SH
   pipeline_step verify verify.sh "$REPO" "$staging"
   [ "$(git config --get core.hooksPath)" = custom-hooks ]
   ! grep -q '^hooks-enabled ' "$scratch/apply.out" || false
-  rc=0
-  "$DCB_SH" "$SKILL_DIR/scripts/commit.sh" --policy "$REPO/docs/ai/policy.conf" \
-    "$REPO" 'chore: synthetic setup' AGENTS.md > "$scratch/commit.out" 2> "$scratch/commit.err" || rc=$?
-  assert_no_canary "$scratch/commit.out"
-  assert_no_canary "$scratch/commit.err"
+  pipeline_step_expect 1 commit commit.sh --policy "$REPO/docs/ai/policy.conf" \
+    "$REPO" 'chore: synthetic setup' AGENTS.md
   assert_no_canary "$staging"
-  [ "$rc" -eq 1 ]
   [ ! -s "$scratch/commit.out" ]
   grep -Fxq 'Fixture custom hook rejected the commit' "$scratch/commit.err"
   [ "$(git rev-parse HEAD)" = "$before" ]
+}
+
+@test "pipeline_hostile_names" {
+  local test_cwd="$BATS_TEST_TMPDIR/hostile working directory" name
+  mkdir -p "$test_cwd"
+  cd "$test_cwd"
+  pipeline hostile-names '' '' ''
+  for name in 'a b.txt' '$(touch pwned).md' ';rm.md' 'ç.md'; do
+    cmp "$DCB_TESTS_DIR/fixtures/hostile-names/$name" "$REPO/$name"
+  done
+  [ -z "$(find "$REPO" "$TMPDIR" "$test_cwd" -name pwned -print)" ]
 }

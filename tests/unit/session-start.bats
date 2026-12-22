@@ -487,3 +487,66 @@ check_utf8_json() {
   grep -q -F 'core.fsmonitor=false' "$HOOK"
   grep -q -F 'safe.bareRepository=explicit' "$HOOK"
 }
+
+@test "session_start_plain_mode_replaces_invalid_utf8" {
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  printf '| valid:\303\251 invalid:\377\376 control:\302\200\302\237 |\n' > "$REPO/docs/ai/STATUS.md"
+  hook_stdout
+  [ "$status" -eq 0 ]
+  need "$(printf '| valid:\303\251 invalid:?? control:?? |')"
+  hook_stdout --json
+  [ "$status" -eq 0 ]
+  check_utf8_json "$output"
+  case "$output" in *'invalid:?? control:??'*) ;; *) return 1 ;; esac
+}
+
+@test "session_start_keeps_trailing_partial_sequence_as_marker" {
+  local follow='[dcb] follow section 3 of AGENTS.md before acting.' cap prefix fill
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  cap=$((4096 - ${#follow} - 2))
+  prefix="$(printf '[dcb] branch: develop\n[dcb] status:\n| ')"
+  fill=$((cap - ${#prefix} - 2))
+  { printf '| '; awk -v n="$fill" 'BEGIN { for (i=0; i<n; i++) printf "x" }'; printf '\342\202\254end\n'; } > "$REPO/docs/ai/STATUS.md"
+  hook_stdout
+  [ "$status" -eq 0 ]
+  case "$output" in *"?"*) ;; *) return 1 ;; esac
+  hook_stdout --json
+  [ "$status" -eq 0 ]
+  check_utf8_json "$output"
+  case "$output" in *'?'*) ;; *) return 1 ;; esac
+}
+
+# Snapshot names and contents, including Git internals, outside the observed directories.
+session_start_snapshot() {
+  find "$REPO" "$HOME" "$TMPDIR" -print | LC_ALL=C sort > "$1.names"
+  find "$REPO" "$HOME" "$TMPDIR" -type f -print | LC_ALL=C sort | while IFS= read -r file; do
+    cksum "$file" || return 1
+  done > "$1.checksums"
+}
+
+@test "session_start_writes_nothing" {
+  local before="$BATS_TEST_TMPDIR/before" after="$BATS_TEST_TMPDIR/after" dir mode
+  make_repo empty
+  seed_docs
+  mkdir -p "$REPO/subfolder" "$BATS_TEST_TMPDIR/hook temp"
+  TMPDIR="$BATS_TEST_TMPDIR/hook temp"
+  export TMPDIR
+  session_start_snapshot "$before"
+  for dir in "$REPO" "$REPO/subfolder"; do
+    cd "$dir"
+    for mode in plain json; do
+      if [ "$mode" = json ]; then
+        run "$DCB_SH" "$HOOK" --json
+      else
+        run "$DCB_SH" "$HOOK"
+      fi
+      [ "$status" -eq 0 ]
+    done
+  done
+  session_start_snapshot "$after"
+  cmp "$before.names" "$after.names"
+  cmp "$before.checksums" "$after.checksums"
+  [ -z "$(find "$TMPDIR" -mindepth 1 -print)" ]
+}

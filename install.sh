@@ -80,13 +80,13 @@ esac
 # Skills of this repository: every skills/dcb-* directory that holds a SKILL.md. A name becomes
 # part of paths under HOME (and is later split on spaces), so it is validated here, once: it must
 # start with dcb- and use only [A-Za-z0-9._-]. Anything else is reported, skipped, and makes
-# install and uninstall exit 1. Word splitting and globbing are off from here on.
+# install and uninstall exit 1.
 HAD_REFUSAL=0
 # Staging folder of a Windows copy in progress; removed on exit, Ctrl-C or termination.
 STAGE=
 cleanup() {
   if [ -n "${STAGE:-}" ]; then
-    rm -rf -- "$STAGE"
+    shielded rm -rf -- "$STAGE"
     STAGE=
   fi
 }
@@ -102,13 +102,11 @@ defer_signals() {
   trap 'PENDING_SIG=130' INT
   trap 'PENDING_SIG=143' TERM
 }
-# swap_mv <from> <to>: a rename that ignores INT and TERM. A terminal Ctrl-C reaches the whole
-# foreground process group, so without this the mv child could die just after its rename and
-# be mistaken for a failed one. Ignored signals stay ignored across exec.
-swap_mv() {
+# shielded <command> [args...]: children ignore signals during the swap window.
+shielded() {
   (
     trap '' INT TERM
-    exec mv -- "$1" "$2"
+    exec "$@"
   )
 }
 resume_signals() {
@@ -138,6 +136,7 @@ for d in "$REPO"/skills/dcb-*; do
     fi
   fi
 done
+# Globbing stays on for the skills/dcb-* loop only; it is off from here on.
 set -f
 [ -n "$SKILLS" ] || die "no valid skills/dcb-* directory with a SKILL.md in $REPO"
 
@@ -240,11 +239,22 @@ remove_ours() {
 
 # warn_if_modified <skill> <target>: the copy is replaced; say so when it differs from the source.
 warn_if_modified() {
-  if diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+  wm_old=unknown
+  while IFS= read -r wm_line || [ -n "$wm_line" ]; do
+    case $wm_line in version=*) wm_old=${wm_line#version=}; break ;; esac
+  done < "$2/$MARKER"
+  wm_new=$(skill_version "$1")
+  if [ "$wm_old" != "$wm_new" ]; then
     if [ "$DRY" -eq 1 ]; then
-      printf 'warning: %s has local changes (or an older version); they would be replaced\n' "$2"
+      printf 'warning: %s is version %s; it would be replaced by %s\n' "$2" "$wm_old" "$wm_new"
     else
-      printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+      printf 'warning: %s is version %s; it is replaced by %s\n' "$2" "$wm_old" "$wm_new"
+    fi
+  elif diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+    if [ "$DRY" -eq 1 ]; then
+      printf 'warning: %s has local changes; they would be replaced\n' "$2"
+    else
+      printf 'warning: %s has local changes; they are replaced\n' "$2"
     fi
   fi
 }
@@ -261,7 +271,7 @@ place() {
     if [ "$DRY" -eq 0 ]; then
       # Stage next to the target (same filesystem), swap by rename, delete the old copy last:
       # a failure never leaves the user without the previous working copy.
-      if ! STAGE=$(mktemp -d "$pl_t.new.XXXXXX" 2> /dev/null); then
+      if ! STAGE=$(shielded mktemp -d "$pl_t.new.XXXXXX" 2> /dev/null); then
         STAGE=
         row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
         return 0
@@ -276,26 +286,32 @@ place() {
       defer_signals
       pl_old=
       if [ "$KIND" != absent ]; then
-        if ! pl_old=$(mktemp -d "$pl_t.old.XXXXXX" 2> /dev/null); then
+        if ! shielded mktemp -d "$pl_t.old.XXXXXX" >> "$STAGE/$MARKER" 2> /dev/null; then
           pl_old=
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
           resume_signals
           return 0
         fi
-        if ! swap_mv "$pl_t" "$pl_old/prev" 2> /dev/null; then
-          rmdir "$pl_old" 2> /dev/null || true
+        {
+          IFS= read -r pl_source
+          IFS= read -r pl_version
+          IFS= read -r pl_old || pl_old=
+        } < "$STAGE/$MARKER"
+        printf '%s\n%s\n' "$pl_source" "$pl_version" > "$STAGE/$MARKER"
+        if ! shielded mv -- "$pl_t" "$pl_old/prev" 2> /dev/null; then
+          shielded rmdir "$pl_old" 2> /dev/null || true
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy in use; close the agent and retry'
           resume_signals
           return 0
         fi
       fi
-      if ! swap_mv "$STAGE" "$pl_t" 2> /dev/null; then
+      if ! shielded mv -- "$STAGE" "$pl_t" 2> /dev/null; then
         if [ -n "$pl_old" ]; then
           # Never move into an existing folder (that would nest the previous copy inside it).
-          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && swap_mv "$pl_old/prev" "$pl_t" 2> /dev/null; then
-            rmdir "$pl_old" 2> /dev/null || true
+          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && shielded mv -- "$pl_old/prev" "$pl_t" 2> /dev/null; then
+            shielded rmdir "$pl_old" 2> /dev/null || true
           else
             printf 'warning: the previous copy is kept in %s/prev; move it back to %s by hand\n' "$pl_old" "$pl_t"
           fi
@@ -306,7 +322,7 @@ place() {
         return 0
       fi
       STAGE=
-      if [ -n "$pl_old" ] && ! rm -rf -- "$pl_old" 2> /dev/null; then
+      if [ -n "$pl_old" ] && ! shielded rm -rf -- "$pl_old" 2> /dev/null; then
         printf 'warning: could not delete the previous copy; remove it manually: %s\n' "$pl_old"
       fi
       row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
@@ -326,11 +342,62 @@ place() {
   row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
 }
 
+# Remove only recognizable swap leftovers that carry our marker (or empty old containers).
+sweep_leftovers() {
+  sw_agent=$1 sw_skill=$2 sw_sd=$3
+  set +f
+  for sw_path in "$sw_sd/$sw_skill".new.* "$sw_sd/$sw_skill".old.*; do
+    [ -e "$sw_path" ] || [ -L "$sw_path" ] || continue
+    case $sw_path in
+      "$sw_sd/$sw_skill".new.*) sw_suffix=${sw_path#"$sw_sd/$sw_skill".new.} ;;
+      *) sw_suffix=${sw_path#"$sw_sd/$sw_skill".old.} ;;
+    esac
+    case $sw_suffix in
+      [A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]) ;;
+      *) continue ;;
+    esac
+    sw_ours=0
+    sw_empty=0
+    if [ -d "$sw_path" ] && [ ! -L "$sw_path" ]; then
+      case $sw_path in
+        "$sw_sd/$sw_skill".new.*)
+          [ -f "$sw_path/$MARKER" ] && sw_ours=1
+          ;;
+        *)
+          sw_count=0
+          for sw_entry in "$sw_path"/* "$sw_path"/.[!.]* "$sw_path"/..?*; do
+            [ -e "$sw_entry" ] || [ -L "$sw_entry" ] || continue
+            sw_count=$((sw_count + 1))
+          done
+          if [ "$sw_count" -eq 0 ]; then
+            sw_ours=1 sw_empty=1
+          elif [ "$sw_count" -eq 1 ] && [ -d "$sw_path/prev" ] && [ ! -L "$sw_path/prev" ] && [ -f "$sw_path/prev/$MARKER" ]; then
+            sw_ours=1
+          fi
+          ;;
+      esac
+    fi
+    if [ "$sw_ours" -eq 1 ]; then
+      if [ "$DRY" -eq 1 ]; then
+        act "remove $sw_path"
+      elif { [ "$sw_empty" -eq 1 ] && rmdir -- "$sw_path"; } || { [ "$sw_empty" -eq 0 ] && rm -rf -- "$sw_path"; }; then
+        row "$sw_agent" "$sw_skill" removed "$sw_path"
+      else
+        row "$sw_agent" "$sw_skill" refused "$sw_path" 'cannot remove leftover'
+      fi
+    else
+      printf 'warning: %s looks like an interrupted update but is not ours; delete it by hand\n' "$sw_path"
+    fi
+  done
+  set -f
+}
+
 do_agent() {
   da_agent=$1
   da_home=$(agent_home "$da_agent")
   da_sd="$da_home/skills"
   da_detected=0
+  da_create_announced=0
   [ -d "$da_home" ] && da_detected=1
   for da_skill in $SKILLS; do
     da_t="$da_sd/$da_skill"
@@ -345,10 +412,16 @@ do_agent() {
       fi
     elif [ "$CMD" = install ]; then
       # Only the skills folder is created; the agent folder already exists.
-      act "create $da_sd"
+      if [ "$da_create_announced" -eq 0 ]; then
+        act "create $da_sd"
+        da_create_announced=1
+      fi
       if [ "$DRY" -eq 0 ]; then
         mkdir -- "$da_sd" || die "cannot create $da_sd"
       fi
+    fi
+    if [ "$CMD" != status ]; then
+      sweep_leftovers "$da_agent" "$da_skill" "$da_sd"
     fi
     classify "$da_skill" "$da_t"
     case $CMD in
@@ -381,7 +454,7 @@ do_agent() {
         case $KIND in
           absent) row "$da_agent" "$da_skill" absent "$da_t" ;;
           foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
-          ours-dangling) row "$da_agent" "$da_skill" installed "$da_t" 'dangling link' ;;
+          ours-dangling) row "$da_agent" "$da_skill" dangling "$da_t" ;;
           *) row "$da_agent" "$da_skill" installed "$da_t" ;;
         esac
         ;;

@@ -54,8 +54,8 @@ jobs:
   test:
     name: test (${{ matrix.os }}, ${{ matrix.sh }})
     runs-on: ${{ matrix.os }}
-    # Git Bash on Windows forks slowly (40 minutes); the macOS suite needs 12-15 minutes (25).
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || matrix.os == 'macos-latest' && 25 || 15 }}
+    # Git Bash on Windows forks slowly; allow 60 minutes for the full suite and signal checks.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || matrix.os == 'macos-latest' && 25 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -134,6 +134,13 @@ jobs:
             exit 1
           fi
 
+          for pinned in tests/unit/templates.bats tests/unit/pipeline.bats; do
+            if [[ ! -f "$pinned" ]]; then
+              printf 'Pinned Windows Bats file is missing: %s\n' "$pinned" >&2
+              exit 1
+            fi
+          done
+
           pids=()
           for shard in 0 1 2; do
             shard_files=()
@@ -165,6 +172,18 @@ jobs:
             fi
           done
           exit "$status"
+
+      # Background shards inherit ignored SIGINT; run signal cases separately in the foreground.
+      - name: Run Windows installer signal tests
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/p11-signal-tests.tap"
+          bats --filter 'install_windows_update_(defers_|survives_group_interrupt)' tests/unit/install.bats | tee "$log"
+          if grep -q '^ok .*# skip' "$log" || [ "$(grep -c '^ok [0-9]' "$log")" -ne 7 ]; then
+            printf 'Expected all seven installer signal tests to run without skips.\n' >&2
+            exit 1
+          fi
 
   # busybox ash/awk/tr/grep: the strictest portable userland the scripts must run on.
   test-alpine:
