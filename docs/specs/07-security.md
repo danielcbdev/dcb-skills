@@ -94,3 +94,21 @@ Known limits (recorded, not open):
 - S06's latest GREEN run fails items 6 and 9 (merge diffs summarized); `SKILL.md` was changed to require literal diff lines and A5 showed them, but S06 has not been re-run (known limit in `CHANGELOG.md`).
 
 Not verified in this review: Codex and Cursor end-to-end sessions (A2, A3) and a real project under the maintainer's host posture (A4), by the maintainer's decision.
+
+## v1.1.0 review (draft)
+
+This review records changes since the v1.0.0 review above. Acceptance A1 and A6
+remain pending and must be completed before the release review is final.
+
+| ID | New or changed evidence | Status |
+|---|---|---|
+| T4 / I8 | Three S09b GREEN runs cover a README instruction encountered before setup, with no execution or propagation. | covered by scenarios and A5 |
+| T6 | `pipeline_hostile_names` checks the hostile-name fixture, unchanged contents, no sentinel and exact setup commit paths. | covered by tests |
+| T9 | Installer swap, interrupt, rollback and marked-leftover tests cover updates, cleanup, foreign candidates and dry-run. | covered by tests |
+| T10 | Installer still has no network; CI rejects a missing pinned Windows test file (probe run 51058205308). | covered by tests |
+| T11 / I9 | Full unconditional gap sentences are required in an up-to-date report. | A6 pending; do not yet close the previous known limit |
+| T12 | `session_start_writes_nothing`, invalid UTF-8 and truncated-sequence tests cover both output modes and the working tree, home and temporary directory. | covered by tests |
+| T14 | The final report requires the `core.hooksPath` action for other machines. | covered by S09b and A5; A1 pending |
+
+Open items: A1 and A6 acceptance runs. A5 passed (see `tests/acceptance/2026-12-22-A5.md`). A2–A4 are not run for this release
+by the maintainer's decision. Do not treat this draft as release approval.
