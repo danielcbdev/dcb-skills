@@ -134,6 +134,13 @@ jobs:
             exit 1
           fi
 
+          for pinned in tests/unit/templates.bats tests/unit/pipeline.bats; do
+            if [[ ! -f "$pinned" ]]; then
+              printf 'Pinned Windows Bats file is missing: %s\n' "$pinned" >&2
+              exit 1
+            fi
+          done
+
           pids=()
           for shard in 0 1 2; do
             shard_files=()

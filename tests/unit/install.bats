@@ -635,3 +635,40 @@ marked_leftovers() {
     [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
   done
 }
+
+@test "install_status_reports_own_dangling_link" {
+  export DCB_UNAME=Linux
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd"
+  ln -s "$BATS_TEST_TMPDIR/missing/skills/$SKILL" "$sd/$SKILL" || skip 'symlinks are not available'
+  [ -L "$sd/$SKILL" ] || skip 'symlinks are not available'
+  inst status --agent claude
+  [ "$status" -eq 0 ]
+  need "claude $SKILL dangling $sd/$SKILL"
+}
+
+@test "install_windows_update_tells_upgrade_from_local_edit" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  t="$HOME/.claude/skills/$SKILL"
+  version="$(cat "$REPO/skills/$SKILL/VERSION")"
+  printf 'source=%s\nversion=%s\n' "$REAL" '0.0.0' > "$t/.dcb-skills-install"
+  inst install --agent claude --dry-run
+  need "warning: $t is version 0.0.0; it would be replaced by $version"
+  inst install --agent claude
+  need "warning: $t is version 0.0.0; it is replaced by $version"
+  printf '%s\n' edit >> "$t/SKILL.md"
+  inst install --agent claude
+  need "warning: $t has local changes; they are replaced"
+  lack_re 'older version'
+}
+
+@test "install_dry_run_announces_skills_folder_once" {
+  export DCB_UNAME=Linux
+  cp -R "$REPO/skills/$SKILL" "$REPO/skills/dcb-another"
+  inst install --agent claude --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -Fxc "dry-run: would create $HOME/.claude/skills")" -eq 1 ]
+  [ ! -e "$HOME/.claude/skills" ]
+}

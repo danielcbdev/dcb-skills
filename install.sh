@@ -80,7 +80,7 @@ esac
 # Skills of this repository: every skills/dcb-* directory that holds a SKILL.md. A name becomes
 # part of paths under HOME (and is later split on spaces), so it is validated here, once: it must
 # start with dcb- and use only [A-Za-z0-9._-]. Anything else is reported, skipped, and makes
-# install and uninstall exit 1. Word splitting and globbing are off from here on.
+# install and uninstall exit 1.
 HAD_REFUSAL=0
 # Staging folder of a Windows copy in progress; removed on exit, Ctrl-C or termination.
 STAGE=
@@ -136,6 +136,7 @@ for d in "$REPO"/skills/dcb-*; do
     fi
   fi
 done
+# Globbing stays on for the skills/dcb-* loop only; it is off from here on.
 set -f
 [ -n "$SKILLS" ] || die "no valid skills/dcb-* directory with a SKILL.md in $REPO"
 
@@ -238,11 +239,22 @@ remove_ours() {
 
 # warn_if_modified <skill> <target>: the copy is replaced; say so when it differs from the source.
 warn_if_modified() {
-  if diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+  wm_old=unknown
+  while IFS= read -r wm_line || [ -n "$wm_line" ]; do
+    case $wm_line in version=*) wm_old=${wm_line#version=}; break ;; esac
+  done < "$2/$MARKER"
+  wm_new=$(skill_version "$1")
+  if [ "$wm_old" != "$wm_new" ]; then
     if [ "$DRY" -eq 1 ]; then
-      printf 'warning: %s has local changes (or an older version); they would be replaced\n' "$2"
+      printf 'warning: %s is version %s; it would be replaced by %s\n' "$2" "$wm_old" "$wm_new"
     else
-      printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+      printf 'warning: %s is version %s; it is replaced by %s\n' "$2" "$wm_old" "$wm_new"
+    fi
+  elif diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+    if [ "$DRY" -eq 1 ]; then
+      printf 'warning: %s has local changes; they would be replaced\n' "$2"
+    else
+      printf 'warning: %s has local changes; they are replaced\n' "$2"
     fi
   fi
 }
@@ -385,6 +397,7 @@ do_agent() {
   da_home=$(agent_home "$da_agent")
   da_sd="$da_home/skills"
   da_detected=0
+  da_create_announced=0
   [ -d "$da_home" ] && da_detected=1
   for da_skill in $SKILLS; do
     da_t="$da_sd/$da_skill"
@@ -399,7 +412,10 @@ do_agent() {
       fi
     elif [ "$CMD" = install ]; then
       # Only the skills folder is created; the agent folder already exists.
-      act "create $da_sd"
+      if [ "$da_create_announced" -eq 0 ]; then
+        act "create $da_sd"
+        da_create_announced=1
+      fi
       if [ "$DRY" -eq 0 ]; then
         mkdir -- "$da_sd" || die "cannot create $da_sd"
       fi
@@ -438,7 +454,7 @@ do_agent() {
         case $KIND in
           absent) row "$da_agent" "$da_skill" absent "$da_t" ;;
           foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
-          ours-dangling) row "$da_agent" "$da_skill" installed "$da_t" 'dangling link' ;;
+          ours-dangling) row "$da_agent" "$da_skill" dangling "$da_t" ;;
           *) row "$da_agent" "$da_skill" installed "$da_t" ;;
         esac
         ;;

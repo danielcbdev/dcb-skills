@@ -108,7 +108,7 @@ With `--agent all`, it installs only into detected agents and lists the undetect
 4. No downloads, no network, no `sudo`, no changes to agents' config files.
 5. `--dry-run` prints every action without executing it.
 6. Before install or uninstall, inspect six-alphanumeric-character `.new.` and `.old.` swap leftovers for each skill. Remove only a non-symlink new directory with the marker, an empty old directory, or an old directory containing only a non-symlink `prev` directory with the marker. Warn about other candidates and leave them untouched. Dry-run reports removals without performing them.
-7. Final output: agent × skill × state table (`installed`, `updated`, `skipped`, `refused`, `removed`).
+7. Final output: agent × skill × state table (`installed`, `updated`, `skipped`, `refused`, `removed`, `dangling`).
 
 ### Recommended install (README)
 

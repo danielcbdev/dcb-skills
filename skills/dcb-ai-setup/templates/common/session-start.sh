@@ -18,11 +18,11 @@
 #     final line ("[dcb] follow section 3 of AGENTS.md before acting.", the same in every
 #     language) always survives and the plain output is at most 4096 bytes. With --json the cut
 #     happens on the plain text (4096 bytes), then it is escaped, and an incomplete UTF-8 sequence
-#     at the cut is dropped; the raw JSON line is at most about 8.3 KB (every kept byte escapes
-#     to at most two).
+#     at the cut is replaced with "?"; the raw JSON line is at most about 8.3 KB (every kept byte
+#     escapes to at most two).
 #   - both modes remove control bytes other than TAB and newline (NUL..BS, VT..US including ESC
-#     and CR, and DEL) before the cut, so no terminal escape reaches the agent and --json never
-#     needs a six-byte \u00XX escape; --json replaces invalid UTF-8 bytes with "?".
+#     and CR, and DEL) before the cut. Both modes replace C1 controls and invalid UTF-8 with "?";
+#     no terminal escape reaches the agent and --json never needs a six-byte \u00XX escape.
 set -u
 
 # Any exit is status 0, whatever fails below (set -u, a closed pipe, a signal).
@@ -79,6 +79,45 @@ dcb_hook_status() {
 # and CR, and DEL) from stdin.
 dcb_hook_strip() {
   LC_ALL=C tr -d '\000-\010\013-\037\177' 2> /dev/null
+}
+
+# Replace invalid UTF-8 and C1 controls after the byte cap, preserving valid UTF-8.
+dcb_hook_sanitize() {
+  LC_ALL=C awk '
+    BEGIN { hi = ""; for (i = 128; i < 256; i++) hi = hi sprintf("%c", i) }
+    function ord(c) { return 127 + index(hi, c) }
+    function seqlen(s, k, n, b, need, lo, up, m, bm) {
+      b = ord(substr(s, k, 1))
+      if (b < 194 || b > 244) return 0
+      need = (b < 224) ? 1 : (b < 240) ? 2 : 3
+      lo = 128; up = 191
+      if (b == 224) lo = 160
+      else if (b == 237) up = 159
+      else if (b == 240) lo = 144
+      else if (b == 244) up = 143
+      for (m = 1; m <= need; m++) {
+        if (k + m > n) return -1
+        bm = ord(substr(s, k + m, 1))
+        if (bm < lo || bm > up) return 0
+        lo = 128; up = 191
+      }
+      return need + 1
+    }
+    {
+      out = ""; n = length($0); k = 1
+      while (k <= n) {
+        c = substr($0, k, 1)
+        if (index(hi, c) == 0) { out = out c; k++; continue }
+        len = seqlen($0, k, n)
+        if (len < 0) { out = out "?"; break }
+        if (len == 0) { out = out "?"; k++; continue }
+        if (ord(c) == 194 && ord(substr($0, k + 1, 1)) <= 159) out = out "?"
+        else out = out substr($0, k, len)
+        k += len
+      }
+      printf "%s%s", (NR > 1 ? "\n" : ""), out
+    }
+  ' 2> /dev/null
 }
 
 # dcb_hook_json_escape: stdin lines -> one JSON string body (no quotes): \ and " escaped, newline
@@ -186,7 +225,7 @@ cap=$((4096 - ${#follow} - 2))
 
 # Strip, then cut the plain text; with --json escape it afterwards, so a cut never splits a JSON
 # escape.
-body="$(dcb_hook_body 2> /dev/null | dcb_hook_strip | head -c "$cap" 2> /dev/null)"
+body="$(dcb_hook_body 2> /dev/null | dcb_hook_strip | head -c "$cap" 2> /dev/null | dcb_hook_sanitize)"
 if [ "$json" -eq 1 ]; then
   escaped="$(printf '%s\n%s\n' "$body" "$follow" | dcb_hook_json_escape)"
   printf '{"additional_context": "%s"}\n' "$escaped" 2> /dev/null

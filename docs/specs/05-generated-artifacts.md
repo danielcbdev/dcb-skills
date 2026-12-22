@@ -178,7 +178,7 @@ Static script (independent of the policy and of `dcb-skills` being installed). B
 4. Prints one line pointing to section 3 of `AGENTS.md`, the same in every language: `[dcb] follow section 3 of AGENTS.md before acting.`
 5. The text is truncated at 4096 bytes (the pointer line always survives, last). Always exits 0 (never prevents a session from starting).
 6. Reads only files inside `docs/ai/`. No network, no writes, never runs project code.
-7. With `--json` (used by the Cursor `sessionStart` hook) it prints the same text, after truncation, as one JSON object on a single line: `{"additional_context": "<text>"}`, escaping `\`, `"` and control characters (newline as `\n`). The 4 KB limit applies to the text; control bytes other than TAB and newline are stripped first (as in plain mode), so the raw JSON is at most about 8.3 KB. Outside a repository it prints `{}`. Without the flag the output is plain text (Claude Code).
+7. With `--json` (used by the Cursor `sessionStart` hook) it prints the same text, after truncation, as one JSON object on a single line: `{"additional_context": "<text>"}`, escaping `\`, `"` and control characters (newline as `\n`). The 4 KB limit applies to the text; control bytes other than TAB and newline are stripped first (as in plain mode), and both modes replace C1 controls, invalid UTF-8 and a truncated UTF-8 sequence with `?`. The raw JSON is at most about 8.3 KB. Outside a repository it prints `{}`. Without the flag the output is plain text (Claude Code).
 
 ## `.gitattributes` (block)
 

@@ -67,7 +67,7 @@ for rel do
   case $result in
     0) dcb_die "commit: secret path blocked by policy: $rel (review the matching secret_path if it is too broad)" ;;
     1) ;;
-    *) dcb_die 'commit: cannot check secret paths' ;;
+    *) dcb_die 'commit: cannot check secret paths' 2 ;;
   esac
 done
 printf '%s\n' "$@" > "$work/files" || dcb_die 'commit: cannot prepare the file list'
