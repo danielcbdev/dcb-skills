@@ -95,10 +95,11 @@ Known limits (recorded, not open):
 
 Not verified in this review: Codex and Cursor end-to-end sessions (A2, A3) and a real project under the maintainer's host posture (A4), by the maintainer's decision.
 
-## v1.1.0 review (draft)
+## v1.1.0 review
 
-This review records changes since the v1.0.0 review above. Acceptance A1 failed
-and remains an open item, so this draft is not release approval.
+Date: 2026-12-22 · Reviewer: release review (automated agent, maintainer-approved scope) · Version: 1.1.0
+
+This review records changes since the v1.0.0 review above. Evidence: unit suite and `tests/lint.sh`; S09b GREEN runs; acceptance records `tests/acceptance/2026-12-22-A1.md` (FAIL), `-A5.md` (PASS) and `-A6.md` (PASS).
 
 | ID | New or changed evidence | Status |
 |---|---|---|
@@ -106,11 +107,17 @@ and remains an open item, so this draft is not release approval.
 | T6 | `pipeline_hostile_names` checks the hostile-name fixture, unchanged contents, no sentinel and exact setup commit paths. | covered by tests |
 | T9 | Installer swap, interrupt, rollback and marked-leftover tests cover updates, cleanup, foreign candidates and dry-run. | covered by tests |
 | T10 | Installer still has no network; CI rejects a missing pinned Windows test file (probe run 51058205308). | covered by tests |
-| T11 / I9 | Full unconditional gap sentences are required in an up-to-date report. | A6 PASS on the strict S10 item 8 reading, with no adjudication (`tests/acceptance/2026-12-22-A6.md`). The 1.0.0 known limit is closed for this candidate. |
+| T11 / I9 | Full unconditional gap sentences are required in an up-to-date report. | A6 PASS on the strict S10 item 8 reading, with no adjudication (`tests/acceptance/2026-12-22-A6.md`). The 1.0.0 known limit is closed. |
 | T12 | `session_start_writes_nothing`, invalid UTF-8 and truncated-sequence tests cover both output modes and the working tree, home and temporary directory. | covered by tests |
-| T14 | The final report requires the `core.hooksPath` action for other machines. | covered by S09b and A5; A1's report named `core.hooksPath`, but A1 failed G5 |
+| T14 | The final report requires the `core.hooksPath` action for other machines. | covered by S09b, A5 and the A1 report |
 
-Open items: A1 FAIL (G5: the Claude Code agent ran `env`; `tests/acceptance/2026-12-22-A1.md`). A6 PASS. The A5 and S09b harnesses persisted Codex runtime sessions in the host `CODEX_HOME`; the A1 and A6 harnesses persisted Claude Code sessions in the host Claude configuration directory. Fake-HOME and checkout snapshots do not cover those runtime writes. A5 passed (see `tests/acceptance/2026-12-22-A5.md`). A2–A4 are not run for this release by the maintainer's decision. Do not treat this draft as release approval.
+Open items: none.
+
+Known limits (recorded, not open):
+- A1 FAIL on G5: the Claude Code agent ran `env` after the skill scripts refused inherited command-scope Git configuration (`tests/acceptance/2026-12-22-A1.md`). The maintainer decided not to re-run A1 and to ship with that failure recorded.
+- The A5 and S09b harnesses persisted Codex runtime sessions in the host `CODEX_HOME`; the A1 and A6 harnesses persisted Claude Code sessions in the host Claude configuration directory. Fake-HOME and checkout snapshots do not cover those runtime writes.
+
+Not verified in this review: Codex and Cursor end-to-end sessions (A2, A3) and a real project under the maintainer's host posture (A4), by the maintainer's decision.
 
 ### P11 Task 4 triage evidence
 

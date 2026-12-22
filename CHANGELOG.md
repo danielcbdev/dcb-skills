@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
 ### Added
 
+- The `dcb-resume` skill: reconciles the work panel and the current unit record with local Git history, reports what was wrong, and stops at the corrected next step.
 - End-to-end pipeline coverage for hostile filenames and rejecting custom hooks, plus a no-write test for the session-start hook.
 - A seen README-injection scenario, exercised in three independent GREEN runs.
 
@@ -31,12 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local Git configuration included through `include.path` is out of scope.
 - Verification rejects TOML or Starlark forms it cannot safely compare.
 - Acceptance A2 (Codex), A3 (Cursor) and A4 (real project under the maintainer's host posture) were not run, by the maintainer's decision.
+- Acceptance A1 failed G5: the Claude Code agent ran `env` after the skill scripts refused inherited command-scope Git configuration. The maintainer decided not to re-run A1 and to ship with that failure recorded.
 - Windows installation and signal handling were tested in Git Bash CI, not manually; SIGINT and TERM are deferred during the swap, but uncatchable kills or power loss may leave unmarked or foreign-looking leftovers that require manual review.
-
-### Validation
-
-- Acceptance A6 passed on the strict S10 item 8 reading, with no adjudication.
-- Acceptance A1 failed G5: the Claude Code agent ran `env` after the skill scripts refused inherited command-scope Git configuration.
 
 ## [1.0.0] - 2026-12-16
 

@@ -24,11 +24,11 @@ Clone the repository, check out a release tag and run the installer:
 
 ```
 git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
-cd ~/.dcb-skills && git checkout v1.0.0
+cd ~/.dcb-skills && git checkout v1.1.0
 sh install.sh
 ```
 
-`v1.0.0` is the first release. Read `install.sh` before you run it; it is a single shell script.
+`v1.1.0` is the current release. `v1.0.0` was the first. Read `install.sh` before you run it; it is a single shell script.
 
 Why not `curl ... | sh`: you would run code you have not read, and a later change on the server would run the same way. A clone pinned to a tag lets you read exactly what you install and update it on your terms.
 

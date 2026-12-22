@@ -2,7 +2,7 @@
 name: dcb-resume
 description: Use when a session starts, or the user asks to resume, continue or pick up previous work, in a Git repository that has docs/ai/STATUS.md (a project set up by dcb-ai-setup). Reconciles the work record (the panel and the current unit's state file) with Git, reports what was wrong, and stops at the corrected next step.
 metadata:
-  version: 1.0.0-dev
+  version: 1.1.0
 ---
 
 # dcb-resume
