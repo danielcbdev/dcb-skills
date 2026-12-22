@@ -166,6 +166,18 @@ jobs:
           done
           exit "$status"
 
+      # Background shards inherit ignored SIGINT; run signal cases separately in the foreground.
+      - name: Run Windows installer signal tests
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/p11-signal-tests.tap"
+          bats --filter 'install_windows_update_(defers_|survives_group_interrupt)' tests/unit/install.bats | tee "$log"
+          if grep -q '^ok .*# skip' "$log" || [ "$(grep -c '^ok [0-9]' "$log")" -ne 7 ]; then
+            printf 'Expected all seven installer signal tests to run without skips.\n' >&2
+            exit 1
+          fi
+
   # busybox ash/awk/tr/grep: the strictest portable userland the scripts must run on.
   test-alpine:
     name: test (alpine, busybox)

@@ -408,19 +408,20 @@ lock_dir() {
 
 # mv_stub <body>: put an executable `mv` stub first on PATH. The body runs with $A (the source)
 # and $B (the destination) of a `mv -- A B` call; falling off its end runs the real mv.
-mv_stub() {
-  local real
-  real="$(command -v mv)"
+tool_stub() {
+  local tool="$1" body="$2" real
+  real="$(command -v "$tool")"
   mkdir -p "$BATS_TEST_TMPDIR/stub"
   {
     printf '%s\n' '#!/bin/sh'
-    printf 'A=$2\nB=$3\n'
-    printf '%s\n' "$1"
+    printf '%s\n' 'A=${2-}' 'B=${3-}' 'for LAST do :; done'
+    printf '%s\n' "$body"
     printf 'exec %s "$@"\n' "'$real'"
-  } > "$BATS_TEST_TMPDIR/stub/mv"
-  chmod 755 "$BATS_TEST_TMPDIR/stub/mv"
+  } > "$BATS_TEST_TMPDIR/stub/$tool"
+  chmod 755 "$BATS_TEST_TMPDIR/stub/$tool"
   hermetic_path "$BATS_TEST_TMPDIR/stub"
 }
+mv_stub() { tool_stub mv "$1"; }
 
 # No swap leftovers next to the skill.
 no_swap_leftovers() {
@@ -479,8 +480,7 @@ no_swap_leftovers() {
 }
 
 @test "install_windows_update_defers_interrupt" {
-  # The kill-based signal tests fail under MSYS (Git Bash); the deferral is proven on Linux, macOS and Alpine.
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
+  skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"
   t="$sd/$SKILL"
@@ -505,8 +505,7 @@ no_swap_leftovers() {
 # the swap would be misclassified. Expected: the swap is judged by what happened, the new copy
 # is in place, the previous copy is deleted, the status is 130.
 group_interrupt_case() {
-  # The kill-based signal tests fail under MSYS (Git Bash); the deferral is proven on Linux, macOS and Alpine.
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
+  skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"
   t="$sd/$SKILL"
@@ -530,4 +529,109 @@ group_interrupt_case() {
 
 @test "install_windows_update_survives_group_interrupt_on_second_rename" {
   group_interrupt_case "case \$B in \"$HOME/.claude/skills/$SKILL\") case \$A in *.new.*) '$(command -v mv)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac ;; esac"
+}
+
+
+@test "install_windows_update_defers_terminate" {
+  skip_if_sigint_ignored
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"; t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  touch "$t/old-marker"
+  mv_stub "case \$A in \"$t\") '$(command -v mv)' \"\$@\"; kill -TERM \"\$PPID\"; exit 0 ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 143 ]
+  [ -f "$t/SKILL.md" ] && [ -f "$t/.dcb-skills-install" ]
+  [ ! -e "$t/old-marker" ]
+  no_swap_leftovers "$sd"
+}
+
+child_interrupt_case() {
+  skip_if_sigint_ignored
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"; t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  touch "$t/old-marker"
+  tool_stub "$1" "$2"
+  inst install --agent claude
+  [ "$status" -eq 130 ]
+  need "claude $SKILL updated $t"
+  [ -f "$t/SKILL.md" ] && [ -f "$t/.dcb-skills-install" ]
+  [ ! -e "$t/old-marker" ]
+  no_swap_leftovers "$sd"
+}
+
+@test "install_windows_update_survives_group_interrupt_on_old_mktemp" {
+  child_interrupt_case mktemp "case \$LAST in *.old.*) made=\$('$(command -v mktemp)' \"\$@\"); kill -INT \"\$PPID\"; kill -INT \$\$; printf '%s\\n' \"\$made\"; exit 0 ;; esac"
+}
+@test "install_windows_update_survives_group_interrupt_on_old_rm" {
+  child_interrupt_case rm "case \$LAST in *.old.*) '$(command -v rm)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac"
+}
+@test "install_windows_update_survives_group_interrupt_on_move_back_rmdir" {
+  skip_if_sigint_ignored
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"; t="$sd/$SKILL"
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  touch "$t/old-marker"
+  mv_stub "case \$B in \"$t\") case \$A in *.new.*) exit 1 ;; esac ;; esac"
+  tool_stub rmdir "case \$LAST in *.old.*) '$(command -v rmdir)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac"
+  inst install --agent claude
+  [ "$status" -eq 130 ]
+  need "claude $SKILL refused $t (cannot move the new copy into place)"
+  [ -f "$t/old-marker" ] && [ -f "$t/.dcb-skills-install" ]
+  no_swap_leftovers "$sd"
+}
+
+marked_leftovers() {
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd/$SKILL.new.Ab12Cd" "$sd/$SKILL.old.Ef34Gh/prev" "$sd/$SKILL.old.Ij56Kl"
+  touch "$sd/$SKILL.new.Ab12Cd/.dcb-skills-install" "$sd/$SKILL.old.Ef34Gh/prev/.dcb-skills-install"
+}
+@test "install_sweeps_marked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
+  done
+  [ -f "$sd/$SKILL/.dcb-skills-install" ]
+}
+@test "install_keeps_unmarked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.old.Qr90St" "$sd/$SKILL.old.notes" "$sd/$SKILL.old.notes.Ab12Cd" "$sd/$SKILL.new.notes.Ab12Cd"
+  touch "$sd/$SKILL.old.Qr90St/notes.txt"
+  ln -s "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.new.Uv12Wx" || skip 'symlinks are not available'
+  [ -L "$sd/$SKILL.new.Uv12Wx" ] || skip 'symlinks are not available'
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Mn78Op old.Qr90St new.Uv12Wx; do
+    [ -e "$sd/$SKILL.$suffix" ]; need "warning: $sd/$SKILL.$suffix looks like an interrupted update but is not ours; delete it by hand"
+  done
+  [ -d "$sd/$SKILL.old.notes" ]
+  [ -d "$sd/$SKILL.old.notes.Ab12Cd" ]
+  [ -d "$sd/$SKILL.new.notes.Ab12Cd" ]
+  if printf '%s\n' "$output" | grep -F "$sd/$SKILL.old.notes"; then return 1; fi
+}
+@test "install_dry_run_reports_leftovers_without_removing" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst install --agent claude --dry-run
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ -d "$sd/$SKILL.$suffix" ]; need "dry-run: would remove $sd/$SKILL.$suffix"
+  done
+}
+@test "uninstall_sweeps_marked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst uninstall --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
+  done
 }
