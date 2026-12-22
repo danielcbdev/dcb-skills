@@ -587,3 +587,51 @@ child_interrupt_case() {
   no_swap_leftovers "$sd"
 }
 
+marked_leftovers() {
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd/$SKILL.new.Ab12Cd" "$sd/$SKILL.old.Ef34Gh/prev" "$sd/$SKILL.old.Ij56Kl"
+  touch "$sd/$SKILL.new.Ab12Cd/.dcb-skills-install" "$sd/$SKILL.old.Ef34Gh/prev/.dcb-skills-install"
+}
+@test "install_sweeps_marked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
+  done
+  [ -f "$sd/$SKILL/.dcb-skills-install" ]
+}
+@test "install_keeps_unmarked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.old.Qr90St" "$sd/$SKILL.old.notes"
+  touch "$sd/$SKILL.old.Qr90St/notes.txt"
+  ln -s "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.new.Uv12Wx" || skip 'symlinks are not available'
+  [ -L "$sd/$SKILL.new.Uv12Wx" ] || skip 'symlinks are not available'
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Mn78Op old.Qr90St new.Uv12Wx; do
+    [ -e "$sd/$SKILL.$suffix" ]; need "warning: $sd/$SKILL.$suffix looks like an interrupted update but is not ours; delete it by hand"
+  done
+  [ -d "$sd/$SKILL.old.notes" ]
+  if printf '%s\n' "$output" | grep -F "$sd/$SKILL.old.notes"; then return 1; fi
+}
+@test "install_dry_run_reports_leftovers_without_removing" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst install --agent claude --dry-run
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ -d "$sd/$SKILL.$suffix" ]; need "dry-run: would remove $sd/$SKILL.$suffix"
+  done
+}
+@test "uninstall_sweeps_marked_swap_leftovers" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  marked_leftovers
+  inst uninstall --agent claude
+  [ "$status" -eq 0 ]
+  for suffix in new.Ab12Cd old.Ef34Gh old.Ij56Kl; do
+    [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
+  done
+}

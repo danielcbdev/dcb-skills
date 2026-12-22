@@ -330,6 +330,53 @@ place() {
   row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
 }
 
+# Remove only recognizable swap leftovers that carry our marker (or empty old containers).
+sweep_leftovers() {
+  sw_agent=$1 sw_skill=$2 sw_sd=$3
+  set +f
+  for sw_path in "$sw_sd/$sw_skill".new.* "$sw_sd/$sw_skill".old.*; do
+    [ -e "$sw_path" ] || [ -L "$sw_path" ] || continue
+    sw_suffix=${sw_path##*.}
+    case $sw_suffix in
+      [A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]) ;;
+      *) continue ;;
+    esac
+    sw_ours=0
+    sw_empty=0
+    if [ -d "$sw_path" ] && [ ! -L "$sw_path" ]; then
+      case $sw_path in
+        "$sw_sd/$sw_skill".new.*)
+          [ -f "$sw_path/$MARKER" ] && sw_ours=1
+          ;;
+        *)
+          sw_count=0
+          for sw_entry in "$sw_path"/* "$sw_path"/.[!.]* "$sw_path"/..?*; do
+            [ -e "$sw_entry" ] || [ -L "$sw_entry" ] || continue
+            sw_count=$((sw_count + 1))
+          done
+          if [ "$sw_count" -eq 0 ]; then
+            sw_ours=1 sw_empty=1
+          elif [ "$sw_count" -eq 1 ] && [ -d "$sw_path/prev" ] && [ ! -L "$sw_path/prev" ] && [ -f "$sw_path/prev/$MARKER" ]; then
+            sw_ours=1
+          fi
+          ;;
+      esac
+    fi
+    if [ "$sw_ours" -eq 1 ]; then
+      if [ "$DRY" -eq 1 ]; then
+        act "remove $sw_path"
+      elif { [ "$sw_empty" -eq 1 ] && rmdir -- "$sw_path"; } || { [ "$sw_empty" -eq 0 ] && rm -rf -- "$sw_path"; }; then
+        row "$sw_agent" "$sw_skill" removed "$sw_path"
+      else
+        row "$sw_agent" "$sw_skill" refused "$sw_path" 'cannot remove leftover'
+      fi
+    else
+      printf 'warning: %s looks like an interrupted update but is not ours; delete it by hand\n' "$sw_path"
+    fi
+  done
+  set -f
+}
+
 do_agent() {
   da_agent=$1
   da_home=$(agent_home "$da_agent")
@@ -353,6 +400,9 @@ do_agent() {
       if [ "$DRY" -eq 0 ]; then
         mkdir -- "$da_sd" || die "cannot create $da_sd"
       fi
+    fi
+    if [ "$CMD" != status ]; then
+      sweep_leftovers "$da_agent" "$da_skill" "$da_sd"
     fi
     classify "$da_skill" "$da_t"
     case $CMD in
