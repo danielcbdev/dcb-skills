@@ -15,3 +15,9 @@ Plan: `docs/plans/p10-acceptance-and-release.md`, Task 1. One record per run, `<
 
 A2, A3 and A4 need the maintainer's real home directory, agent accounts or a real project; the
 maintainer chose to release without them. They are listed under Known limits in `CHANGELOG.md`.
+
+## Planned v1.1.0 acceptance
+
+For v1.1.0, the maintainer decided not to run A2 (Codex), A3 (Cursor) or A4
+(a real project under the maintainer's host posture). A1, A5 and A6 are to be
+re-run according to P11.
