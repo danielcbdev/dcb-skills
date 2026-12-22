@@ -487,3 +487,33 @@ check_utf8_json() {
   grep -q -F 'core.fsmonitor=false' "$HOOK"
   grep -q -F 'safe.bareRepository=explicit' "$HOOK"
 }
+
+@test "session_start_plain_mode_replaces_invalid_utf8" {
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  printf '| valid:\303\251 invalid:\377\376 control:\302\200\302\237 |\n' > "$REPO/docs/ai/STATUS.md"
+  hook_stdout
+  [ "$status" -eq 0 ]
+  need "$(printf '| valid:\303\251 invalid:?? control:?? |')"
+  hook_stdout --json
+  [ "$status" -eq 0 ]
+  check_utf8_json "$output"
+  case "$output" in *'invalid:?? control:??'*) ;; *) return 1 ;; esac
+}
+
+@test "session_start_keeps_trailing_partial_sequence_as_marker" {
+  local follow='[dcb] follow section 3 of AGENTS.md before acting.' cap prefix fill
+  make_repo empty
+  mkdir -p "$REPO/docs/ai"
+  cap=$((4096 - ${#follow} - 2))
+  prefix="$(printf '[dcb] branch: develop\n[dcb] status:\n| ')"
+  fill=$((cap - ${#prefix} - 2))
+  { printf '| '; awk -v n="$fill" 'BEGIN { for (i=0; i<n; i++) printf "x" }'; printf '\342\202\254end\n'; } > "$REPO/docs/ai/STATUS.md"
+  hook_stdout
+  [ "$status" -eq 0 ]
+  case "$output" in *"?"*) ;; *) return 1 ;; esac
+  hook_stdout --json
+  [ "$status" -eq 0 ]
+  check_utf8_json "$output"
+  case "$output" in *'?'*) ;; *) return 1 ;; esac
+}
