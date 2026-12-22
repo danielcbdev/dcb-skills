@@ -110,5 +110,5 @@ remain pending and must be completed before the release review is final.
 | T12 | `session_start_writes_nothing`, invalid UTF-8 and truncated-sequence tests cover both output modes and the working tree, home and temporary directory. | covered by tests |
 | T14 | The final report requires the `core.hooksPath` action for other machines. | covered by S09b and A5; A1 pending |
 
-Open items: A1 and A6 acceptance runs. A5 passed (see `tests/acceptance/2026-12-22-A5.md`). A2–A4 are not run for this release
+Open items: A1 and A6 acceptance runs. The A5 and S09b harnesses persisted Codex runtime sessions in the host `CODEX_HOME`; their fake-HOME and checkout snapshots do not cover those runtime writes. A5 passed (see `tests/acceptance/2026-12-22-A5.md`). A2–A4 are not run for this release
 by the maintainer's decision. Do not treat this draft as release approval.
