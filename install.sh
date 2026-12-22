@@ -438,7 +438,7 @@ do_agent() {
         case $KIND in
           absent) row "$da_agent" "$da_skill" absent "$da_t" ;;
           foreign) row "$da_agent" "$da_skill" refused "$da_t" "$REASON" ;;
-          ours-dangling) row "$da_agent" "$da_skill" installed "$da_t" 'dangling link' ;;
+          ours-dangling) row "$da_agent" "$da_skill" dangling "$da_t" ;;
           *) row "$da_agent" "$da_skill" installed "$da_t" ;;
         esac
         ;;

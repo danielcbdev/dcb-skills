@@ -635,3 +635,14 @@ marked_leftovers() {
     [ ! -e "$sd/$SKILL.$suffix" ]; need "claude $SKILL removed $sd/$SKILL.$suffix"
   done
 }
+
+@test "install_status_reports_own_dangling_link" {
+  export DCB_UNAME=Linux
+  sd="$HOME/.claude/skills"
+  mkdir -p "$sd"
+  ln -s "$BATS_TEST_TMPDIR/missing/skills/$SKILL" "$sd/$SKILL" || skip 'symlinks are not available'
+  [ -L "$sd/$SKILL" ] || skip 'symlinks are not available'
+  inst status --agent claude
+  [ "$status" -eq 0 ]
+  need "claude $SKILL dangling $sd/$SKILL"
+}
