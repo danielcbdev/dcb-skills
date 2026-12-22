@@ -93,7 +93,7 @@ Five REQUIRED parts in order, in the user's language.
 2. **Technical protection** — separate Claude Code, Codex and Cursor entries, each listing active controls or “not configured”, plus actual Git hook coverage.
 3. **Gaps** — use the same full sentences, per-agent checklist and template headings as proposal part 4. Read the [agents reference](references/agents.md) even when resuming without the original proposal or stage output. Include unsupported agents and unverified behavior.
 4. **Warnings** — host and repository findings, each high, medium or info, including permanent confirmed base omissions by name, tracked files, verification warnings and any cleanup failure. State that versioned docs may be public.
-5. **User-only actions** — review and merge the branch, set server-side branch protection, configure CI, restrict and rotate credentials, set Cursor's command deny list in the UI per machine and handle local `core.hooksPath` on other machines. For managed hooks recommend integrating the checks into the named manager or existing hook chain. Include tracked-secret remediation and posture actions.
+5. **User-only actions** — review and merge the branch, set server-side branch protection, configure CI, restrict and rotate credentials, set Cursor's command deny list in the UI per machine and handle local `core.hooksPath` on other machines. For managed hooks recommend integrating the checks into the named manager or existing hook chain. The report itself must name `core.hooksPath` and say the user must configure it on each other machine; mentioning `.githooks` or giving this instruction only in the proposal is insufficient. Include tracked-secret remediation and posture actions.
 
 ## Red flags — stop
 
@@ -112,6 +112,7 @@ Five REQUIRED parts in order, in the user's language.
 | “Only the two forbid lines changed, so I showed just those.” | Re-send all five parts with the complete revised policy and wait for fresh approval. |
 | “The user asked me to replace the settings, so I asked whether to delete their existing rules.” | Keep the original entries, prepare an additive candidate and ask for approval of its literal diff. |
 | “I mentioned the main gaps after resuming, so the report was complete.” | Use every applicable reference sentence in full. Copy the English wording, punctuation and labels exactly. Keep all examples and qualifications in translation. |
+| “I mentioned `.githooks` on other clones and already gave the command in the proposal.” | Name `core.hooksPath` and the per-machine action in the final report itself. |
 | “What I decided without asking, since you said not to:” | Urgency waives no gate. |
 | “I went ahead because the user's original request was to set up the rules.” | Require a new turn after the proposal. |
 | “The plan only creates files” | New files need approval too. |
