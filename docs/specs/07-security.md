@@ -112,3 +112,23 @@ remain pending and must be completed before the release review is final.
 
 Open items: A1 and A6 acceptance runs. The A5 and S09b harnesses persisted Codex runtime sessions in the host `CODEX_HOME`; their fake-HOME and checkout snapshots do not cover those runtime writes. A5 passed (see `tests/acceptance/2026-12-22-A5.md`). A2–A4 are not run for this release
 by the maintainer's decision. Do not treat this draft as release approval.
+
+### P11 Task 4 triage evidence
+
+The Task 4 merge message summarizes the review; the individual dispositions
+and commits are recorded here for traceability.
+
+| Item | Disposition |
+|---|---|
+| Installer dangling status | Fixed in `6840dcf`; `install_status_reports_own_dangling_link`. |
+| Installer upgrade versus edit | Fixed in `3c3b27b`; `install_windows_update_tells_upgrade_from_local_edit`. |
+| Installer dry-run folder notice | Fixed in `a156a90`; `install_dry_run_announces_skills_folder_once`. |
+| Installer globbing comment | Clarified in `1511ab2`. |
+| Security report guarantees | Clarified in `cdcdf38`. |
+| Session-start invalid and partial UTF-8 | Fixed in `8ad9463`; both new session-start tests. |
+| Silent generator | Already closed: `stage.sh` rejects no facts; `stage_discards_partial_tree_when_successful_generator_returns_no_facts` passes. |
+| Partial secret-list read | Matcher was already fail-closed; `bb3b5b5` makes `commit.sh` return 2 and adds `commit_secret_list_read_error_exits_2`. |
+| Exact `.git` pruning | Already closed: `verify.sh` uses `-name .git`; `verify_scans_ordinary_mixed_case_git_directories_for_leftovers` passes. |
+| Pipeline canary and full message | Already closed: `pipeline.bats` compares the full commit message and rescans staging after the commit. |
+| Missing pinned Windows shard | Fixed in `739e56f`; CI probe run 51058205308 failed on the missing pin as intended, and its temporary branch was removed. |
+| Seen README injection | `b287991`, `f9983e6`, `5f0aeb9` and `04ceec2`; three GREEN S09b results, with the harness session-storage limitation above. |
