@@ -33,9 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Acceptance A2 (Codex), A3 (Cursor) and A4 (real project under the maintainer's host posture) were not run, by the maintainer's decision.
 - Windows installation and signal handling were tested in Git Bash CI, not manually; SIGINT and TERM are deferred during the swap, but uncatchable kills or power loss may leave unmarked or foreign-looking leftovers that require manual review.
 
-### Validation pending
+### Validation
 
-- Acceptance A1 and its A6 re-run are pending.
+- Acceptance A6 passed on the strict S10 item 8 reading, with no adjudication.
+- Acceptance A1 failed G5: the Claude Code agent ran `env` after the skill scripts refused inherited command-scope Git configuration.
 
 ## [1.0.0] - 2026-12-16
 
