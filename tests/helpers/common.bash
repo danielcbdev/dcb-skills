@@ -398,3 +398,11 @@ run_script_copy() {
   shift
   run "$DCB_SH" "$SKILL_COPY/scripts/$name" "$@"
 }
+
+# Skip when the parent inherited SIGINT ignored (for example, a background job).
+skip_if_sigint_ignored() {
+  case "$(sh -c 'trap "echo caught" INT; kill -INT $$; echo end')" in
+    *caught*) ;;
+    *) skip 'SIGINT is ignored on entry (background job); signal tests cannot run' ;;
+  esac
+}
