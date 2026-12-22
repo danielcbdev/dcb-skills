@@ -238,11 +238,22 @@ remove_ours() {
 
 # warn_if_modified <skill> <target>: the copy is replaced; say so when it differs from the source.
 warn_if_modified() {
-  if diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+  wm_old=unknown
+  while IFS= read -r wm_line || [ -n "$wm_line" ]; do
+    case $wm_line in version=*) wm_old=${wm_line#version=}; break ;; esac
+  done < "$2/$MARKER"
+  wm_new=$(skill_version "$1")
+  if [ "$wm_old" != "$wm_new" ]; then
     if [ "$DRY" -eq 1 ]; then
-      printf 'warning: %s has local changes (or an older version); they would be replaced\n' "$2"
+      printf 'warning: %s is version %s; it would be replaced by %s\n' "$2" "$wm_old" "$wm_new"
     else
-      printf 'warning: %s has local changes (or an older version); they are replaced\n' "$2"
+      printf 'warning: %s is version %s; it is replaced by %s\n' "$2" "$wm_old" "$wm_new"
+    fi
+  elif diff -r -q -- "$REPO/skills/$1" "$2" 2> /dev/null | grep -v -F -e "$MARKER" > /dev/null; then
+    if [ "$DRY" -eq 1 ]; then
+      printf 'warning: %s has local changes; they would be replaced\n' "$2"
+    else
+      printf 'warning: %s has local changes; they are replaced\n' "$2"
     fi
   fi
 }

@@ -646,3 +646,20 @@ marked_leftovers() {
   [ "$status" -eq 0 ]
   need "claude $SKILL dangling $sd/$SKILL"
 }
+
+@test "install_windows_update_tells_upgrade_from_local_edit" {
+  export DCB_UNAME=MINGW64_NT-10.0
+  inst install --agent claude
+  [ "$status" -eq 0 ]
+  t="$HOME/.claude/skills/$SKILL"
+  version="$(cat "$REPO/skills/$SKILL/VERSION")"
+  printf 'source=%s\nversion=%s\n' "$REAL" '0.0.0' > "$t/.dcb-skills-install"
+  inst install --agent claude --dry-run
+  need "warning: $t is version 0.0.0; it would be replaced by $version"
+  inst install --agent claude
+  need "warning: $t is version 0.0.0; it is replaced by $version"
+  printf '%s\n' edit >> "$t/SKILL.md"
+  inst install --agent claude
+  need "warning: $t has local changes; they are replaced"
+  lack_re 'older version'
+}
