@@ -396,6 +396,7 @@ do_agent() {
   da_home=$(agent_home "$da_agent")
   da_sd="$da_home/skills"
   da_detected=0
+  da_create_announced=0
   [ -d "$da_home" ] && da_detected=1
   for da_skill in $SKILLS; do
     da_t="$da_sd/$da_skill"
@@ -410,7 +411,10 @@ do_agent() {
       fi
     elif [ "$CMD" = install ]; then
       # Only the skills folder is created; the agent folder already exists.
-      act "create $da_sd"
+      if [ "$da_create_announced" -eq 0 ]; then
+        act "create $da_sd"
+        da_create_announced=1
+      fi
       if [ "$DRY" -eq 0 ]; then
         mkdir -- "$da_sd" || die "cannot create $da_sd"
       fi

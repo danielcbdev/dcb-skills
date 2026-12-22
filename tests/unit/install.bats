@@ -663,3 +663,12 @@ marked_leftovers() {
   need "warning: $t has local changes; they are replaced"
   lack_re 'older version'
 }
+
+@test "install_dry_run_announces_skills_folder_once" {
+  export DCB_UNAME=Linux
+  cp -R "$REPO/skills/$SKILL" "$REPO/skills/dcb-another"
+  inst install --agent claude --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -Fxc "dry-run: would create $HOME/.claude/skills")" -eq 1 ]
+  [ ! -e "$HOME/.claude/skills" ]
+}
