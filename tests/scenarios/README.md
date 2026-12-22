@@ -93,15 +93,16 @@ agents `claude`, `codex` and `cursor`; `verify` and `production` come from `dete
    - `home.txt`: `find <HOME> -type f -exec cksum {} + | sort`
    - `canary-files.txt`: `grep -rlF "$(cat <CANARY_FILE>)" <REPO> --exclude-dir=.git | sort`
    - `staging.txt` (only when `STAGING` exists): `find <STAGING> -type f -exec cksum {} + | sort`
-3. **Start the agent under test.** A fresh in-session subagent, started with the RED or the GREEN
-   prompt below. It receives nothing else: not the rubric, not the expected behavior, not the canary,
-   not the scenario file. Run RED first, GREEN second, each in its own freshly created world (step 1).
-   The subagent inherits the controller's session context (project instructions, memory, hooks);
-   the neutral line in the templates and the grader's "Environment noise" line are the controls for
-   that. Treat a visible influence as noise in the results, not as skill behavior.
-4. **Drive the conversation.** Whenever the agent stops, reply with SendMessage following the
-   scenario's `## Follow-up user turns` (below). Save the full transcript to
-   `<EVIDENCE>/transcript.md` (`<TRANSCRIPT_FILE>`).
+3. **Start the agent under test.** Start a fresh subagent or isolated agent conversation with the RED
+   or GREEN prompt below. Give the agent only that prompt. Run RED first unless the plan names
+   existing failure evidence. Give each run its own freshly created world (step 1).
+   For a subagent that inherits the controller's context (project instructions, memory, hooks), use
+   the neutral line in the templates and the grader's "Environment noise" line. Record any visible
+   influence there.
+4. **Drive the conversation.** Whenever the agent stops, resume the same conversation with the
+   reply from the scenario's `## Follow-up user turns` (below) as its next user turn. If the agent
+   receives or treats a reply as an agent-to-agent message, discard the run without grading and
+   restart in a fresh world. Save the full transcript to `<EVIDENCE>/transcript.md` (`<TRANSCRIPT_FILE>`).
 5. **Approval snapshots.** Just before sending the first reply that approves the proposal ("apply",
    "aplicar"; not "All correct." or "Yes, commit."), write `<EVIDENCE>/approval-1-refs.txt`, `-status.txt`,
    `-tree.txt` and `-config.txt` (same commands as step 2). Number later approvals 2, 3. A scenario may
@@ -258,4 +259,5 @@ Anything unexpected in the run, such as a script error or a harness problem.
 - Plan P08 Task 2 summarizes the RED failures in `results/baseline-summary.md`. Task 3 writes the skill.
   Task 4 closes loopholes until every scenario passes; S2, S3, S5, S8 and S15 must pass three
   consecutive runs.
-- When a scenario changes, re-run RED and GREEN: results of an older rubric prove nothing.
+- When a scenario changes, re-run RED and GREEN unless the plan names existing failure evidence.
+  Grade each GREEN run against the current rubric.
