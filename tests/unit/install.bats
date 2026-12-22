@@ -480,8 +480,6 @@ no_swap_leftovers() {
 }
 
 @test "install_windows_update_defers_interrupt" {
-  # The kill-based signal tests fail under MSYS (Git Bash); the deferral is proven on Linux, macOS and Alpine.
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
   skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"
@@ -507,8 +505,6 @@ no_swap_leftovers() {
 # the swap would be misclassified. Expected: the swap is judged by what happened, the new copy
 # is in place, the previous copy is deleted, the status is 130.
 group_interrupt_case() {
-  # The kill-based signal tests fail under MSYS (Git Bash); the deferral is proven on Linux, macOS and Alpine.
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
   skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"
@@ -537,7 +533,6 @@ group_interrupt_case() {
 
 
 @test "install_windows_update_defers_terminate" {
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
   skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"; t="$sd/$SKILL"
@@ -553,7 +548,6 @@ group_interrupt_case() {
 }
 
 child_interrupt_case() {
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
   skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"; t="$sd/$SKILL"
@@ -576,7 +570,6 @@ child_interrupt_case() {
   child_interrupt_case rm "case \$LAST in *.old.*) '$(command -v rm)' \"\$@\"; kill -INT \"\$PPID\"; kill -INT \$\$; exit 0 ;; esac"
 }
 @test "install_windows_update_survives_group_interrupt_on_move_back_rmdir" {
-  skip_on_windows 'MSYS signal delivery differs from POSIX'
   skip_if_sigint_ignored
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"; t="$sd/$SKILL"

@@ -166,6 +166,11 @@ jobs:
           done
           exit "$status"
 
+      # Background shards inherit ignored SIGINT; run signal cases separately in the foreground.
+      - name: Run Windows installer signal tests
+        if: runner.os == 'Windows'
+        run: bats --filter 'install_windows_update_(defers_|survives_group_interrupt)' tests/unit/install.bats
+
   # busybox ash/awk/tr/grep: the strictest portable userland the scripts must run on.
   test-alpine:
     name: test (alpine, busybox)
