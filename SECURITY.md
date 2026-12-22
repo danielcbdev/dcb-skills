@@ -33,4 +33,4 @@ From [docs/specs/07-security.md](docs/specs/07-security.md), "Out of reach":
 - The skill does not protect against a user who decides to loosen the policy. It requires explicit confirmation and records it, but obeys.
 - Secret detection does not cover every secret format. The patterns are a net, not a guarantee.
 
-Generated files make no technical guarantee beyond what the final report states, including its list of gaps per agent.
+Generated files guarantee only the controls listed in part 2 of the final report. Every gap listed in part 3 is unprotected.
