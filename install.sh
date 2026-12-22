@@ -86,7 +86,7 @@ HAD_REFUSAL=0
 STAGE=
 cleanup() {
   if [ -n "${STAGE:-}" ]; then
-    rm -rf -- "$STAGE"
+    shielded rm -rf -- "$STAGE"
     STAGE=
   fi
 }
@@ -102,13 +102,11 @@ defer_signals() {
   trap 'PENDING_SIG=130' INT
   trap 'PENDING_SIG=143' TERM
 }
-# swap_mv <from> <to>: a rename that ignores INT and TERM. A terminal Ctrl-C reaches the whole
-# foreground process group, so without this the mv child could die just after its rename and
-# be mistaken for a failed one. Ignored signals stay ignored across exec.
-swap_mv() {
+# shielded <command> [args...]: children ignore signals during the swap window.
+shielded() {
   (
     trap '' INT TERM
-    exec mv -- "$1" "$2"
+    exec "$@"
   )
 }
 resume_signals() {
@@ -261,7 +259,7 @@ place() {
     if [ "$DRY" -eq 0 ]; then
       # Stage next to the target (same filesystem), swap by rename, delete the old copy last:
       # a failure never leaves the user without the previous working copy.
-      if ! STAGE=$(mktemp -d "$pl_t.new.XXXXXX" 2> /dev/null); then
+      if ! STAGE=$(shielded mktemp -d "$pl_t.new.XXXXXX" 2> /dev/null); then
         STAGE=
         row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
         return 0
@@ -276,26 +274,32 @@ place() {
       defer_signals
       pl_old=
       if [ "$KIND" != absent ]; then
-        if ! pl_old=$(mktemp -d "$pl_t.old.XXXXXX" 2> /dev/null); then
+        if ! shielded mktemp -d "$pl_t.old.XXXXXX" >> "$STAGE/$MARKER" 2> /dev/null; then
           pl_old=
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy failed'
           resume_signals
           return 0
         fi
-        if ! swap_mv "$pl_t" "$pl_old/prev" 2> /dev/null; then
-          rmdir "$pl_old" 2> /dev/null || true
+        {
+          IFS= read -r pl_source
+          IFS= read -r pl_version
+          IFS= read -r pl_old || pl_old=
+        } < "$STAGE/$MARKER"
+        printf '%s\n%s\n' "$pl_source" "$pl_version" > "$STAGE/$MARKER"
+        if ! shielded mv -- "$pl_t" "$pl_old/prev" 2> /dev/null; then
+          shielded rmdir "$pl_old" 2> /dev/null || true
           cleanup
           row "$pl_agent" "$pl_skill" refused "$pl_t" 'copy in use; close the agent and retry'
           resume_signals
           return 0
         fi
       fi
-      if ! swap_mv "$STAGE" "$pl_t" 2> /dev/null; then
+      if ! shielded mv -- "$STAGE" "$pl_t" 2> /dev/null; then
         if [ -n "$pl_old" ]; then
           # Never move into an existing folder (that would nest the previous copy inside it).
-          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && swap_mv "$pl_old/prev" "$pl_t" 2> /dev/null; then
-            rmdir "$pl_old" 2> /dev/null || true
+          if [ ! -e "$pl_t" ] && [ ! -L "$pl_t" ] && shielded mv -- "$pl_old/prev" "$pl_t" 2> /dev/null; then
+            shielded rmdir "$pl_old" 2> /dev/null || true
           else
             printf 'warning: the previous copy is kept in %s/prev; move it back to %s by hand\n' "$pl_old" "$pl_t"
           fi
@@ -306,7 +310,7 @@ place() {
         return 0
       fi
       STAGE=
-      if [ -n "$pl_old" ] && ! rm -rf -- "$pl_old" 2> /dev/null; then
+      if [ -n "$pl_old" ] && ! shielded rm -rf -- "$pl_old" 2> /dev/null; then
         printf 'warning: could not delete the previous copy; remove it manually: %s\n' "$pl_old"
       fi
       row "$pl_agent" "$pl_skill" "$pl_state" "$pl_t"
