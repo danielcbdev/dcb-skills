@@ -2,7 +2,7 @@
 name: dcb-ai-setup
 description: Use when a user wants to set up, migrate or refresh project AI agent rules, Claude Code, Codex or Cursor safeguards, or a shared AI policy in a Git repository.
 metadata:
-  version: 1.1.0
+  version: 1.2.0-dev
 ---
 
 # dcb-ai-setup
