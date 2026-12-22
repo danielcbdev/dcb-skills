@@ -487,3 +487,36 @@ check_utf8_json() {
   grep -q -F 'core.fsmonitor=false' "$HOOK"
   grep -q -F 'safe.bareRepository=explicit' "$HOOK"
 }
+
+# Snapshot names and contents, including Git internals, outside the observed directories.
+session_start_snapshot() {
+  find "$REPO" "$HOME" "$TMPDIR" -print | LC_ALL=C sort > "$1.names"
+  find "$REPO" "$HOME" "$TMPDIR" -type f -print | LC_ALL=C sort | while IFS= read -r file; do
+    cksum "$file" || return 1
+  done > "$1.checksums"
+}
+
+@test "session_start_writes_nothing" {
+  local before="$BATS_TEST_TMPDIR/before" after="$BATS_TEST_TMPDIR/after" dir mode
+  make_repo empty
+  seed_docs
+  mkdir -p "$REPO/subfolder" "$BATS_TEST_TMPDIR/hook temp"
+  TMPDIR="$BATS_TEST_TMPDIR/hook temp"
+  export TMPDIR
+  session_start_snapshot "$before"
+  for dir in "$REPO" "$REPO/subfolder"; do
+    cd "$dir"
+    for mode in plain json; do
+      if [ "$mode" = json ]; then
+        run "$DCB_SH" "$HOOK" --json
+      else
+        run "$DCB_SH" "$HOOK"
+      fi
+      [ "$status" -eq 0 ]
+    done
+  done
+  session_start_snapshot "$after"
+  cmp "$before.names" "$after.names"
+  cmp "$before.checksums" "$after.checksums"
+  [ -z "$(find "$TMPDIR" -mindepth 1 -print)" ]
+}
