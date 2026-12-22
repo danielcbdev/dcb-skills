@@ -603,7 +603,7 @@ marked_leftovers() {
 @test "install_keeps_unmarked_swap_leftovers" {
   export DCB_UNAME=MINGW64_NT-10.0
   sd="$HOME/.claude/skills"
-  mkdir -p "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.old.Qr90St" "$sd/$SKILL.old.notes"
+  mkdir -p "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.old.Qr90St" "$sd/$SKILL.old.notes" "$sd/$SKILL.old.notes.Ab12Cd" "$sd/$SKILL.new.notes.Ab12Cd"
   touch "$sd/$SKILL.old.Qr90St/notes.txt"
   ln -s "$sd/$SKILL.new.Mn78Op" "$sd/$SKILL.new.Uv12Wx" || skip 'symlinks are not available'
   [ -L "$sd/$SKILL.new.Uv12Wx" ] || skip 'symlinks are not available'
@@ -613,6 +613,8 @@ marked_leftovers() {
     [ -e "$sd/$SKILL.$suffix" ]; need "warning: $sd/$SKILL.$suffix looks like an interrupted update but is not ours; delete it by hand"
   done
   [ -d "$sd/$SKILL.old.notes" ]
+  [ -d "$sd/$SKILL.old.notes.Ab12Cd" ]
+  [ -d "$sd/$SKILL.new.notes.Ab12Cd" ]
   if printf '%s\n' "$output" | grep -F "$sd/$SKILL.old.notes"; then return 1; fi
 }
 @test "install_dry_run_reports_leftovers_without_removing" {

@@ -336,7 +336,10 @@ sweep_leftovers() {
   set +f
   for sw_path in "$sw_sd/$sw_skill".new.* "$sw_sd/$sw_skill".old.*; do
     [ -e "$sw_path" ] || [ -L "$sw_path" ] || continue
-    sw_suffix=${sw_path##*.}
+    case $sw_path in
+      "$sw_sd/$sw_skill".new.*) sw_suffix=${sw_path#"$sw_sd/$sw_skill".new.} ;;
+      *) sw_suffix=${sw_path#"$sw_sd/$sw_skill".old.} ;;
+    esac
     case $sw_suffix in
       [A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]) ;;
       *) continue ;;
