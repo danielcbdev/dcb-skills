@@ -105,7 +105,7 @@ Files the user had staged stay staged and out of the commit. Git hooks run; a ho
 
 In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status with any known failure, what was left out, the next step, and that nothing was pushed. For a unit awaiting approval it says that the unit still is, and that the commit is not an approval. When the user asked for everything, it names the committed files that the session did not change. After it the agent stops working. When something was left out, the last line asks what to do with it.
 
-The question on a unit awaiting approval (§4.3) has a fixed format too, because the yes covers only what the user could read: the commit subject, the files, the new "Done" items, the next step, the verification status, and the panel rows of other units that the same commit corrects.
+The question on a unit awaiting approval (§4.3) has a fixed format too, because the yes covers only what the user could read: the commit subject, the files, the new "Done" items, the next step, the new session log row with the verification status, and the panel rows of other units that the same commit corrects.
 
 When the tree is clean, the record is current and the conversation adds nothing to it, nothing is written: one line says so, with the next step. A stale row of another unit does not change this: `dcb-resume` corrects it at the next session start.
 

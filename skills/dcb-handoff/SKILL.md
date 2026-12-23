@@ -108,12 +108,12 @@ Files: <session files>, plus the work record in docs/ai/
 Panel rows of other units: <other branch> <panel_state> → <state> | none
 Done: <each new item>
 Next step: <first line of the next step to record>
-Verification: <passed | failed: what | not run in this session>
+Session log: <what this session did, not the earlier commits>; verify: <passed | failed: what | not run> | <where it stopped>
 Left out: <path>, <path> (not changed in this session)
 Commit this on <branch>, which stays awaiting approval?
 ```
 
-`Panel rows of other units` comes from the scan: each `unit.<i>` with `current=no` whose `panel_state` differs from `state` (`in_panel=no`: "added as <state>"; `state=abandoned`: "removed"). `Left out` is as in the report, and is the only line that may be missing.
+`Panel rows of other units` comes from the scan: each `unit.<i>` with `current=no` whose `panel_state` differs from `state` (`in_panel=no`: "added as <state>"; `state=abandoned`: "removed"). `Left out` is as in the report, and is the only line that may be missing. The record gets these texts as shown, translated only when the project's language is another one.
 
 ### Nothing to hand off
 
