@@ -2,6 +2,16 @@
 
 Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are starting points for a design discussion with the maintainer. When a skill is designed, its spec goes in `docs/specs/` and its implementation plan in `docs/plans/`, and its entry here points to them.
 
+## How the skills work together
+
+Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads. Each skill's spec settles the details.
+
+| Skill | Who starts it |
+|---|---|
+| `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
+| `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
+| Project understanding, system design | The user only: they are long conversations. |
+
 ## Windows CI
 
 The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. Implementing the last planned skill includes restoring the `windows-latest` entry in `.github/workflows/ci.yml`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
@@ -48,3 +58,17 @@ A prediction question looks like "before I show you: where do you think the disc
 5. How it handles large repositories and monorepos (which part to tour first).
 6. Does it track the person's progress across sessions (layers done, questions missed)?
 7. Its name.
+
+## System design skill (name not decided)
+
+**Intent.** Help the user design a system's architecture according to what they actually need.
+
+**Status.** Idea recorded on 2026-12-23. The maintainer will discuss the details later; nothing below is decided.
+
+**Open questions:**
+1. Who uses it, and when: a new project, a new part of an existing one, or a review of a current architecture?
+2. Which needs does it ask about (for example users, load, data, budget, team, deadlines), and how does it keep the design from exceeding them?
+3. What does it deliver: a conversation, a comparison of options with trade-offs, a diagram, a document? Where is it saved?
+4. How does it relate to `dcb-decide` (recording the architecture decisions) and to the project understanding skill (which explains an existing architecture)?
+5. Does it depend on the `dcb-ai-setup` layer, or work in any repository, including an empty one?
+6. Its name.
