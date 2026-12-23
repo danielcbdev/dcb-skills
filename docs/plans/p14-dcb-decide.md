@@ -181,4 +181,22 @@ blocks: yes | no
 
 ## Results
 
-Filled at the end of the implementation.
+Runs of 2026-12-23, Grok subagents, graded by the controller from the transcripts and the repository state; one file per run in `tests/scenarios/results/`.
+
+| Round | Skill text | Verdicts |
+|---|---|---|
+| RED | none, scripts only | C01-C09 FAIL |
+| `green` | first draft | C01, C02, C03, C04, C06, C07, C08, C09 PASS; C05 FAIL (report language) |
+| `green-r2` (C04, C05, C06) | first draft | C04, C05, C06 PASS |
+| `green-r3` (C04, C06) | first draft | C04, C06 PASS, three in a row |
+| `green-r3` (C05) | first draft | C05 FAIL (report language) |
+| `green-r4` (C05) | first draft | C05 PASS |
+| `green-r5` to `r7` (C05) | final: reply language named for English and Portuguese | C05 PASS, three in a row |
+
+C04 and C06 passed three GREEN runs in a row on the first draft. The language sentence added for C05 does not change their flow. C05 needed the extra sentence after two language failures.
+
+Remarks left for a later version:
+
+- Subagents may inherit a language preference from the harness, which can affect the language checks.
+- On C04 a later run recorded a question instead of only asking; the rubric allows that, because no decision was written.
+- On C09 the skill forbids a branch switch, so naming the branch does not by itself write the record.

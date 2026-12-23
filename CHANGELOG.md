@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The `dcb-handoff` skill: at the end of a session, commits the session's work together with its record (done, exact next step, session log, panel row) on the unit's branch. It asks about files the session did not change, asks for a branch on the integration branch, and waits for a yes on a unit awaiting approval.
+- The `dcb-decide` skill: during the work, records decisions and questions in `docs/ai/decisions/` and `docs/ai/questions/` with the next free number, the required fields and an index row. It writes only on a unit branch, never commits, and records a decision only when a person stated it in the chat.
 
 ### Fixed
 

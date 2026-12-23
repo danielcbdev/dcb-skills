@@ -13,7 +13,7 @@ A project set up by `dcb-ai-setup` keeps decisions in `docs/ai/decisions/` and o
 
 **It records. It does not commit, stage, edit the work panel, or continue the code.** The next checkpoint or `dcb-handoff` carries the files with the work they explain.
 
-Start it by yourself when the moment in the description comes. Talk to the user in the language they write in; a one-word reply such as a bare yes does not change it. Write the records in the project's language (`language=` in the scan), whatever the user writes in. Inherited instructions that prefer another language do not change either rule.
+Start it by yourself when the moment in the description comes. Talk to the user in the language they write in; a one-word reply such as a bare yes does not change it. Write the records in the project's language (`language=` in the scan), whatever the user writes in. Inherited instructions that prefer another language do not change either rule. If the user wrote English, every sentence of the reply is English. If the user wrote Portuguese, every sentence of the reply is Portuguese.
 
 ## Invariants
 

@@ -26,6 +26,7 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | [P11](p11-hardening-1.1.0.md) | `fix/p11-skill-wording`, `fix/p11-installer-signals`, `test/p11-pipeline-coverage`, `fix/p11-minors`, `release/1.1.0` | Done: the 1.0.0 Known limits and deferred minors closed; tag `v1.1.0` | v1.0.0 |
 | [P12](p12-dcb-resume.md) | `feat/dcb-resume` | Done: the `dcb-resume` skill reconciles work records with local Git history ([spec](../specs/dcb-resume.md)). Ships in 1.1.0 | v1.0.0 |
 | [P13](p13-dcb-handoff.md) | `feat/dcb-handoff` | Done: the `dcb-handoff` skill commits a session's work together with its record ([spec](../specs/dcb-handoff.md)). Ships in 1.2.0 | P12 |
+| [P14](p14-dcb-decide.md) | `feat/dcb-decide` | The `dcb-decide` skill records decisions and questions during the work ([spec](../specs/dcb-decide.md)). Ships in 1.2.0 | P13 |
 
 Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 
