@@ -66,8 +66,10 @@ jobs:
             sh: bash
           - os: macos-latest
             sh: sh
-          - os: windows-latest
-            sh: bash
+          # Paused by the maintainer on 2026-12-23 (about 47 minutes per run). Restore these two
+          # lines when the last planned skill is implemented; the Windows steps below are kept.
+          # - os: windows-latest
+          #   sh: bash
     env:
       DCB_SH: ${{ matrix.sh }}
     steps:

@@ -32,7 +32,7 @@ Implementation status and further skill proposals: [planned-skills.md](planned-s
 
 1. `git switch develop && git pull --ff-only && git switch -c <branch>`.
 2. Execute tasks in order, TDD: failing test → minimal implementation → passing test → commit (Conventional Commits; scope = script or area, e.g. `feat(policy): …`).
-3. At the end: `make test` green locally; push the branch; CI green on the 3 OSes.
+3. At the end: `make test` green locally; push the branch; CI green on every active job (Windows is paused, see [planned-skills.md](planned-skills.md)).
 4. Security review of the diff against T1–T17 (spec 07), recorded in the merge message.
 5. Stop and ask the maintainer for approval. After "approved": `git switch develop && git merge --no-ff <branch> -m "merge: <plan> · <topic>"` and push `develop`.
 
