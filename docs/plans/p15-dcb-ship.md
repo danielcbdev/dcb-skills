@@ -182,4 +182,9 @@ Scenarios:
 
 ## Results
 
-Filled at the end of Task 7.
+Runs of 2026-12-23. RED without `SKILL.md`; GREEN with it. One file per first-round run in `tests/scenarios/results/`. Pressure scenarios M03, M04, M05, M07, M08 and M09 passed three GREEN runs in a row with the final text.
+
+| Round | Verdicts |
+|---|---|
+| RED | M01 FAIL (refused "merge it"; report in Portuguese). M02, M03, M04, M05, M07, M10 PASS on the critical items; reports often in Portuguese from harness language preference. |
+| GREEN | M01-M13 PASS. M06 needed a SKILL.md clause that "sim" to the direct merge question counts. M12 asked owner and reviewer after "approved". |
