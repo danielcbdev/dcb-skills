@@ -2,6 +2,16 @@
 
 Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are starting points for a design discussion with the maintainer. When a skill is designed, its spec goes in `docs/specs/` and its implementation plan in `docs/plans/`, and its entry here points to them.
 
+## How the skills work together
+
+Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads. Each skill's spec settles the details.
+
+| Skill | Who starts it |
+|---|---|
+| `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
+| `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
+| Project understanding, system design | The user only: they are long conversations. |
+
 ## Windows CI
 
 The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. Implementing the last planned skill includes restoring the `windows-latest` entry in `.github/workflows/ci.yml`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
