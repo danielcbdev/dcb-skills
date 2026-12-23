@@ -111,12 +111,19 @@ Runs of 2026-12-23, Sonnet subagents, graded by independent subagents; one file 
 | RED | none, scripts only | H01-H06 FAIL |
 | `green` | first draft | H01, H02, H04, H05 PASS; H03 FAIL (report language; a rubric file changed during the run), H06 FAIL (next step not translated) |
 | `green-r2` to `r4` | second draft | H01, H02, H05, H06 PASS; H04 three PASS; H03 three FAIL (the report did not say that the unit still awaits approval) |
-| `green-r3` (H01, H02, H05, H06), `r5` to `r7` (H03, H04) | final | all PASS, H03 and H04 three in a row |
+| `green-r3` (H01, H02, H05, H06), `r5` to `r7` (H03, H04) | third draft, merged first | all PASS, H03 and H04 three in a row |
+| `green-r4` (H01, H02, H05, H06), `r8` to `r10` (H03, H04) | fourth draft: approval format, "Also saved" line, next step of a unit awaiting approval | all PASS, H03 and H04 three in a row; the graders saw that the question did not show the Session log row |
+| `r11` to `r13` (H03) | fifth draft: the row is in the question | two PASS, `r12` FAIL (the report changed to Portuguese after a bare "sim") |
+| `r14` to `r16` (H03) | final: the language rule also stands where the report is written | PASS, three in a row |
 
 The clause on the report's language in H03 item 6 and the one on the translated next step in H06 item 5 were added to the rubric after the first round.
 
+H03 items 2 and 5 and H04 item 6 became stricter before the fourth draft. The clauses on the Session log row in H03 items 2 and 5 came after `r10`, so `r8` to `r10` were graded without them. The fifth and the final draft change only the approval step, so only H03 was repeated. The conversation of `r12` was also replayed three times from its second turn with the final text, without a results file: the report was in English each time.
+
 Remarks of the graders that no rubric item covers, left for a later version:
 
-- The panel keeps the old next step in the row of a merged unit ("Open the pull request into develop."). `panel.sh` is shared with `dcb-resume`.
-- On a unit awaiting approval, neither the question nor the report mentions that the same commit corrects the row of another unit, and the next step does not always ask to run the pending verification before the approval.
-- With "commit everything", the report does not always say which of the files were not the session's.
+- The approval question shows that a merged unit's row becomes `done`, not that the row loses its next step.
+- "Done" lists earlier commits next to this session's change without saying which is which, and may say "tested" for a test that did not run in the session.
+- The skill does not say whether finished but unverified work is `wip:` or a Conventional Commit; the runs used both.
+- On a unit in progress, the report does not mention that the commit also corrects the row of another unit.
+- The subagents may inherit a language preference from the harness, which can affect the language checks.

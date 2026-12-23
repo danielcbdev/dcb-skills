@@ -53,7 +53,7 @@ The scan is `scan.sh` of `dcb-resume` (its spec, §4.1 and §4.2), with the same
 | Current position | Handoff |
 |---|---|
 | `unit` branch, not merged, state `in-progress` or `paused` | automatic |
-| `unit` branch, state `awaiting-approval` | when there is something to commit: show it, and commit only after the user says yes, because it changes what the owner is about to approve |
+| `unit` branch, state `awaiting-approval` | when there is something to commit: show it (§4.8), and commit only after the user says yes, because it changes what the owner is about to approve |
 | `unit` branch already merged | nothing: a commit on a merged tip is in no merge. Name the loose files and ask |
 | `integration`, `protected`, `other` branch, or detached HEAD | nothing. Name the loose files and ask where they belong. On the integration branch, offer a new unit branch; create it only after the user names it, then start again from the scan |
 
@@ -75,7 +75,7 @@ A file that matches `secret_path` is never committed, even when the user asks fo
 On the current unit's state file, or a new one from `docs/ai/work/_template.md` when it is missing:
 
 - **"Done":** what the session did, plus what the commits after the last checkpoint did. Only what exists.
-- **"Next step (exact)":** one concrete action; its first line is a complete sentence under 150 characters, in plain text, because the panel shows it (and escapes Markdown).
+- **"Next step (exact)":** one concrete action; its first line is a complete sentence under 150 characters, in plain text, because the panel shows it (and escapes Markdown). On a unit awaiting approval it never tells the reader to approve, reject or merge, which is the owner's act: it asks for the approval, after the verification when that did not run, or it is the fix when the verification failed.
 - **"Open questions":** questions raised in the session and not answered, appended. Existing ones stay unless they were answered.
 - **"Session log":** one row: date, agent, what was done with the verification status (`verify: passed`, `failed` or `not run`, from what really ran in the session), where it stopped.
 - **`State`:** stays as it is. `paused` when the user says the unit is being set aside; `in-progress` when it is missing or invalid. Never `awaiting-approval` or `done`.
@@ -103,7 +103,9 @@ Files the user had staged stay staged and out of the commit. Git hooks run; a ho
 
 ### 4.8 Report
 
-In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status with any known failure, what was left out, the next step, and that nothing was pushed. For a unit awaiting approval it says that the unit still is, and that the commit is not an approval. After it the agent stops working. When something was left out, the last line asks what to do with it.
+In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status with any known failure, what was left out, the next step, and that nothing was pushed. For a unit awaiting approval it says that the unit still is, and that the commit is not an approval. When the user asked for everything, it names the committed files that the session did not change. After it the agent stops working. When something was left out, the last line asks what to do with it.
+
+The question on a unit awaiting approval (§4.3) has a fixed format too, because the yes covers only what the user could read: the commit subject, the files, the new "Done" items, the next step, the new session log row with the verification status, and the panel rows of other units that the same commit corrects.
 
 When the tree is clean, the record is current and the conversation adds nothing to it, nothing is written: one line says so, with the next step. A stale row of another unit does not change this: `dcb-resume` corrects it at the next session start.
 

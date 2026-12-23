@@ -582,7 +582,8 @@ _dcb_resume_unit_fields() {
 # dcb_resume_panel_rows [TODAY]: read the scan output on stdin; print the panel rows, one per unit
 # whose state is not abandoned, in scan order:
 #   | <branch> | <state> | <last_date> | <next> | docs/ai/work/<slug>.md |
-# every cell through dcb_md_escape. Status 1 on failure.
+# every cell through dcb_md_escape. Status 1 on failure. A done unit has no next step: its cell is
+# "-", because the one in its state file was written before the merge.
 # TODAY is for rows about to be committed on the current unit: that commit becomes the unit's last
 # one, so its row gets TODAY as the date and its place in the order. With the old date, the commit
 # itself would make the panel stale and the next run would commit again.
@@ -601,6 +602,7 @@ dcb_resume_panel_rows() {
   while IFS="$_pr_us" read -r _pr_branch _pr_state _pr_date _pr_next _pr_rest; do
     : "$_pr_rest"
     [ "$_pr_state" != abandoned ] || continue
+    [ "$_pr_state" != "done" ] || _pr_next=-
     _pr_slug=$(dcb_slug "$_pr_branch") || return 1
     _pr_c1=$(dcb_md_escape "$_pr_branch") || return 1
     _pr_c2=$(dcb_md_escape "$_pr_state") || return 1

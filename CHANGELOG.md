@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Accept `core.quotePath` as inherited command-scope Git configuration, as seen in a Claude Code session; `branch.sh` and `commit.sh` refused it and stopped the setup. Any other refused key is now named in the error, without its value, and both skills forbid listing the environment even when filtered.
 - `dcb-resume` no longer commits twice: the row of the current unit now carries the date of the reconciliation commit, so a second run with nothing new finds the panel already correct.
+- The panel row of a merged unit shows `-` instead of the next step written before the merge. An existing panel is corrected by the next reconciliation or handoff that commits.
 
 ## [1.1.0] - 2026-12-22
 
