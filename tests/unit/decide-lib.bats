@@ -14,7 +14,7 @@ load ../helpers/decide
     cmp "$DECIDE_DIR/scripts/$f" "$SKILL_DIR/scripts/$f" || return 1
   done
   [ "$(cd "$DECIDE_DIR/scripts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" = \
-    "$(printf '%s\n' $setup_files scan.sh lib/decide.sh | LC_ALL=C sort)" ]
+    "$(printf '%s\n' $setup_files scan.sh record.sh lib/decide.sh | LC_ALL=C sort)" ]
 }
 
 @test "decide_repo_helper_builds_layer" {
