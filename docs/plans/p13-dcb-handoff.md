@@ -55,7 +55,7 @@
 **Interfaces:**
 - Consumes: `dcb_resume_scan`, `_dcb_resume_unit_fields`, `dcb_resume_panel_rows [TODAY]`, `dcb_resume_panel_write FILE ROWS TODAY AGENT`, `_dcb_resume_blob`, `_dcb_resume_blob_text`, `_dcb_resume_parse` (`lib/resume.sh`); `dcb_is_secret_path`, `dcb_effective_read_exceptions` (`lib/secret-paths.sh`).
 - Produces: `commit.sh ROOT --message MESSAGE [--approved] [-- FILE...]`
-  - MESSAGE: one line, 1–200 bytes, no control bytes (else exit 2).
+  - MESSAGE: a subject of 1–200 bytes; after a blank line, a body or trailers; at most 1000 bytes, no control bytes but line feeds (else exit 2).
   - FILE: canonical path relative to ROOT: a regular file, or a tracked file that no longer exists.
   - Stdout: `commit=nothing` | `commit=done` + `sha=` + `files=<paths in the commit>` | `commit=failed` | `commit=refused` + `reason=` (+ `path=` for a file).
   - Reasons: `role`, `merged`, `state`, `awaiting-approval`, `no-state-file`, `unsafe-path`, `secret-path`, `ignored-path`, `unmerged`, `stale-record`, `stale-panel`, `changed-head`.

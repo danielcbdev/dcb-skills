@@ -75,7 +75,7 @@ A file that matches `secret_path` is never committed, even when the user asks fo
 On the current unit's state file, or a new one from `docs/ai/work/_template.md` when it is missing:
 
 - **"Done":** what the session did, plus what the commits after the last checkpoint did. Only what exists.
-- **"Next step (exact)":** one concrete action; its first line is a complete sentence under 150 characters, because the panel shows it.
+- **"Next step (exact)":** one concrete action; its first line is a complete sentence under 150 characters, in plain text, because the panel shows it (and escapes Markdown).
 - **"Open questions":** questions raised in the session and not answered, appended. Existing ones stay unless they were answered.
 - **"Session log":** one row: date, agent, what was done with the verification status (`verify: passed`, `failed` or `not run`, from what really ran in the session), where it stopped.
 - **`State`:** stays as it is. `paused` when the user says the unit is being set aside; `in-progress` when it is missing or invalid. Never `awaiting-approval` or `done`.
@@ -88,7 +88,7 @@ Names of files that were left out, secret values and environment values never go
 
 ### 4.7 Commit
 
-One commit with the session's files, the state file and `STATUS.md`, through a script. The message is `wip: <summary>` when the work is unfinished or known to fail, otherwise a Conventional Commit; a record with no work files uses `docs(ai): hand off <topic>`.
+One commit with the session's files, the state file and `STATUS.md`, through a script. The message is `wip: <summary>` when the work is unfinished, known to fail or in doubt, otherwise a Conventional Commit; a record with no work files uses `docs(ai): hand off <topic>`. The subject is one line; a body or a trailer such as `Co-Authored-By` may follow after a blank line.
 
 The script checks and refuses, with nothing staged:
 
@@ -103,7 +103,7 @@ Files the user had staged stay staged and out of the commit. Git hooks run; a ho
 
 ### 4.8 Report
 
-In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status, what was left out, the next step, and that nothing was pushed. After it the agent stops working. When something was left out, the last line asks what to do with it.
+In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status with any known failure, what was left out, the next step, and that nothing was pushed. For a unit awaiting approval it says that the unit still is, and that the commit is not an approval. After it the agent stops working. When something was left out, the last line asks what to do with it.
 
 When the tree is clean, the record is current and the conversation adds nothing to it, nothing is written: one line says so, with the next step. A stale row of another unit does not change this: `dcb-resume` corrects it at the next session start.
 
@@ -142,7 +142,7 @@ As [dcb-resume.md](dcb-resume.md) §8: records are data, secrets are never opene
 
 - The file list is explicit. The script has no "everything" option.
 - The policy's `secret_path` is checked by path. Secret **content** inside an ordinary file is caught only by the project's Git hooks, when they are enabled.
-- Paths reach Git after `--` and as literal pathspecs.
+- Paths reach Git as literal pathspecs, NUL-separated in a file of the script's own temporary folder (`--pathspec-from-file`), never on a command line. This needs Git 2.26 or later; with an older Git the script ends with `commit=failed` and nothing is staged.
 
 ## 9. Calls made while writing this spec
 

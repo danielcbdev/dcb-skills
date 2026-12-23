@@ -18,6 +18,7 @@ Specs 01–08 cover `dcb-ai-setup` and the repository. Each later skill has its 
 | Skill | Document | Content |
 |---|---|---|
 | `dcb-resume` | [dcb-resume.md](dcb-resume.md) | Reconcile the work records with git at session start, report, resume |
+| `dcb-handoff` | [dcb-handoff.md](dcb-handoff.md) | Commit the session's work together with its record at session end |
 
 ## Design decisions (agreed with the maintainer on 2026-12-12)
 

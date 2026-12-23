@@ -1,6 +1,6 @@
 # dcb-skills
 
-Agent skills for setting up Git projects and resuming work across sessions.
+Agent skills for setting up Git projects, and for saving and resuming work across sessions.
 
 ## What it is
 
@@ -97,9 +97,19 @@ It only creates new files, writes `.dcb-new` proposals next to files that alread
 
 Reconciliation ends at the corrected next step. The skill waits for a separate request to start that work. See the [dcb-resume specification](docs/specs/dcb-resume.md) for the reconciliation rules and squash-merge limit.
 
+## End a session with `dcb-handoff`
+
+`dcb-handoff` requires a project set up with `dcb-ai-setup`. At the end of a session it saves the work and its record in one commit on the unit's branch: the files the session changed, what is done, the exact next step, a session log row and the panel row. The next session, yours or another agent's, continues from there.
+
+- In Claude Code, run `/dcb-handoff` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-handoff` skill in the project.
+- The agent may also start it on its own when you say you are stopping.
+
+It commits without asking only what the session itself changed, and asks about any other loose file after saving. On the integration branch it asks for a branch name before writing anything. On a unit awaiting approval it shows what it would record and waits for your yes. It never pushes, merges or runs the project's tests: the record says whether the verification ran. It needs Git 2.26 or later. See the [dcb-handoff specification](docs/specs/dcb-handoff.md).
+
 ## Security model
 
-The following rules apply to `dcb-ai-setup`. See [dcb-resume security](docs/specs/dcb-resume.md#8-security) for the resume skill.
+The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security).
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 
