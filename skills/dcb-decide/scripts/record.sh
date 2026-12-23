@@ -366,9 +366,7 @@ if [ -n "$old_path" ]; then
         if (!header) { header = 1; print raw; next }
         if (!sep) { sep = 1; print raw; next }
         if (index(line, id) > 0) {
-          # Replace the third cell (Status), keep the rest of the line as written except that cell.
-          n = split(line, dummy, "|")
-          # Rebuild from the original line: find the pipes.
+          # Replace the Status cell (third data cell). Keep the other cells as written.
           out = ""
           cell = 0
           buf = ""
@@ -377,14 +375,13 @@ if [ -n "$old_path" ]; then
             c = substr(line, i, 1)
             if (c == "|" && prev != "\\") {
               cell++
-              if (cell == 3) out = out "| " st " "
-              else if (cell == 1) out = out "|"
-              else out = out "|" buf
+              if (cell == 1) out = "|"
+              else if (cell == 4) out = out " " st " |"
+              else out = out buf "|"
               buf = ""
             } else buf = buf c
             prev = c
           }
-          out = out "|"
           if (cr) printf "%s\r\n", out
           else print out
           next

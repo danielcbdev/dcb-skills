@@ -180,6 +180,8 @@ EOF
   grep -q 'superseded by D-0002' "$REPO/docs/ai/decisions/README.md"
   grep -q '\[D-0002\](0002-use-postgres.md)' "$REPO/docs/ai/decisions/README.md"
   grep -qx '# D-0001: SQLite' "$REPO/docs/ai/decisions/0001-sqlite.md"
+  grep -qx '| \[D-0001\](0001-sqlite.md) | SQLite | superseded by D-0002 | 2026-01-10 |' \
+    "$REPO/docs/ai/decisions/README.md"
 }
 
 @test "record_refuses_supersede_of_superseded" {
