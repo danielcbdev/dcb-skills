@@ -97,12 +97,13 @@ points_to_repo() {
 }
 
 @test "install_dry_run_lists_each_skill_for_each_agent" {
-  cp -R "$DCB_REPO_ROOT/skills/dcb-resume" "$DCB_REPO_ROOT/skills/dcb-handoff" "$REPO/skills/"
+  cp -R "$DCB_REPO_ROOT/skills/dcb-resume" "$DCB_REPO_ROOT/skills/dcb-handoff" \
+    "$DCB_REPO_ROOT/skills/dcb-decide" "$REPO/skills/"
   find "$HOME" | sort > "$BATS_TEST_TMPDIR/before"
   inst install --dry-run
   [ "$status" -eq 0 ]
   for agent in claude codex cursor; do
-    for skill in dcb-ai-setup dcb-resume dcb-handoff; do
+    for skill in dcb-ai-setup dcb-resume dcb-handoff dcb-decide; do
       need "$agent $skill installed $HOME/.$agent/skills/$skill"
     done
   done
