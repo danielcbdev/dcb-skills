@@ -420,6 +420,39 @@ HOOK
   [ "$output" = "$(g rev-parse --short HEAD)" ]
 }
 
+@test "wrappers_accept_inherited_quotepath_in_command_scope" {
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false new_branch chore/setup
+  [ "$status" -eq 0 ]
+  [ "$(g symbolic-ref HEAD)" = refs/heads/chore/setup ]
+
+  printf 'setup\n' > "$REPO/setup.txt"
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false new_commit setup.txt
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(g rev-parse --short HEAD)" ]
+}
+
+@test "wrappers_name_the_refused_command_scope_key_without_its_value" {
+  topic
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false \
+    GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=.private-value new_branch chore/other
+  [ "$status" -eq 1 ]
+  contains_output 'inherited command-scope Git configuration: core.hookspath' || return 1
+  [[ "$output" != *private-value* ]] || return 1
+
+  # The middle of a key can be a URL that carries credentials.
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://user:private-token@host.invalid/.insteadOf \
+    GIT_CONFIG_VALUE_0=private-value new_branch chore/other
+  [ "$status" -eq 1 ]
+  contains_output 'inherited command-scope Git configuration: url.*.insteadof' || return 1
+  [[ "$output" != *private* ]] || return 1
+
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=$'private\nkey' GIT_CONFIG_VALUE_0=x new_branch chore/other
+  [ "$status" -eq 1 ]
+  contains_output 'inherited command-scope Git configuration: unrecognized key' || return 1
+  [[ "$output" != *private* ]] || return 1
+  [ -z "$(g branch --list chore/other)" ]
+}
+
 @test "commit_refuses_protected_branch" {
   g switch -q main
   printf 'setup\n' > "$REPO/setup.txt"
