@@ -242,6 +242,20 @@ assert_resume_agrees() {
   assert_refused stale-record "$before"
 }
 
+@test "handoff_refuses_a_commit_with_the_panel_alone" {
+  # dcb-resume would count such a commit as work after the checkpoint.
+  local before
+  start_unit feat/x
+  on_day 2026-01-14
+  resume_unit feat/y
+  git -C "$REPO" checkout -q feat/x
+  panel
+  [ "$(git -C "$REPO" status --porcelain)" = " M docs/ai/STATUS.md" ]
+  before="$(head_sha)"
+  handoff
+  assert_refused stale-record "$before"
+}
+
 @test "handoff_refuses_a_stale_panel" {
   local before
   start_unit feat/x
@@ -369,6 +383,19 @@ old.txt' ''; do
   [ "$(git -C "$REPO" log -1 --format=%B)" = "$MSG" ]
   [ "$(commit_paths)" = "$(with_record src.txt new.txt)" ]
   [ "$(git -C "$REPO" status --porcelain)" = "$(printf '%s\n' ' M old.txt' '?? notes.txt')" ]
+}
+
+@test "handoff_message_with_a_body" {
+  # Agents are often told to end commit messages with a trailer.
+  MSG="$MSG
+
+Co-Authored-By: Agent <agent@example.com>"
+  start_unit feat/x
+  record feat/x
+  handoff
+  assert_done
+  [ "$(git -C "$REPO" log -1 --format=%B)" = "$MSG" ]
+  [ "$(git -C "$REPO" log -1 --format=%s)" = "wip: partial refund" ]
 }
 
 @test "handoff_leaves_resume_nothing_to_correct" {
@@ -579,8 +606,12 @@ EOF
   handoff --all
   [ "$status" -eq 2 ]
   long="$(printf '%0201d' 0)"
-  for MSG in '' ' ' "$long" 'one
-two'; do
+  for MSG in '' ' ' "$long" "one$(printf '\033')[1m" 'one
+two' '
+
+two' "one
+
+$(printf '%01001d' 0)"; do
     handoff
     [ "$status" -eq 2 ]
   done

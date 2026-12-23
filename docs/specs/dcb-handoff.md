@@ -94,7 +94,7 @@ The script checks and refuses, with nothing staged:
 
 - a position that §4.3 does not allow, or an `awaiting-approval` unit (in the working tree or in HEAD) without the user's yes;
 - a `State` other than `in-progress`, `paused` or `awaiting-approval`;
-- a missing state file, or one that did not change although there are files to commit or commits after the last checkpoint (**stale record**);
+- a missing state file, or one that did not change although there is something to commit or there are commits after the last checkpoint (**stale record**). A commit with the panel alone falls here: `dcb-resume` would count it as work after the checkpoint;
 - a panel that differs from the real state (**stale panel**);
 - a path that is not a regular file or the deletion of a tracked one, is outside the repository, goes through a symlink, is ignored by Git or matches `secret_path`;
 - unmerged paths, or a branch that moved during the handoff.
@@ -105,7 +105,7 @@ Files the user had staged stay staged and out of the commit. Git hooks run; a ho
 
 In the user's language, at most 10 lines before the question: the commit, what is in it, the verification status, what was left out, the next step, and that nothing was pushed. After it the agent stops working. When something was left out, the last line asks what to do with it.
 
-When the tree is clean, the record is current and the conversation adds nothing to it, nothing is written: one line says so, with the next step.
+When the tree is clean, the record is current and the conversation adds nothing to it, nothing is written: one line says so, with the next step. A stale row of another unit does not change this: `dcb-resume` corrects it at the next session start.
 
 ## 5. Constraints
 

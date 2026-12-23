@@ -2,7 +2,8 @@
 # Commit the session's files together with the work record of the current unit: docs/ai/STATUS.md
 # and the state file docs/ai/work/<slug>.md. One commit, or a refusal with nothing staged.
 # Usage: commit.sh ROOT --message MESSAGE [--approved] [-- FILE...]
-#   MESSAGE: one line, 1 to 200 bytes, no control bytes.
+#   MESSAGE: a subject of 1 to 200 bytes; after a blank line, more lines may follow (a body or
+#   trailers such as Co-Authored-By). At most 1000 bytes, no control bytes but line feeds.
 #   --approved: the user said yes to committing on a unit that is awaiting approval.
 #   FILE: path relative to ROOT, as Git prints it, of a regular file or of a tracked file that the
 #   session deleted. Only these files are committed: there is no option for "everything".
@@ -104,9 +105,13 @@ while [ "$#" -gt 0 ]; do
     *) usage ;;
   esac
 done
-[ -n "$(printf '%s' "$message" | tr -d ' \t')" ] || usage
-printable "$message" || usage
-[ "$(printf '%s' "$message" | wc -c | tr -d ' ')" -le 200 ] || usage
+nl='
+'
+subject=${message%%"$nl"*}
+[ -n "$(printf '%s' "$subject" | tr -d ' ')" ] || usage
+[ "${#subject}" -le 200 ] && [ "${#message}" -le 1000 ] || usage
+printable "$(printf '%s' "$message" | tr '\n' ' ')" || usage
+case $message in "$subject" | "$subject$nl$nl"*) ;; *) usage ;; esac
 
 today=${DCB_TODAY:-}
 if [ -z "$today" ]; then
@@ -276,13 +281,15 @@ for f do
   work=1
   take "$f"
 done
+if differs "$status_path"; then
+  work=1
+  take "$status_path"
+fi
+# Every handoff commit holds the state file: it is the checkpoint that dcb-resume looks for.
 if differs "$state_path"; then
   take "$state_path"
 elif [ "$work" -eq 1 ] || [ "$(unit_get behind)" != 0 ]; then
   refuse stale-record 'the state file was not updated for this work: write "Done", "Next step (exact)" and the session log first'
-fi
-if differs "$status_path"; then
-  take "$status_path"
 fi
 
 # The panel must match the real state, dated with this commit when there is one.
