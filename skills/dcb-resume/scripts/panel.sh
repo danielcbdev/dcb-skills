@@ -140,9 +140,18 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 tmp=$(dcb_tmpdir) || dcb_die 'panel: cannot create a temporary directory'
 
-printf '%s\n' "$scan" | dcb_resume_panel_rows > "$tmp/rows" || dcb_die 'panel: cannot build the rows'
-rc=0
-dcb_resume_panel_write "$status_md" "$tmp/rows" "$today" "$agent" > "$tmp/new" || rc=$?
+# rebuild [TODAY]: build the rows and the new file; rc is the status of dcb_resume_panel_write.
+rebuild() {
+  printf '%s\n' "$scan" | dcb_resume_panel_rows "$@" > "$tmp/rows" || dcb_die 'panel: cannot build the rows'
+  rc=0
+  dcb_resume_panel_write "$status_md" "$tmp/rows" "$today" "$agent" > "$tmp/new" || rc=$?
+}
+# Something to commit (the rows differ, or a record file is already edited): the current unit's row
+# carries the date of that commit. Nothing to commit: the rows are left alone.
+rebuild
+if [ "$rc" -eq 0 ] || { [ "$rc" -eq 10 ] && [ "$(scan_get record_dirty)" = yes ]; }; then
+  rebuild "$today"
+fi
 case $rc in
   0) ;;
   10)

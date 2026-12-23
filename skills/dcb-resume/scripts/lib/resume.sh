@@ -579,14 +579,25 @@ _dcb_resume_unit_fields() {
     }'
 }
 
-# dcb_resume_panel_rows: read the scan output on stdin; print the panel rows, one per unit whose
-# state is not abandoned, in scan order:
+# dcb_resume_panel_rows [TODAY]: read the scan output on stdin; print the panel rows, one per unit
+# whose state is not abandoned, in scan order:
 #   | <branch> | <state> | <last_date> | <next> | docs/ai/work/<slug>.md |
 # every cell through dcb_md_escape. Status 1 on failure.
+# TODAY is for rows about to be committed on the current unit: that commit becomes the unit's last
+# one, so its row gets TODAY as the date and its place in the order. With the old date, the commit
+# itself would make the panel stale and the next run would commit again.
 dcb_resume_panel_rows() {
   _pr_us=$(printf '\037')
   _pr_fields=$(_dcb_resume_unit_fields) || return 1
   [ -n "$_pr_fields" ] || return 0
+  if [ -n "${1:-}" ]; then
+    # Same order as the scan: not done first, then the newest date, then the name.
+    _pr_fields=$(printf '%s\n' "$_pr_fields" | DCB_PR_TODAY="$1" LC_ALL=C awk -F "$_pr_us" -v OFS="$_pr_us" '
+      $6 == "yes" { $3 = ENVIRON["DCB_PR_TODAY"] }
+      { print ($2 == "done" ? 1 : 0), $0 }' |
+      LC_ALL=C sort -t "$_pr_us" -k1,1 -k4,4r -k2,2 | LC_ALL=C cut -d "$_pr_us" -f 2-) || return 1
+    [ -n "$_pr_fields" ] || return 1
+  fi
   while IFS="$_pr_us" read -r _pr_branch _pr_state _pr_date _pr_next _pr_rest; do
     : "$_pr_rest"
     [ "$_pr_state" != abandoned ] || continue

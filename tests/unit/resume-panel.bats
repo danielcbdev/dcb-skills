@@ -7,8 +7,15 @@ load ../helpers/resume
 bats_require_minimum_version 1.5.0
 
 setup() {
-  DCB_TODAY=2026-01-02
-  export DCB_TODAY
+  on_day 2026-01-02
+}
+
+# on_day DATE: today, for the scripts and for every commit made from here on.
+on_day() {
+  DCB_TODAY=$1
+  GIT_COMMITTER_DATE="$1T12:00:00"
+  GIT_AUTHOR_DATE="$1T12:00:00"
+  export DCB_TODAY GIT_COMMITTER_DATE GIT_AUTHOR_DATE
 }
 
 # panel [ARGS...]: run panel.sh on $REPO with --agent tester and ARGS, stdout and stderr apart.
@@ -122,6 +129,43 @@ last_date() {
   [ "$status" -eq 3 ]
   [ -L "$(status_file)" ]
   cmp "$BATS_TEST_TMPDIR/before" "$outside"
+}
+
+@test "panel_current_row_has_the_date_of_the_commit_that_carries_it" {
+  on_day 2026-01-10
+  resume_repo
+  on_unit feat/cur
+  on_day 2026-01-12
+  resume_unit feat/other
+  git -C "$REPO" checkout -q feat/cur
+  on_day 2026-01-15
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  # The commit makes the current unit the newest one, so its row comes first already.
+  [ "$(grep '^| feat/' "$(status_file)" | sed -n 1p)" = "| feat/cur | in-progress | 2026-01-15 | next for feat/cur | docs/ai/work/feat--cur.md |" ]
+  has_file_line "| feat/other | in-progress | 2026-01-12 | next for feat/other | docs/ai/work/feat--other.md |"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  panel
+  [ "$status" -eq 0 ]
+  [ "$output" = "panel=unchanged" ]
+}
+
+@test "panel_edited_state_file_moves_the_current_date" {
+  on_day 2026-01-10
+  resume_repo
+  on_unit feat/cur
+  panel
+  need "panel=rewritten"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  on_day 2026-01-15
+  printf '| 2026-01-15 | tester | record reconciled | here |\n' >> "$REPO/docs/ai/work/feat--cur.md"
+  panel --allow-dirty-record
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "| feat/cur | in-progress | 2026-01-15 | next for feat/cur | docs/ai/work/feat--cur.md |"
 }
 
 @test "panel_unchanged_writes_nothing" {
