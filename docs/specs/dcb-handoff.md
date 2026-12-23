@@ -99,7 +99,7 @@ The script checks and refuses, with nothing staged:
 - a path that is not a regular file or the deletion of a tracked one, is outside the repository, goes through a symlink, is ignored by Git or matches `secret_path`;
 - unmerged paths, or a branch that moved during the handoff.
 
-Files the user had staged stay staged and out of the commit. Git hooks run; a hook failure is reported, the files are left as they are, and it is never bypassed.
+Files the user had staged stay staged and out of the commit. Git hooks run; a hook failure is reported and never bypassed: the files keep their content, stay staged, and a second run can commit them.
 
 ### 4.8 Report
 

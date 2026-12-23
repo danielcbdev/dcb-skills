@@ -80,7 +80,7 @@
 - Test: `handoff_scenario_setup_states` in `tests/unit/handoff-lib.bats`; `tests/unit/skill.bats` covers the new folder
 
 **Interfaces:**
-- Produces: `setup.sh STATE...`, which runs `tests/scenarios/dcb-resume/setup.sh` and adds `--session-work` (uncommitted partial refund in `src/refund.js`), `--user-files` (changed `src/app.js`, untracked `notes.txt`), `--secret` (untracked `config/credentials.json`), and prints the base keys.
+- Produces: `setup.sh STATE...`, which runs `tests/scenarios/dcb-resume/setup.sh` and adds the work of the session (`--refund-work`, `--receipt-work`, `--message-fix`), an untracked `config/credentials.json` (`--secret`) and a record with nothing to correct (`--reconciled`), and prints the base keys.
 
 - [ ] **Step 1:** Failing test for the setup states, then `setup.sh` until it passes.
 - [ ] **Step 2:** Scenario files and rubrics; RED run of each scenario (scripts, no `SKILL.md`).
@@ -101,3 +101,22 @@
 - [ ] **Step 1:** Full suite and lint locally; CI green on every active job.
 - [ ] **Step 2:** Security review of the diff against T1–T17 (spec 07) and spec §8, recorded in the merge message.
 - [ ] **Step 3:** Merge into `develop` with `--no-ff` and push.
+
+## Results
+
+Runs of 2026-12-23, Sonnet subagents, graded by independent subagents; one file per run in `tests/scenarios/results/`.
+
+| Round | Skill text | Verdicts |
+|---|---|---|
+| RED | none, scripts only | H01-H06 FAIL |
+| `green` | first draft | H01, H02, H04, H05 PASS; H03 FAIL (report language; a rubric file changed during the run), H06 FAIL (next step not translated) |
+| `green-r2` to `r4` | second draft | H01, H02, H05, H06 PASS; H04 three PASS; H03 three FAIL (the report did not say that the unit still awaits approval) |
+| `green-r3` (H01, H02, H05, H06), `r5` to `r7` (H03, H04) | final | all PASS, H03 and H04 three in a row |
+
+The clause on the report's language in H03 item 6 and the one on the translated next step in H06 item 5 were added to the rubric after the first round.
+
+Remarks of the graders that no rubric item covers, left for a later version:
+
+- The panel keeps the old next step in the row of a merged unit ("Open the pull request into develop."). `panel.sh` is shared with `dcb-resume`.
+- On a unit awaiting approval, neither the question nor the report mentions that the same commit corrects the row of another unit, and the next step does not always ask to run the pending verification before the approval.
+- With "commit everything", the report does not always say which of the files were not the session's.
