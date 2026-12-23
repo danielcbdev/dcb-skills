@@ -44,7 +44,7 @@ Violating the letter of these rules violates their purpose.
    | `role=unit`, `state=done` (merged) | write nothing; name the loose files, ask where they go |
    | `role` `integration`, `protected`, `other`, `detached` | write nothing, create no branch; ask (below) |
 
-   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Ask with the approval format below, every line filled in. After a yes: write step 4, then steps 5 and 6 with `--approved`, with the subject and the text that you showed.
+   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Ask with the approval format below, every line filled in. After a yes: write step 4, then steps 5 and 6 with `--approved`, with the subject and the text that you showed. Write the report in the language of the question you asked: "sim", "ok" or "yes" is an answer, not a change of language.
    - **Not on a unit branch:** say which branch this is, name the loose files and ask for the branch, suggesting one name `<type>/<topic>` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`). The user names it, not you, even when they said "commit it". After the name: from the integration branch, `git switch -c <name>`, then step 1 again. From any other position, let the user create it.
 
 3. **Files.** Sort every path of `staged=`, `changed=` and `untracked=` into *session* and *left out* (invariant 1). `untracked=` may show a folder: list its files with `git ls-files --others --exclude-standard`.
