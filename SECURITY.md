@@ -17,7 +17,7 @@ Include the version or commit, what you did, what you expected and what happened
 
 In scope:
 
-- the skill's scripts under `skills/dcb-ai-setup/scripts/`;
+- the skill's scripts under `skills/dcb-ai-setup/scripts/` and the other skills' scripts under `skills/*/scripts/`;
 - `install.sh`;
 - the files and hooks the skill generates in a project (agent configurations, git hooks, the session-start hook).
 
