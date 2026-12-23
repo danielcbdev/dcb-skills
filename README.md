@@ -14,7 +14,7 @@ Agent skills for setting up Git projects and resuming work across sessions.
 | Codex | `$CODEX_HOME/skills/` if set, else `~/.codex/skills/` | `$CODEX_HOME` or `~/.codex` exists |
 | Cursor | `~/.cursor/skills/` | `~/.cursor` exists |
 
-Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`), Windows (Git Bash) and Alpine (busybox). The Windows install has not been tried by hand (see [CHANGELOG.md](CHANGELOG.md), Known limits).
+Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`) and Alpine (busybox). The Windows (Git Bash) CI job last passed on 2026-12-23 and is paused, so later changes are not tested on Windows. The Windows install has not been tried by hand (see [CHANGELOG.md](CHANGELOG.md), Known limits).
 
 What the skill can configure differs per agent; the report it prints at the end lists the gaps for each one (see [skills/dcb-ai-setup/references/agents.md](skills/dcb-ai-setup/references/agents.md)).
 

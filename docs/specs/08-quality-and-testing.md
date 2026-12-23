@@ -7,7 +7,7 @@
 | Shell lint | `shellcheck -s sh` (SC3043 disabled for `local`) | Portability and common bugs | CI + `make lint` |
 | Repository lint | `tests/lint.sh` (grep-based) | No skill script uses network, `eval`, `git config --global`, forbidden git operations, or non-portable utilities from spec 02 | CI |
 | Script unit/integration | `bats-core` | Each script, with fixtures in temporary repositories | `tests/unit/*.bats` |
-| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows) | `.github/workflows/ci.yml` |
+| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows; paused since 2026-12-23, see `docs/plans/planned-skills.md`) | `.github/workflows/ci.yml` |
 | Skill behavior | Subagent scenarios (RED → GREEN → REFACTOR, `writing-skills` method) | The agent follows `SKILL.md` under pressure and in ambiguous cases | `tests/scenarios/` |
 | Acceptance | End-to-end runs on fixtures and on a clone of a real project | The full flow works | Plan P10 |
 
@@ -114,7 +114,7 @@ Plans may add tests beyond the names listed in this spec; the listed names are t
 
 ## Definition of done (every plan)
 
-1. All of the plan's tests pass locally and in CI (three OSes).
+1. All of the plan's tests pass locally and in CI (every active job; Windows is paused).
 2. `shellcheck` and `tests/lint.sh` clean.
 3. Tests named in this spec for the plan's scripts exist with exactly those names.
 4. No scenario regression (from P08 on: re-run affected S1–S13).

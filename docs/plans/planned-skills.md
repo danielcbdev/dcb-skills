@@ -2,6 +2,10 @@
 
 Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are starting points for a design discussion with the maintainer. When a skill is designed, its spec goes in `docs/specs/` and its implementation plan in `docs/plans/`, and its entry here points to them.
 
+## Windows CI
+
+The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. Implementing the last planned skill includes restoring the `windows-latest` entry in `.github/workflows/ci.yml`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
+
 ## Protocol skills
 
 `dcb-ai-setup` generates a written protocol in `docs/ai/README.md` (session start, session end, decisions and questions, done and approval). Spec 01 lists four skills for that protocol. The three proposals below describe their prospective scope in projects with a `docs/ai/` layer.
