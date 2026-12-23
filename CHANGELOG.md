@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Accept `core.quotePath` as inherited command-scope Git configuration, as seen in a Claude Code session; `branch.sh` and `commit.sh` refused it and stopped the setup. Any other refused key is now named in the error, without its value, and both skills forbid listing the environment even when filtered.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
