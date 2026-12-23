@@ -18,15 +18,16 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 ## Protocol skills
 
-`dcb-ai-setup` generates a written protocol in `docs/ai/README.md` (session start, session end, decisions and questions, done and approval). Spec 01 lists four skills for that protocol. The three proposals below describe their prospective scope in projects with a `docs/ai/` layer.
+`dcb-ai-setup` generates a written protocol in `docs/ai/README.md` (session start, session end, decisions and questions, done and approval). Spec 01 lists four skills for that protocol. The two proposals below describe their prospective scope in projects with a `docs/ai/` layer; the other two skills are implemented.
 
 | Skill | Moment | Would automate |
 |---|---|---|
-| `dcb-handoff` | end of a session | Commit everything on the unit's branch (`wip:` if unfinished), update "Done", "Next step (exact)" and the session log, sync the row in `docs/ai/STATUS.md`, so another session resumes without questions. |
 | `dcb-decide` | during the work | Write `docs/ai/decisions/NNNN-<topic>.md` and `docs/ai/questions/NNNN-<topic>.md` with sequential numbers and the required fields, keep the indexes, mark superseded decisions, turn answered questions into decisions, record exceptions to invariants. |
 | `dcb-ship` | end of a unit of work | Run the verify command, set `awaiting-approval` with a short report, stop for "approved", then `git merge --no-ff` into the integration branch and set `done`. |
 
 `dcb-resume` is implemented and ships in 1.1.0. It reconciles the panel and current unit record with local Git history while keeping the session protocol in place. See the [specification](../specs/dcb-resume.md) and [implementation plan](p12-dcb-resume.md). The protocol's existing rule and native hook also support resumption when the skill is absent (DD-11).
+
+`dcb-handoff` is implemented and ships in 1.2.0. At the end of a session it commits the session's work together with its record on the unit's branch. See the [specification](../specs/dcb-handoff.md) and [implementation plan](p13-dcb-handoff.md).
 
 ## Project understanding skill (name not decided)
 

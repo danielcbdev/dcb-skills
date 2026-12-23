@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The `dcb-handoff` skill: at the end of a session, commits the session's work together with its record (done, exact next step, session log, panel row) on the unit's branch. It asks about files the session did not change, asks for a branch on the integration branch, and waits for a yes on a unit awaiting approval.
+
 ### Fixed
 
 - Accept `core.quotePath` as inherited command-scope Git configuration, as seen in a Claude Code session; `branch.sh` and `commit.sh` refused it and stopped the setup. Any other refused key is now named in the error, without its value, and both skills forbid listing the environment even when filtered.
