@@ -50,30 +50,16 @@ dcb_ship_is_sha() {
 
 # dcb_ship_run_pre_merge_commit: run pre-merge-commit as Git would. Status is the hook's.
 dcb_ship_run_pre_merge_commit() {
-  if dcb_git hook run --ignore-missing pre-merge-commit; then
-    return 0
-  else
-    _sh_rc=$?
+  if dcb_git hook -h > /dev/null 2>&1; then
+    dcb_git hook run --ignore-missing pre-merge-commit
+    return $?
   fi
-  # Git without "hook run": resolve the path and run an executable regular file.
-  if [ "$_sh_rc" -eq 1 ]; then
-    _sh_hook=$(dcb_git rev-parse --git-path hooks/pre-merge-commit) || return 1
-    case $_sh_hook in
-      /*) ;;
-      *) _sh_hook="$DCB_GIT_ROOT/$_sh_hook" ;;
-    esac
-    if [ -f "$_sh_hook" ] && [ -x "$_sh_hook" ]; then
-      "$_sh_hook"
-      return $?
-    fi
-    # hook run exists and refused, or the hook is missing/non-executable.
-    # Distinguish "unknown command" from a real hook failure by probing help.
-    if dcb_git hook run --ignore-missing pre-merge-commit > /dev/null 2>&1; then
-      return 0
-    fi
-    return "$_sh_rc"
+  _sh_hook=$(dcb_git rev-parse --path-format=absolute --git-path hooks/pre-merge-commit) || return 1
+  if [ -f "$_sh_hook" ] && [ -x "$_sh_hook" ]; then
+    "$_sh_hook"
+    return $?
   fi
-  return "$_sh_rc"
+  return 0
 }
 
 # dcb_ship_rebuild_panel ROOT AGENT TODAY [FORCE_DONE_BRANCH]
@@ -106,7 +92,8 @@ dcb_ship_rebuild_panel() {
 $_sr_refs
 EOF_REFS
   _sr_us=$(printf '\037')
-  _sr_fields=
+  _sr_i=0
+  : > "$_sr_tmp/scan"
   while IFS= read -r _sr_name; do
     [ -n "$_sr_name" ] || continue
     _sr_slug=$(dcb_slug "$_sr_name") || {
@@ -161,14 +148,24 @@ EOF_REFS
     if [ -n "$_sr_force" ] && [ "$_sr_name" = "$_sr_force" ]; then
       _sr_date=$_sr_today
     fi
-    _sr_fields="$_sr_fields$_sr_name$_sr_us$_sr_state$_sr_us$_sr_date$_sr_us$_sr_next$_sr_us$_sr_nl"
+    _sr_current=no
+    [ -n "$_sr_force" ] && [ "$_sr_name" = "$_sr_force" ] && _sr_current=yes
+    _sr_i=$((_sr_i + 1))
+    {
+      dcb_kv "unit.$_sr_i.branch" "$_sr_name"
+      dcb_kv "unit.$_sr_i.state" "$_sr_state"
+      dcb_kv "unit.$_sr_i.last_date" "$_sr_date"
+      dcb_kv "unit.$_sr_i.next" "$_sr_next"
+      dcb_kv "unit.$_sr_i.in_panel" yes
+      dcb_kv "unit.$_sr_i.current" "$_sr_current"
+    } >> "$_sr_tmp/scan"
   done << EOF_UNITS
 $_sr_units
 EOF_UNITS
-  printf '%s' "$_sr_fields" | awk -F "$_sr_us" -v us="$_sr_us" '
-    NF >= 4 {
-      print $1 us $2 us $3 us $4 us "yes" us "no"
-    }' | dcb_resume_panel_rows "$_sr_today" > "$_sr_rows" || {
+  {
+    dcb_kv units "$_sr_i"
+    cat "$_sr_tmp/scan"
+  } | dcb_resume_panel_rows "$_sr_today" > "$_sr_rows" || {
     rm -rf "$_sr_tmp"
     return 1
   }
