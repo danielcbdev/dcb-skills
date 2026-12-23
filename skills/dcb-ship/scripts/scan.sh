@@ -37,7 +37,6 @@ esac
 
 root=$(dcb_ship_scan_get "$scan" root)
 role=$(dcb_ship_scan_get "$scan" role)
-branch=$(dcb_ship_scan_get "$scan" branch)
 integration=$(dcb_ship_scan_get "$scan" integration)
 
 dcb_git_setup scan "$root/docs/ai/policy.conf" "$root"

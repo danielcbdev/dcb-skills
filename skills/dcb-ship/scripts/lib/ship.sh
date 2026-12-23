@@ -118,7 +118,7 @@ EOF_REFS
     _sr_next=-
     _sr_date=$_sr_today
     if [ -n "$_sr_force" ] && [ "$_sr_name" = "$_sr_force" ]; then
-      _sr_state=done
+      _sr_state="done"
       _sr_next=-
     else
       _sr_blob=$(_dcb_resume_blob "refs/heads/$_sr_name" "$_sr_path") || {
@@ -152,7 +152,7 @@ EOF_REFS
         fi
       fi
       if [ "$_sr_merged" = yes ]; then
-        _sr_state=done
+        _sr_state="done"
         _sr_next=-
       fi
     fi
