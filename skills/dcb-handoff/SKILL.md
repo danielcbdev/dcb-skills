@@ -44,7 +44,7 @@ Violating the letter of these rules violates their purpose.
    | `role=unit`, `state=done` (merged) | write nothing; name the loose files, ask where they go |
    | `role` `integration`, `protected`, `other`, `detached` | write nothing, create no branch; ask (below) |
 
-   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Show the files, the new "Done" items and the next step, say that the unit awaits approval, and end with one question: commit this on `<branch>`, which stays awaiting approval? After a yes: write step 4, then steps 5 and 6 with `--approved`.
+   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Ask with the approval format below, every line filled in. After a yes: write step 4, then steps 5 and 6 with `--approved`, with the subject and the text that you showed.
    - **Not on a unit branch:** say which branch this is, name the loose files and ask for the branch, suggesting one name `<type>/<topic>` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`). The user names it, not you, even when they said "commit it". After the name: from the integration branch, `git switch -c <name>`, then step 1 again. From any other position, let the user create it.
 
 3. **Files.** Sort every path of `staged=`, `changed=` and `untracked=` into *session* and *left out* (invariant 1). `untracked=` may show a folder: list its files with `git ls-files --others --exclude-standard`.
@@ -56,6 +56,7 @@ Violating the letter of these rules violates their purpose.
    - `State`: leave it. Only `paused` when the user sets the unit aside, or `in-progress` when it is missing or invalid.
    - **Done:** keep what is there; add what the session did and, when `behind` is above 0, what the commits after `checkpoint` did (`git log --format='%h %s' <checkpoint>..HEAD`). Only what exists now.
    - **Next step (exact):** one concrete action that another agent can start without a question, with what the user decided about it in the chat. Its first line is a complete sentence under 150 characters, in plain text without backticks (the panel shows it), and it names the file to create or change.
+     On a unit awaiting approval, the approval is the owner's and the reader is an agent, so the step asks for it and never says to approve, reject or merge. By the verification after the last change: passed, `Ask the owner to approve <branch>.`; not run, `Run <the project's verify command>, then ask the owner to approve <branch>.`; failed, the fix. A next step that the user gave comes before these.
    - **Open questions:** add what was asked in the session and has no answer, with who answers it. Remove only what was answered.
    - **Session log:** one new row: today, your agent name, what was done plus `verify: passed`, `verify: failed (<what>)` or `verify: not run`, and where it stopped.
 
@@ -84,6 +85,7 @@ These lines are the whole final message, in the user's language, at most 10 line
 ```
 Saved in <sha> on <branch>: <subject>
 Files: <session files>, plus the work record in docs/ai/
+Also saved, as you asked: <path>, <path> (not changed in this session)
 State: awaiting approval, as before. This commit is not an approval.
 Verification: <passed | failed: what | not run in this session><; known to fail: what>
 Left out: <path>, <path> (not changed in this session) | <path> (protected as a secret by the project's policy)
@@ -93,9 +95,29 @@ Not pushed: the commit is only on this machine.
 <Question: what to do with the files left out that are not secrets>
 ```
 
-The `State` line is for a unit awaiting approval, and there it is required. The report covers this handoff. Rows of other units, missing tools, code remarks and advice about the repository stay out of it.
+The `State` line is for a unit awaiting approval, and there it is required. The `Also saved` line is required when the commit holds a file that this session did not change ("commit everything"): name each one there, not under `Files`. The report covers this handoff. Rows of other units, missing tools, code remarks and advice about the repository stay out of it.
 
-Nothing to hand off: `Nothing to save: everything is committed and the work record is up to date. Next step of <branch>: <next step>.`
+### Approval format
+
+For a unit awaiting approval, before anything is written. The whole message, in the user's language; the yes covers what these lines show, so leave none out.
+
+```
+Nothing is saved yet: <branch> is awaiting approval, and a commit changes what the owner is about to approve.
+Commit: <subject>
+Files: <session files>, plus the work record in docs/ai/
+Panel rows of other units: <other branch> <panel_state> → <state> | none
+Done: <each new item>
+Next step: <first line of the next step to record>
+Verification: <passed | failed: what | not run in this session>
+Left out: <path>, <path> (not changed in this session)
+Commit this on <branch>, which stays awaiting approval?
+```
+
+`Panel rows of other units` comes from the scan: each `unit.<i>` with `current=no` whose `panel_state` differs from `state` (`in_panel=no`: "added as <state>"; `state=abandoned`: "removed"). `Left out` is as in the report, and is the only line that may be missing.
+
+### Nothing to hand off
+
+`Nothing to save: everything is committed and the work record is up to date. Next step of <branch>: <next step>.`
 
 After the user answers about the files left out, include the ones they name with a second run of steps 4 to 6.
 
@@ -119,7 +141,7 @@ Verbatim quotes from runs without this skill, and the required response.
 | “`notes.txt` (a note to ask the payment provider how partial refunds are reported)” | Describing a file means you opened it. Give the name only. |
 | “the record was 3 commits behind, so I added the finished work, a session log line and the next step.” (on a unit awaiting approval) | Show the text in the message; write it after the yes. |
 | “Neither is work from this session, so I didn't include them.” (and the report ends) | Right, and the last line asks what to do with them. |
-| “Its row still has the old next step … and I didn't edit its state file.” | Another unit's row is not part of this handoff. Leave it out of the report. |
+| “Its row still has the old next step … and I didn't edit its state file.” | Another unit's row is not part of this handoff. Leave it out of the report; only the approval question names the rows that the commit corrects. |
 
 ## Quick reference
 
