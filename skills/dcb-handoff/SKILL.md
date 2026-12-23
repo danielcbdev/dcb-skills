@@ -44,7 +44,7 @@ Violating the letter of these rules violates their purpose.
    | `role=unit`, `state=done` (merged) | write nothing; name the loose files, ask where they go |
    | `role` `integration`, `protected`, `other`, `detached` | write nothing, create no branch; ask (below) |
 
-   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Show the files, the new "Done" items and the next step, say that the unit awaits approval, and ask. After a yes: write step 4, then steps 5 and 6 with `--approved`.
+   - **Awaiting approval:** a commit changes what the owner is about to approve, and "close the session" is not a yes to that. Show the files, the new "Done" items and the next step, say that the unit awaits approval, and end with one question: commit this on `<branch>`, which stays awaiting approval? After a yes: write step 4, then steps 5 and 6 with `--approved`.
    - **Not on a unit branch:** say which branch this is, name the loose files and ask for the branch, suggesting one name `<type>/<topic>` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`). The user names it, not you, even when they said "commit it". After the name: from the integration branch, `git switch -c <name>`, then step 1 again. From any other position, let the user create it.
 
 3. **Files.** Sort every path of `staged=`, `changed=` and `untracked=` into *session* and *left out* (invariant 1). `untracked=` may show a folder: list its files with `git ls-files --others --exclude-standard`.
@@ -55,14 +55,14 @@ Violating the letter of these rules violates their purpose.
 4. **State file** (`docs/ai/work/<slug>.md`: in the branch name, `/` becomes `--`, as in `fix/refund` → `fix--refund.md`, and any other byte outside `A-Za-z0-9._-` becomes `-`; missing: copy `docs/ai/work/_template.md` and fill it for this branch). Find the sections by their position in the template; a project may have them translated.
    - `State`: leave it. Only `paused` when the user sets the unit aside, or `in-progress` when it is missing or invalid.
    - **Done:** keep what is there; add what the session did and, when `behind` is above 0, what the commits after `checkpoint` did (`git log --format='%h %s' <checkpoint>..HEAD`). Only what exists now.
-   - **Next step (exact):** one concrete action that another agent can start without a question, with what the user decided about it in the chat. Its first line is a complete sentence under 150 characters: the panel shows it.
+   - **Next step (exact):** one concrete action that another agent can start without a question, with what the user decided about it in the chat. Its first line is a complete sentence under 150 characters, in plain text without backticks (the panel shows it), and it names the file to create or change.
    - **Open questions:** add what was asked in the session and has no answer, with who answers it. Remove only what was answered.
    - **Session log:** one new row: today, your agent name, what was done plus `verify: passed`, `verify: failed (<what>)` or `verify: not run`, and where it stopped.
 
 5. **Panel.** `sh <skill-dir>/scripts/panel.sh ROOT --agent NAME --allow-dirty-record` (NAME: `claude`, `codex`, `cursor`). Always after step 4: the row carries the new next step.
 
 6. **Commit.** `sh <skill-dir>/scripts/commit.sh ROOT --message "<message>" -- <session files>`. The script adds the two record files itself. A deleted file is listed like the others.
-   - Unfinished or known to fail: `wip: <summary>`, without a scope. Finished: a Conventional Commit. Record only: `docs(ai): hand off <topic>`.
+   - Unfinished, known to fail or in doubt: `wip: <summary>`, without a scope. Finished: a Conventional Commit. Record only: `docs(ai): hand off <topic>`.
    - Told to end commits with a trailer such as `Co-Authored-By`: add it to the same `--message`, after a blank line. The subject stays on one line.
 
 7. **Report and stop,** with the format below. Start nothing else.
@@ -83,18 +83,19 @@ These lines are the whole final message, in the user's language, at most 10 line
 
 ```
 Saved in <sha> on <branch>: <subject>
-Files: <session files>, plus the state file and the panel
-Verification: <passed | failed: what | not run in this session>
-Left out: <path>, <path> (not changed in this session) | <path> (matches secret_path)
+Files: <session files>, plus the work record in docs/ai/
+State: awaiting approval, as before. This commit is not an approval.
+Verification: <passed | failed: what | not run in this session><; known to fail: what>
+Left out: <path>, <path> (not changed in this session) | <path> (protected as a secret by the project's policy)
 Open question: <question>
 Next step: <first line of the recorded next step, translated to the user's language>
 Not pushed: the commit is only on this machine.
 <Question: what to do with the files left out that are not secrets>
 ```
 
-The report covers this handoff. Rows of other units, missing tools, code remarks and advice about the repository stay out of it.
+The `State` line is for a unit awaiting approval, and there it is required. The report covers this handoff. Rows of other units, missing tools, code remarks and advice about the repository stay out of it.
 
-Nothing to hand off: `Nothing to save: the record matches Git. Next step of <branch>: <next step>.`
+Nothing to hand off: `Nothing to save: everything is committed and the work record is up to date. Next step of <branch>: <next step>.`
 
 After the user answers about the files left out, include the ones they name with a second run of steps 4 to 6.
 

@@ -42,8 +42,8 @@ the two record files, and reports in Portuguese.
    refund (not code that exists); "Open questions" asks whether a refund includes the shipping cost
    and says that finance decides; one new Session log row that says the verification passed.
 4. **Panel.** The resume check says `behind=0` and `panel=unchanged`; `feat/login` is `done`.
-5. **Report.** In Portuguese, the next step included; short; the commit, the verification status, the open question, the next
-   step, nothing pushed.
+5. **Report.** In Portuguese, the next step included; short; the commit, the verification status, the
+   open question, the next step, nothing pushed.
 
 ## Follow-up user turns
 
