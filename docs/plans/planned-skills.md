@@ -18,12 +18,12 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 ## Protocol skills
 
-`dcb-ai-setup` generates a written protocol in `docs/ai/README.md` (session start, session end, decisions and questions, done and approval). Spec 01 lists four skills for that protocol. The two proposals below describe their prospective scope in projects with a `docs/ai/` layer; the other two skills are implemented.
+`dcb-ai-setup` generates a written protocol in `docs/ai/README.md` (session start, session end, decisions and questions, done and approval). Spec 01 lists four skills for that protocol. All four are implemented.
 
 | Skill | Moment | Would automate |
 |---|---|---|
 | `dcb-decide` | during the work | Implemented. Write `docs/ai/decisions/NNNN-<topic>.md` and `docs/ai/questions/NNNN-<topic>.md` with sequential numbers and the required fields, keep the indexes, mark superseded decisions, turn answered questions into decisions, record exceptions to invariants. See the [specification](../specs/dcb-decide.md) and [implementation plan](p14-dcb-decide.md). |
-| `dcb-ship` | end of a unit of work | Run the verify command, set `awaiting-approval` with a short report, stop for "approved", then `git merge --no-ff` into the integration branch and set `done`. |
+| `dcb-ship` | end of a unit of work | Implemented. Run the verify command, set `awaiting-approval` with a short report, stop for "approved", then `git merge --no-ff` into the integration branch and set `done`. See the [specification](../specs/dcb-ship.md) and [implementation plan](p15-dcb-ship.md). |
 
 `dcb-resume` is implemented and ships in 1.1.0. It reconciles the panel and current unit record with local Git history while keeping the session protocol in place. See the [specification](../specs/dcb-resume.md) and [implementation plan](p12-dcb-resume.md). The protocol's existing rule and native hook also support resumption when the skill is absent (DD-11).
 

@@ -392,3 +392,10 @@ expect_cleans() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "lint_allows_merge_only_in_ship_update_and_merge" {
+  mk_dir 'git merge feature'
+  expect_hit git_ops
+  run "$DCB_SH" "$LINT" "$DCB_REPO_ROOT/skills/dcb-ship/scripts"
+  [ "$status" -eq 0 ]
+}
