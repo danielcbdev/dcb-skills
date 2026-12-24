@@ -1,0 +1,23 @@
+title | Town Library
+
+overview | The whole system
+box | reader | person | 1 | 1 | Reader | borrows the books
+box | app | outside | 2 | 1 | Phone app | shows the catalog
+box | loans | part | 3 | 1 | Loan service | decides and writes down
+box | file | data | 3 | 2 | Loans | every loan and its date
+box | staff | person | 4 | 1 | Library staff
+box | sms | outside | 4 | 2 | Message company
+arrow | reader | app | picks a book | unsure | the app is not in this project
+arrow | app | loans | asks for a loan
+arrow | staff | loans | marks a return
+arrow | loans | file | keeps the loan
+arrow | loans | sms | asks to warn the reader
+note | Only the loan service changes a loan.
+
+feature | Returning a late book
+box | staff | person | 1 | 1 | Library staff
+box | loans | part | 2 | 1 | Loan service
+box | file | data | 3 | 1 | Loans
+step | staff | loans | The staff says that the book is back.
+step | loans | loans | The service counts the days after the date of return.
+step | loans | file | It closes the loan and writes down the fine.
