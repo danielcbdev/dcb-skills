@@ -21,7 +21,7 @@ In scope:
 - `install.sh`;
 - the files and hooks the skill generates in a project (agent configurations, git hooks, the session-start hook).
 
-Examples: a script that reads a secret, writes outside its allowed folders, overwrites a file it does not own, runs project code without a yes, uses the network, or an input that injects code or settings into a generated file.
+Examples: a script that reads a secret, writes outside its allowed folders, overwrites a file it does not own, runs project code without a yes, uses the network, or an input that injects code or settings into a generated file, the diagram page of `dcb-learn` included.
 
 Out of scope: vulnerabilities in Claude Code, Codex, Cursor or Git themselves (report those to their vendors), and the weaknesses listed below.
 

@@ -4,13 +4,13 @@ Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are
 
 ## How the skills work together
 
-Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads. Each skill's spec settles the details.
+Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads (`dcb-learn` is the exception: it keeps its own local folder). Each skill's spec settles the details.
 
 | Skill | Who starts it |
 |---|---|
 | `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
 | `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
-| Project understanding, system design | The user only: they are long conversations. |
+| `dcb-learn`, system design | The user only: they are long conversations. |
 
 ## Windows CI
 
@@ -29,36 +29,11 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 `dcb-handoff` is implemented and ships in 1.2.0. At the end of a session it commits the session's work together with its record on the unit's branch. See the [specification](../specs/dcb-handoff.md) and [implementation plan](p13-dcb-handoff.md).
 
-## Project understanding skill (name not decided)
+## Project understanding skill: `dcb-learn`
 
-**Intent.** Help the person, not the agent, understand the project they work on, from the architecture down to the business rules, whatever the stack.
+Implemented. It helps the person, not the agent, understand a project whose code an agent wrote, until they can explain it to someone else. The agent explains a piece, asks with multiple choice and corrects; each stage ends with one sentence from the user, and the study ends with a rehearsal. It also draws the system as a PDF, on request. The study stays on the user's machine, in a folder that Git ignores, so it is the one skill that does not share records in `docs/ai/`.
 
-**Maintainer's starting idea.** The agent asks the user questions about the architecture and the user answers them.
-
-**Concerns raised in the first discussion:**
-- Questions alone turn into a test for someone who does not know the project yet, and frustrate.
-- The agent must know the right answer before asking, so it has to study the project first anyway.
-
-**Approach proposed in that discussion (not decided).** The agent studies the project first, then leads a guided tour in layers, with questions used as predictions before each reveal and as checks at the end of each layer:
-1. What the system does and for whom: users, what goes in, what comes out.
-2. The large parts and how they talk to each other, as a diagram of a few boxes.
-3. One real case end to end (for example one order, from the click to the database), file by file.
-4. The business rules.
-
-A prediction question looks like "before I show you: where do you think the discount is computed?". A wrong prediction teaches more than a right one.
-
-**Business rules.** Code shows *what* a rule is (validations, conditionals, tests), rarely *why*. The skill can list rules it finds and mark those whose reason is unknown, for the user to ask someone who knows; in a project set up by `dcb-ai-setup` these fit `docs/ai/questions/`.
-
-**What sets it apart.** Existing codebase-onboarding, code-tour and knowledge-graph tools help the agent understand a project or generate documentation. This skill keeps the person's learning at the center.
-
-**Open questions:**
-1. Who uses it, and in what situation (the reason the maintainer wants it)?
-2. Depth and tone: how far into the code each layer goes, and how much is conversation versus reading.
-3. Does it save what was learned in the repository (a project map, the list of rules), and where? Does a later run build on it?
-4. Does it depend on the `dcb-ai-setup` layer, or work in any repository?
-5. How it handles large repositories and monorepos (which part to tour first).
-6. Does it track the person's progress across sessions (layers done, questions missed)?
-7. Its name.
+See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb-learn.md).
 
 ## System design skill (name not decided)
 
@@ -70,6 +45,6 @@ A prediction question looks like "before I show you: where do you think the disc
 1. Who uses it, and when: a new project, a new part of an existing one, or a review of a current architecture?
 2. Which needs does it ask about (for example users, load, data, budget, team, deadlines), and how does it keep the design from exceeding them?
 3. What does it deliver: a conversation, a comparison of options with trade-offs, a diagram, a document? Where is it saved?
-4. How does it relate to `dcb-decide` (recording the architecture decisions) and to the project understanding skill (which explains an existing architecture)?
+4. How does it relate to `dcb-decide` (recording the architecture decisions) and to `dcb-learn` (which explains an existing architecture)?
 5. Does it depend on the `dcb-ai-setup` layer, or work in any repository, including an empty one?
 6. Its name.
