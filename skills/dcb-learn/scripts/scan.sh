@@ -234,7 +234,9 @@ else
 fi
 dcb_kv stages "$(awk 'END { print NR }' "$tmp/stages")"
 index=$(dcb_git rev-parse --path-format=absolute --git-path index) || dcb_die 'scan: cannot read the index'
-cp -- "$index" "$tmp/index" || dcb_die 'scan: cannot read the index'
+# -p keeps the time of the index: with a newer one, Git would trust the times of files that changed
+# in the second of the last commit, and call them equal.
+cp -p -- "$index" "$tmp/index" || dcb_die 'scan: cannot read the index'
 n=0
 while read -r number state recorded; do
   n=$((n + 1))

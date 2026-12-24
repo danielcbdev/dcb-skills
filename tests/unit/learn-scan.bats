@@ -456,3 +456,21 @@ progress_file() {
   [ "$status" -eq 0 ]
   need "branch=develop"
 }
+
+@test "scan_sees_a_change_made_in_the_second_of_the_commit" {
+  local head
+  learn_repo
+  learn_study
+  # Same size and same times as the committed file: only the age of the index tells Git to read it.
+  learn_git config core.trustctime false
+  printf 'x\n' > "$REPO/quick.js"
+  touch -t 202601150900 "$REPO/quick.js"
+  learn_git add quick.js
+  learn_git commit -q -m "test: quick"
+  head="$(git -C "$REPO" rev-parse HEAD)"
+  progress_file '## Stage 1' '- State: done' "- Commit: $head" '- Files:' '  - quick.js'
+  printf 'y\n' > "$REPO/quick.js"
+  touch -t 202601150900 "$REPO/quick.js" "$REPO/.git/index"
+  scan
+  need "stage.1=1 done changed "
+}
