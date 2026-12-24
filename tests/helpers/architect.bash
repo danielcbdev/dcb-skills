@@ -21,3 +21,18 @@ arch_page() {
 arch_mermaid() {
   DCB_MAP_FORMAT=mermaid arch_awk "$1" -f "$ARCH_DIR/scripts/lib/map.awk" -f "$ARCH_DIR/scripts/lib/mermaid.awk"
 }
+
+# arch_script NAME ARG...: run a dcb-architect script with the shell under test.
+arch_script() {
+  local name="$1"
+  shift
+  run --separate-stderr "$DCB_SH" "$ARCH_DIR/scripts/$name" "$@"
+}
+
+# arch_design PATH [COMMIT [STATUS [USE]]]: write a design document with a valid head in $REPO.
+arch_design() {
+  local commit="${2:-none}" status="${3:-draft}" use="${4:-change}"
+  case $1 in */*) mkdir -p "$REPO/${1%/*}" || return 1 ;; esac
+  printf '%s\n' '# Design' '' '<!-- dcb-architect:design -->' "- Status: $status" "- Use: $use" \
+    '- Date: 2026-01-15' "- Read at: $commit" '' > "$REPO/$1"
+}

@@ -5,6 +5,8 @@
 # Files of the study folder. The first three are read or written as text.
 DCB_LEARN_TEXTS="progress.md summary.md map.txt"
 DCB_LEARN_FILES=".gitignore $DCB_LEARN_TEXTS summary-previous.md map.html map.pdf"
+# The folder itself, at the root of the work tree.
+DCB_LEARN_DIR=.dcb-learn
 
 # dcb_learn_open ROOT OP: set the hardened Git context of dcb_git for a read-only use that does not
 # need a policy (dcb_git_setup requires one). Inherited command-scope configuration is dropped.
@@ -72,15 +74,15 @@ dcb_learn_filter() {
   ' "$1" "$2" -
 }
 
-# dcb_learn_study_state: print "absent", "present" or "unusable REASON" for .dcb-learn in
+# dcb_learn_study_state: print "absent", "present" or "unusable REASON" for DCB_LEARN_DIR in
 # DCB_GIT_ROOT. Reasons: symlink, not-a-folder, foreign, tracked, oversized. Nothing is written.
 dcb_learn_study_state() (
-  dir=$DCB_GIT_ROOT/.dcb-learn
+  dir=$DCB_GIT_ROOT/$DCB_LEARN_DIR
   if [ -L "$dir" ]; then
     printf '%s\n' 'unusable symlink'
     return 0
   fi
-  tracked=$(dcb_git ls-files -- .dcb-learn) || return 1
+  tracked=$(dcb_git ls-files -- "$DCB_LEARN_DIR") || return 1
   if [ -n "$tracked" ]; then
     printf '%s\n' 'unusable tracked'
     return 0
