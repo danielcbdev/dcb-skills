@@ -22,6 +22,7 @@ Specs 01–08 cover `dcb-ai-setup` and the repository. Each later skill has its 
 | `dcb-decide` | [dcb-decide.md](dcb-decide.md) | Record decisions and questions during the work |
 | `dcb-ship` | [dcb-ship.md](dcb-ship.md) | Verify a finished unit, wait for approval, merge into the integration branch |
 | `dcb-learn` | [dcb-learn.md](dcb-learn.md) | Help the user understand a project until they can explain it, and draw it |
+| `dcb-architect` | [dcb-architect.md](dcb-architect.md) | Help the user design a system, or a change to one, and leave a document to build from |
 
 ## Design decisions (agreed with the maintainer on 2026-12-12)
 

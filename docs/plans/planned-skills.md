@@ -10,7 +10,7 @@ Agreed with the maintainer on 2026-12-23. The skills never call each other: they
 |---|---|
 | `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
 | `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
-| `dcb-learn`, system design | The user only: they are long conversations. |
+| `dcb-learn`, `dcb-architect` | The user only: they are long conversations. |
 
 ## Windows CI
 
@@ -35,16 +35,8 @@ Implemented. It helps the person, not the agent, understand a project whose code
 
 See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb-learn.md).
 
-## System design skill (name not decided)
+## System design skill: `dcb-architect`
 
-**Intent.** Help the user design a system's architecture according to what they actually need.
+Specified, not implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. It is the last planned skill, so its implementation includes the Windows CI job above.
 
-**Status.** Idea recorded on 2026-12-23. The maintainer will discuss the details later; nothing below is decided.
-
-**Open questions:**
-1. Who uses it, and when: a new project, a new part of an existing one, or a review of a current architecture?
-2. Which needs does it ask about (for example users, load, data, budget, team, deadlines), and how does it keep the design from exceeding them?
-3. What does it deliver: a conversation, a comparison of options with trade-offs, a diagram, a document? Where is it saved?
-4. How does it relate to `dcb-decide` (recording the architecture decisions) and to `dcb-learn` (which explains an existing architecture)?
-5. Does it depend on the `dcb-ai-setup` layer, or work in any repository, including an empty one?
-6. Its name.
+See the [specification](../specs/dcb-architect.md).
