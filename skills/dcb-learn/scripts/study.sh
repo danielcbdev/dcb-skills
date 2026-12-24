@@ -40,11 +40,7 @@ if [ "$action" = init ]; then
   if [ "$state" = present ]; then
     dcb_kv study ready
   else
-    # mkdir does not follow a symlink at the last component and fails if something appeared.
-    [ -d "$dir" ] || mkdir -- "$dir" || dcb_die 'study: cannot create .dcb-learn'
-    printf '*\n' > "$dir/.gitignore" || dcb_die 'study: cannot write .dcb-learn/.gitignore'
-    state=$(dcb_learn_study_state) || dcb_die 'study: cannot read the study folder'
-    [ "$state" = present ] || dcb_die "study: the new folder is not usable: $state"
+    dcb_learn_make_folder || dcb_die 'study: cannot read the study folder'
     dcb_kv study created
   fi
   dcb_kv path "$dir"

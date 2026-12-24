@@ -7,6 +7,9 @@ DCB_LEARN_TEXTS="progress.md summary.md map.txt"
 DCB_LEARN_FILES=".gitignore $DCB_LEARN_TEXTS summary-previous.md map.html map.pdf"
 # The folder itself, at the root of the work tree.
 DCB_LEARN_DIR=.dcb-learn
+# The process of a browser that is still running. Empty from the start, so that dcb_learn_drop never
+# ends the process of an inherited value.
+DCB_LEARN_BROWSER_PID=
 
 # dcb_learn_open ROOT OP: set the hardened Git context of dcb_git for a read-only use that does not
 # need a policy (dcb_git_setup requires one). Inherited command-scope configuration is dropped.
@@ -125,6 +128,17 @@ dcb_learn_study_state() (
   printf '%s\n' present
 )
 
+# dcb_learn_make_folder: create DCB_LEARN_DIR and the .gitignore that hides it from Git. Its state
+# must be absent. Dies when something cannot be written; returns 1 when the new folder cannot be read.
+dcb_learn_make_folder() {
+  _dl_new=$DCB_GIT_ROOT/$DCB_LEARN_DIR
+  # mkdir does not follow a symlink at the last component and fails if something appeared.
+  [ -d "$_dl_new" ] || mkdir -- "$_dl_new" || dcb_die "$dcb_git_op: cannot create $DCB_LEARN_DIR"
+  printf '*\n' > "$_dl_new/.gitignore" || dcb_die "$dcb_git_op: cannot write $DCB_LEARN_DIR/.gitignore"
+  _dl_state=$(dcb_learn_study_state) || return 1
+  [ "$_dl_state" = present ] || dcb_die "$dcb_git_op: the new folder is not usable: $_dl_state"
+}
+
 # dcb_learn_browsers OS: print the browsers that can convert a page, in order of preference, one
 # per line: absolute paths for installed applications, plain names to look up on PATH.
 dcb_learn_browsers() {
@@ -194,3 +208,59 @@ dcb_learn_file_url() (
     }
     END { print "" }'
 )
+
+# dcb_learn_print_pdf WORK LIMIT: convert WORK/map.html to WORK/map.pdf with an installed browser, in
+# at most LIMIT seconds. Sets DCB_LEARN_PDF_REASON: empty when there is a PDF, otherwise no-browser,
+# failed or timeout. While the browser runs, DCB_LEARN_BROWSER_PID is its process: the caller has
+# dcb_learn_drop WORK in its EXIT trap. Call it directly, not in $(...).
+#
+# The browser is the only program started besides Git and the utilities of spec 02. It runs
+# headless, with a profile of its own in WORK, without the user's keychain, and with flags that leave
+# it without network. WORK is inside the project because some packaged browsers cannot read the
+# system's temporary folder.
+dcb_learn_print_pdf() {
+  DCB_LEARN_PDF_REASON=
+  _dl_os=$(dcb_os)
+  if ! _dl_browser=$(dcb_learn_find_browser "$_dl_os"); then
+    DCB_LEARN_PDF_REASON=no-browser
+    return 0
+  fi
+  _dl_url=$(dcb_learn_file_url "$1/map.html" "$_dl_os") ||
+    dcb_die "$dcb_git_op: cannot make the address of the page"
+  "$_dl_browser" --headless --disable-gpu --no-first-run --no-default-browser-check \
+    --user-data-dir="$1/profile" --use-mock-keychain --password-store=basic \
+    --disable-extensions --disable-sync --disable-default-apps --disable-breakpad \
+    --disable-background-networking --disable-component-update \
+    --host-resolver-rules='MAP * ~NOTFOUND' --proxy-server=127.0.0.1:9 \
+    --proxy-bypass-list='<-loopback>' \
+    --no-pdf-header-footer --print-to-pdf="$1/map.pdf" "$_dl_url" \
+    < /dev/null > /dev/null 2>&1 &
+  DCB_LEARN_BROWSER_PID=$!
+  _dl_waited=0
+  while kill -0 "$DCB_LEARN_BROWSER_PID" 2> /dev/null; do
+    if [ "$_dl_waited" -ge "$2" ]; then
+      DCB_LEARN_PDF_REASON='timeout'
+      kill "$DCB_LEARN_BROWSER_PID" 2> /dev/null || :
+      sleep 1
+      kill -9 "$DCB_LEARN_BROWSER_PID" 2> /dev/null || :
+      break
+    fi
+    sleep 1
+    _dl_waited=$((_dl_waited + 1))
+  done
+  _dl_rc=0
+  wait "$DCB_LEARN_BROWSER_PID" 2> /dev/null || _dl_rc=$?
+  DCB_LEARN_BROWSER_PID=
+  [ -z "$DCB_LEARN_PDF_REASON" ] || return 0
+  [ "$_dl_rc" -eq 0 ] && [ -f "$1/map.pdf" ] && [ ! -L "$1/map.pdf" ] &&
+    [ "$(head -n 1 "$1/map.pdf" | cut -c1-5)" = '%PDF-' ] || DCB_LEARN_PDF_REASON=failed
+}
+
+# dcb_learn_drop WORK: end a browser that is still running and remove its folder. WORK is empty when
+# there is no folder yet. Made for an EXIT trap: a failure here is not reported.
+dcb_learn_drop() {
+  if [ -n "$DCB_LEARN_BROWSER_PID" ]; then kill -9 "$DCB_LEARN_BROWSER_PID" 2> /dev/null || :; fi
+  [ -n "$1" ] || return 0
+  # A process that is still ending may add a file while the folder is being removed.
+  rm -rf -- "$1" 2> /dev/null || { sleep 1; rm -rf -- "$1"; } || :
+}

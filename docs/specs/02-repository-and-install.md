@@ -68,7 +68,7 @@ Naming: every skill in the set starts with `dcb-`. Scripts are always invoked th
 | Dialect | POSIX `sh`. Shebang `#!/bin/sh`. `local` is allowed (dash, bash, ksh and busybox support it). |
 | Tested shells | `dash` (Ubuntu), `bash 3.2` in sh mode (macOS `/bin/sh`), Git for Windows `bash`. |
 | Forbidden | Arrays, `[[ ]]`, `$'…'`, `<<<`, `source` (use `.`), `echo -e`/`-n` (use `printf`), `sed -i`, `readlink -f`, `realpath`, `grep -P`, `find -print0`, `stat`, `eval`. |
-| Allowed utilities | `sh`, `printf`, `cat`, `awk`, `sed`, `grep -E`, `find`, `sort`, `uniq`, `tr`, `cut`, `head`, `tail`, `wc`, `ls`, `mkdir`, `rmdir`, `cp`, `mv`, `rm`, `chmod`, `mktemp`, `date`, `uname`, `git`, `cmp`, `diff`, `od`; `sleep` only in the `map.sh` of `dcb-learn`, to wait for the browser. Apply publishes new files with `link` or a checked exact-target `ln -T` fallback. |
+| Allowed utilities | `sh`, `printf`, `cat`, `awk`, `sed`, `grep -E`, `find`, `sort`, `uniq`, `tr`, `cut`, `head`, `tail`, `wc`, `ls`, `mkdir`, `rmdir`, `cp`, `mv`, `rm`, `chmod`, `mktemp`, `date`, `uname`, `git`, `cmp`, `diff`, `od`; `sleep` only in the `lib/learn.sh` that `dcb-learn` and `dcb-architect` share, to wait for the browser. Apply publishes new files with `link` or a checked exact-target `ln -T` fallback. |
 | Optional (used only if present, never required) | `jq`, `python3`, `node` to **validate** JSON after a merge. When absent, the report marks "JSON not validated". |
 | Shell options | Every script starts with `set -eu`. Variables always quoted. `--` before externally supplied paths. |
 | Line endings | LF for everything executed or generated. The repository's `.gitattributes` enforces it; generated project files also (spec 05). |
