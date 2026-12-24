@@ -106,7 +106,7 @@ reason_is() {
   ln -s nowhere "$REPO/gone.md"
 
   reason_is '' x.md docs/specs/here.md new/deeper/x.md './docs//specs/x.md' docs/ai.md \
-    docs/aix/x.md x/docs/ai/y.md '.github/x.md' 'a b/é.md' 'tracked.md' ':x.md' '*.md'
+    docs/aix/x.md x/docs/ai/y.md '.github/x.md' 'a b/é.md' 'tracked.md' '*.md'
   reason_is unsafe '' /x.md .. a/../x.md docs/link/x.md gone.md README.md/x.md .git/x.md \
     a/.Git/x.md docs/ai/x.md DOCS/Ai/x.md './docs//ai/x.md' .dcb-architect/x.md "$(printf 'a\rb.md')"
   reason_is not-markdown x x.txt x.md/ docs/specs .env
@@ -125,4 +125,14 @@ reason_is() {
   printf 'secret_path=private/*\n' >> "$REPO/docs/ai/policy.conf"
   reason_is secret private/x.md
   reason_is '' public/x.md
+}
+
+@test "architect_path_reason_windows_forms" {
+  learn_repo
+  reason_is unsafe '..\x.md' 'a\..\..\x.md' 'docs\ai\x.md' 'docs/ai\x.md' 'a\b.md' \
+    'docs/ai::$INDEX_ALLOCATION/x.md' 'C:/x.md' 'c:x.md' 'x.md:stream' 'a/b:c/x.md' ':x.md' \
+    '.git./x.md' 'a/.git /x.md' 'docs./ai/x.md' 'docs/ai /x.md' 'docs/a./x.md' '.../x.md' \
+    'x.md.' 'x.md ' 'docs/x /' 'GIT~1/x.md' 'a/git~12/x.md' 'Git~2/x.md' 'docs/git~1'
+  reason_is '' docs/specs/a.b.md docs/v1.2/x.md docs/git~notes.md 'git~1.md' 'git~1a/x.md' \
+    'agit~1/x.md' ' lead/x.md' '.hidden/x.md' './a/./b.md' 'a b/c d.md'
 }

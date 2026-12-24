@@ -162,6 +162,8 @@ refused() {
   refused unsafe ../x.md
   refused unsafe docs/../x.md
   refused unsafe 'C:/x.md'
+  refused unsafe '..\x.md'
+  refused unsafe 'docs./ai/x.md'
   refused unsafe "$(printf 'a\tb.md')"
   refused unsafe 'a
 b.md'

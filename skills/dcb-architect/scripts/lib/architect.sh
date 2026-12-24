@@ -175,9 +175,12 @@ dcb_architect_normal_path() {
 
 # _dcb_architect_unsafe PATH: status 0 when nothing may be read or written at PATH: not a relative
 # path below the root, through a symlink or a file, or in a folder that a design never goes to. The
-# names of those folders are compared without case: macOS and Windows open Docs/AI as docs/ai.
+# names of those folders are compared without case: macOS and Windows open Docs/AI as docs/ai. The
+# forms that Windows reads as another path are refused, not interpreted: "\" (a separator), ":" (a
+# drive or a stream), a name that ends in a dot or a space (both dropped there) and "git~1" (a short
+# name, such as that of .git).
 _dcb_architect_unsafe() {
-  case $1 in '' | /* | [A-Za-z]:*) return 0 ;; esac
+  case $1 in '' | /* | *\\* | *:*) return 0 ;; esac
   [ "$(printf '%s' "$1" | tr -d '\001-\037\177')" = "$1" ] || return 0
   case "/$1/" in */../*) return 0 ;; esac
   _da_path=$(dcb_architect_normal_path "$1")
@@ -185,8 +188,14 @@ _dcb_architect_unsafe() {
     [Dd][Oo][Cc][Ss]/[Aa][Ii]/?* | [.][Dd][Cc][Bb]-[Aa][Rr][Cc][Hh][Ii][Tt][Ee][Cc][Tt]/?*) return 0 ;;
   esac
   case "/$_da_path/" in */[.][Gg][Ii][Tt]/?*) return 0 ;; esac
+  # The "." components are gone, and ".." was refused above.
+  case "$_da_path/" in *./* | *' /'*) return 0 ;; esac
   _da_part=$DCB_GIT_ROOT
   while [ -n "$_da_path" ]; do
+    case ${_da_path%%/*} in
+      [Gg][Ii][Tt]~*[!0-9]*) ;;
+      [Gg][Ii][Tt]~[0-9]*) return 0 ;;
+    esac
     _da_part=$_da_part/${_da_path%%/*}
     case $_da_path in */*) _da_path=${_da_path#*/} ;; *) _da_path= ;; esac
     [ ! -L "$_da_part" ] || return 0
@@ -225,9 +234,8 @@ dcb_architect_path_reason() {
     1) ;;
     *) dcb_die "$dcb_git_op: cannot check the secret paths" ;;
   esac
-  # "./" keeps a name that starts with ":" from being read as pathspec magic.
   _da_rc=0
-  dcb_git check-ignore -q -- "./$_da_file" || _da_rc=$?
+  dcb_git check-ignore -q -- "$_da_file" || _da_rc=$?
   case $_da_rc in
     0) printf '%s\n' ignored ;;
     1) ;;
