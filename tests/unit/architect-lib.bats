@@ -22,7 +22,7 @@ bats_require_minimum_version 1.5.0
     cmp "$ARCH_DIR/scripts/$f" "$LEARN_DIR/scripts/$f" || return 1
   done
   [ "$(cd "$ARCH_DIR/scripts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" = \
-    "$(printf '%s\n' $setup $learn scan.sh lib/architect.sh lib/mermaid.awk | LC_ALL=C sort)" ]
+    "$(printf '%s\n' $setup $learn scan.sh draft.sh lib/architect.sh lib/mermaid.awk | LC_ALL=C sort)" ]
 }
 
 # position SCRIPT: the role and merged lines of a scan.
@@ -71,4 +71,58 @@ head_of() {
   [ "$(head_of '# ' "$@")" = invalid ]
   [ "$(head_of '## Shop' "$@")" = invalid ]
   [ "$(head_of '' '# Shop' "$@")" = invalid ]
+}
+
+# path_reason PATH: dcb_architect_path_reason on $REPO with the shell under test.
+path_reason() {
+  mkdir -p "$BATS_TEST_TMPDIR/reason" || return 1
+  "$DCB_SH" -c '
+    set -eu
+    DCB_LIB=$1
+    for f in common policy git-ops secret-paths learn architect; do . "$1/$f.sh"; done
+    dcb_learn_open "$2" test
+    dcb_architect_path_reason "$3" "$4"
+  ' sh "$ARCH_DIR/scripts/lib" "$REPO" "$1" "$BATS_TEST_TMPDIR/reason"
+}
+
+# reason_is REASON PATH...
+reason_is() {
+  local want="$1" path got
+  shift
+  for path; do
+    got="$(path_reason "$path")" || return 1
+    [ "$got" = "$want" ] || { echo "$path: '$got', not '$want'"; return 1; }
+  done
+}
+
+@test "architect_path_reason" {
+  learn_repo
+  mkdir -p "$REPO/docs/specs" "$REPO/private"
+  printf 'x\n' > "$REPO/docs/specs/here.md"
+  printf '*.log.md\ntracked.md\n' > "$REPO/.gitignore"
+  printf 'x\n' > "$REPO/tracked.md"
+  learn_git add -f tracked.md
+  ln -s specs "$REPO/docs/link"
+  ln -s nowhere "$REPO/gone.md"
+
+  reason_is '' x.md docs/specs/here.md new/deeper/x.md './docs//specs/x.md' docs/ai.md \
+    docs/aix/x.md x/docs/ai/y.md '.github/x.md' 'a b/é.md' 'tracked.md' ':x.md' '*.md'
+  reason_is unsafe '' /x.md .. a/../x.md docs/link/x.md gone.md README.md/x.md .git/x.md \
+    a/.Git/x.md docs/ai/x.md DOCS/Ai/x.md './docs//ai/x.md' .dcb-architect/x.md "$(printf 'a\rb.md')"
+  reason_is not-markdown x x.txt x.md/ docs/specs .env
+  reason_is secret .env.md a/.env.local.md
+  reason_is ignored a.log.md new/a.log.md
+
+  # The first reason wins.
+  reason_is unsafe ../x.txt docs/ai/.env.md
+  reason_is not-markdown .env a.log
+  printf '.env*\n' >> "$REPO/.gitignore"
+  reason_is secret .env.md
+}
+
+@test "architect_path_reason_with_a_policy" {
+  decide_repo
+  printf 'secret_path=private/*\n' >> "$REPO/docs/ai/policy.conf"
+  reason_is secret private/x.md
+  reason_is '' public/x.md
 }

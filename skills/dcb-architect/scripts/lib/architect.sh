@@ -157,3 +157,80 @@ dcb_architect_head() {
     }
   '
 }
+
+# dcb_architect_normal_path PATH: PATH without its empty and "." components.
+dcb_architect_normal_path() {
+  _da_rest=$1
+  _da_normal=
+  while [ -n "$_da_rest" ]; do
+    _da_comp=${_da_rest%%/*}
+    case $_da_rest in */*) _da_rest=${_da_rest#*/} ;; *) _da_rest= ;; esac
+    case $_da_comp in
+      '' | .) ;;
+      *) _da_normal=${_da_normal:+$_da_normal/}$_da_comp ;;
+    esac
+  done
+  printf '%s\n' "$_da_normal"
+}
+
+# _dcb_architect_unsafe PATH: status 0 when nothing may be read or written at PATH: not a relative
+# path below the root, through a symlink or a file, or in a folder that a design never goes to. The
+# names of those folders are compared without case: macOS and Windows open Docs/AI as docs/ai.
+_dcb_architect_unsafe() {
+  case $1 in '' | /* | [A-Za-z]:*) return 0 ;; esac
+  [ "$(printf '%s' "$1" | tr -d '\001-\037\177')" = "$1" ] || return 0
+  case "/$1/" in */../*) return 0 ;; esac
+  _da_path=$(dcb_architect_normal_path "$1")
+  case "$_da_path/" in
+    [Dd][Oo][Cc][Ss]/[Aa][Ii]/?* | [.][Dd][Cc][Bb]-[Aa][Rr][Cc][Hh][Ii][Tt][Ee][Cc][Tt]/?*) return 0 ;;
+  esac
+  case "/$_da_path/" in */[.][Gg][Ii][Tt]/?*) return 0 ;; esac
+  _da_part=$DCB_GIT_ROOT
+  while [ -n "$_da_path" ]; do
+    _da_part=$_da_part/${_da_path%%/*}
+    case $_da_path in */*) _da_path=${_da_path#*/} ;; *) _da_path= ;; esac
+    [ ! -L "$_da_part" ] || return 0
+    # A component with more below it has to be a folder, or not exist yet.
+    [ -z "$_da_path" ] || [ ! -e "$_da_part" ] || [ -d "$_da_part" ] || return 0
+  done
+  return 1
+}
+
+# dcb_architect_path_reason PATH TMP: say why PATH, relative to the root, cannot be a design
+# document: unsafe, not-markdown, secret or ignored (the first that applies). Prints nothing for a
+# usable path, which may or may not exist. TMP is a folder for the secret lists. Call it in $(...)
+# and check the status.
+dcb_architect_path_reason() {
+  if _dcb_architect_unsafe "$1"; then
+    printf '%s\n' unsafe
+    return 0
+  fi
+  # Before the path is normalized: "x.md/" names a folder.
+  case $1 in
+    *.md) ;;
+    *)
+      printf '%s\n' not-markdown
+      return 0
+      ;;
+  esac
+  _da_file=$(dcb_architect_normal_path "$1")
+  dcb_architect_secrets "$2"
+  _da_rc=0
+  dcb_is_secret_path "$_da_file" "$2/secrets" "$2/exceptions" || _da_rc=$?
+  case $_da_rc in
+    0)
+      printf '%s\n' secret
+      return 0
+      ;;
+    1) ;;
+    *) dcb_die "$dcb_git_op: cannot check the secret paths" ;;
+  esac
+  # "./" keeps a name that starts with ":" from being read as pathspec magic.
+  _da_rc=0
+  dcb_git check-ignore -q -- "./$_da_file" || _da_rc=$?
+  case $_da_rc in
+    0) printf '%s\n' ignored ;;
+    1) ;;
+    *) dcb_die "$dcb_git_op: cannot check the ignored files" ;;
+  esac
+}
