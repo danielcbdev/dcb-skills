@@ -81,10 +81,10 @@ mark-arrow | <from> | <to> | new|changed|removed | <label today, only with chang
 | Arrow | `-->\|"…"\|`; unsure `-.->` and ` ?` | `->>`; unsure `-->>` and ` ?`; sentence broken every 60 characters with `<br/>` |
 | Marks | `classDef` and `linkStyle`, with the colors above and `stroke-width:4px` | none |
 
-Node names are `b1`, `b2`, … by order, never the ids of the description. Texts from the description are escaped, by rules checked on 2026-12-24 with Mermaid 11 and with GitHub's Markdown renderer:
+Node names are `b1`, `b2`, … by order, never the ids of the description. Texts from the description are escaped, by rules checked on 2026-12-24 with Mermaid 11 and on GitHub:
 
-- Inside the fence, every ASCII character that is not a letter, a digit, a space or one of `. , - _ /` becomes `#<decimal>;`. A `:` before `fa-` is followed by `#8203;`, otherwise Mermaid swaps the text for an icon.
-- Outside the fence, every ASCII character that is not a letter, a digit, a space or a comma becomes `&#<decimal>;`, dots included, otherwise `www.` turns into a link and `1.` into a list. An `@` is followed by `<!-- -->`, otherwise an address turns into a link.
+- Inside the fence, every ASCII character that is not a letter, a digit, a space or one of `. , - _ /` becomes `#<decimal>;`. A `:` before `fa-` and every `$` are followed by `#8203;`, otherwise Mermaid swaps the text for an icon or a formula.
+- Outside the fence, every ASCII character that is not a letter, a digit, a space or a comma becomes `&#<decimal>;`, dots included, otherwise `www.` turns into a link and `1.` into a list. A `$`, a `:`, an `@` and the dot after `www` (in any case) also go inside `<span>` and `</span>`, otherwise the file page makes formulas, emoji and links out of them.
 
 **`scan.sh ROOT`**, read-only. Exit 0, 1, 2 or 4.
 
@@ -141,7 +141,7 @@ design.<i>.changed.<j>=<path>  10
 
 - [ ] **Step 1:** Before any change, write `plain.txt` (the example of `skills/dcb-learn/references/formats.md`) and draw `plain.html` from it with the `map.awk` of `develop`, `DCB_MAP_DATE=2026-01-15`, `DCB_MAP_COMMIT=abc1234`. Commit `test(architect): keep the drawing of dcb-learn as it is`.
 - [ ] **Step 2: Failing tests.** `drawing_of_learn_is_unchanged` (`cmp` with `plain.html`), `marks_make_two_pages`, `marks_show_words_and_lines`, `marks_today_uses_the_old_texts`, `marks_share_a_place`, `marks_arrow_follows_its_box`, `marks_refusals` (one case per rule above, with its line number), `marks_limits_count_per_page`, `mermaid_same_boxes_and_arrows_as_the_page` (names, notes, labels, marks and page titles of `marked.txt` compared between both outputs), `mermaid_expected_files` (`marked.md`, `hostile.md`), `mermaid_refuses_what_the_page_refuses` (an arrow across a box), `mermaid_unsure`, `mermaid_escapes_every_ascii_sign` (each ASCII sign except `|`, inside and outside the fence), `mermaid_wraps_long_sentences`.
-  `hostile.txt` holds, as names, notes, labels and sentences: `<script>alert(1)</script>`, `"quoted" [a](b)`, `` `code` ``, `100%%{init}%%`, `#35; ; end`, `&lt;b&gt;`, `ação ç 注文`, `https://example.com www.example.com a@example.com`, `fa:fa-car`, `end`, `- _item_`, `1. item`.
+  `hostile.txt` holds, as names, notes, labels and sentences: `<script>alert(1)</script>`, `"quoted" [a](b)`, `` `code` ``, `100%%{init}%%`, `#35; ; end`, `&lt;b&gt;`, `ação ç 注文`, `https://example.com www.example.com a@example.com`, `fa:fa-car`, `end`, `- _item_`, `1. item`, `$$x$$ $x$`, `:id:`.
 - [ ] **Step 3:** `bats tests/unit/architect-drawing.bats` → FAIL, except `drawing_of_learn_is_unchanged`.
 - [ ] **Step 4:** Implement. `map.awk` expands a marked overview into its two pages before drawing, so the drawing functions and `mermaid.awk` see ordinary pages. Copy it to `dcb-architect`.
 - [ ] **Step 5:** Same command and `bats tests/unit/learn-map.bats` → PASS; `make lint` → 0. Commit `feat(architect): draw a change as today and after, also in Mermaid`.
