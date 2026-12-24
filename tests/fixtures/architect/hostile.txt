@@ -1,0 +1,69 @@
+# Texts that Markdown, HTML or Mermaid would change if they were not escaped.
+title | "quoted" [a](b)
+
+overview | www.example.com a@example.com
+words | 1. item | - _item_ | fa:fa-car | &lt;b&gt; | `code`
+mark-box | b5 | changed | 1. item
+mark-box | b9 | removed
+mark-box | b10 | new
+mark-arrow | b4 | b5 | changed | end
+mark-arrow | b6 | b9 | removed
+mark-arrow | b6 | b10 | new
+box | b1 | person | 1 | 1 | "quoted" [a](b) | `code`
+box | b2 | part | 2 | 1 | `code` | https://example.com
+box | b3 | data | 3 | 1 | 100%%{init}%% | "quoted" [a](b)
+box | b4 | outside | 1 | 2 | #35; ; end | &lt;b&gt;
+box | b5 | part | 2 | 2 | &lt;b&gt; | 100%%{init}%%
+box | b6 | data | 3 | 2 | ação ç 注文 | fa:fa-car
+box | b7 | outside | 1 | 3 | fa:fa-car | a@example.com
+box | b8 | person | 2 | 3 | end | - _item_
+box | b9 | part | 3 | 3 | - _item_ | end
+box | b10 | part | 3 | 3 | 1. item | ação ç 注文
+arrow | b1 | b2 | "quoted" [a](b)
+arrow | b2 | b3 | `code`
+arrow | b1 | b4 | 100%%{init}%%
+arrow | b2 | b5 | #35; ; end
+arrow | b3 | b6 | &lt;b&gt;
+arrow | b4 | b5 | ação ç 注文
+arrow | b5 | b6 | fa:fa-car
+arrow | b4 | b7 | end
+arrow | b5 | b8 | - _item_
+arrow | b7 | b8 | a@example.com
+arrow | b6 | b9 | 1. item | unsure | <script>alert(1)</script>
+arrow | b6 | b10 | 1. item | unsure | https://example.com www.example.com a@example.com
+note | <script>alert(1)</script>
+note | "quoted" [a](b)
+note | `code`
+note | 100%%{init}%%
+note | #35; ; end
+note | https://example.com www.example.com a@example.com
+note | fa:fa-car
+note | - _item_
+note | 1. item
+
+feature | <script>alert(1)</script>
+box | b1 | person | 1 | 1 | "quoted" [a](b)
+box | b2 | part | 2 | 1 | `code`
+box | b3 | data | 3 | 1 | 100%%{init}%%
+box | b4 | part | 1 | 2 | #35; ; end
+box | b5 | part | 2 | 2 | &lt;b&gt;
+box | b6 | outside | 3 | 2 | ação ç 注文
+step | b1 | b2 | <script>alert(1)</script>
+step | b2 | b3 | "quoted" [a](b)
+step | b3 | b6 | `code`
+step | b6 | b5 | 100%%{init}%%
+step | b5 | b4 | #35; ; end
+step | b4 | b1 | &lt;b&gt;
+
+feature | 1. item
+box | b1 | person | 1 | 1 | end
+box | b2 | part | 2 | 1 | fa:fa-car
+box | b3 | data | 3 | 1 | - _item_
+box | b4 | part | 1 | 2 | 1. item
+box | b5 | outside | 2 | 2 | www.example.com a@example.com
+step | b1 | b2 | ação ç 注文
+step | b2 | b3 | https://example.com www.example.com a@example.com
+step | b2 | b2 | fa:fa-car
+step | b2 | b5 | end
+step | b5 | b4 | - _item_ | unsure | `code`
+step | b4 | b1 | 1. item | unsure | #35; ; end

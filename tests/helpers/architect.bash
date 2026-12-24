@@ -12,3 +12,12 @@ arch_awk() {
   shift
   DCB_MAP_DATE=2026-01-15 DCB_MAP_COMMIT=abc1234 LC_ALL=C awk "$@" < "$file"
 }
+
+# arch_page FILE: the HTML page of a description. arch_mermaid FILE: its Mermaid text.
+arch_page() {
+  arch_awk "$1" -f "$ARCH_DIR/scripts/lib/map.awk"
+}
+
+arch_mermaid() {
+  DCB_MAP_FORMAT=mermaid arch_awk "$1" -f "$ARCH_DIR/scripts/lib/map.awk" -f "$ARCH_DIR/scripts/lib/mermaid.awk"
+}
