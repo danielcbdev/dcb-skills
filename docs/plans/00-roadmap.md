@@ -28,6 +28,7 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | [P13](p13-dcb-handoff.md) | `feat/dcb-handoff` | Done: the `dcb-handoff` skill commits a session's work together with its record ([spec](../specs/dcb-handoff.md)). Ships in 1.2.0 | P12 |
 | [P14](p14-dcb-decide.md) | `feat/dcb-decide` | Done: the `dcb-decide` skill records decisions and questions during the work ([spec](../specs/dcb-decide.md)). Ships in 1.2.0 | P13 |
 | [P15](p15-dcb-ship.md) | `feat/dcb-ship` | The `dcb-ship` skill verifies a finished unit and, after approval, merges it into the integration branch ([spec](../specs/dcb-ship.md)). Ships in 1.2.0 | P14 |
+| [P16](p16-dcb-learn.md) | `feat/dcb-learn` | The `dcb-learn` skill helps the user understand a project until they can explain it, and draws it ([spec](../specs/dcb-learn.md)). Ships in 1.2.0 | v1.1.0 |
 
 Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 

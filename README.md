@@ -126,9 +126,20 @@ Only a person in the chat can decide. The skill writes the files and does not co
 
 It never pushes. The unit branch stays until you delete it. See the [dcb-ship specification](docs/specs/dcb-ship.md).
 
+## Understand a project with `dcb-learn`
+
+`dcb-learn` helps you, not the agent, understand a project whose code an agent wrote, until you can explain it to someone else. It works in any Git repository, with or without `dcb-ai-setup`. The agent explains a piece, asks about it with multiple choice and corrects you. Each stage ends with one sentence of yours, and the study ends with a rehearsal in which the agent plays the person you will explain it to.
+
+- In Claude Code, run `/dcb-learn` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-learn` skill in the project.
+
+It starts by asking whether you want a diagram, the study, or both, and you can ask for the diagram at any moment: one page with the whole system and one per important feature. The PDF needs Chrome, Chromium, Edge or Brave; without one you get a page that you can print.
+
+Your progress, your summary and the diagram stay in `.dcb-learn/`, a folder on your machine that Git ignores, so you can stop and continue later. It is lost when that folder is deleted (`git clean -x` does it) and does not go to another computer. The skill never changes the project: bugs and rules without a reason go to a list in your summary. See the [dcb-learn specification](docs/specs/dcb-learn.md).
+
 ## Security model
 
-The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security).
+The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security).
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 

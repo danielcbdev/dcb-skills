@@ -237,7 +237,7 @@ At most six lines: what was covered, where it stopped, how many points to review
 As [dcb-resume.md](dcb-resume.md) §5: POSIX `sh`, no network, self-contained folder, hardened Git, installer unchanged. Copied files must equal their source: a unit test compares them. In addition:
 
 - The secret-path filter must handle large repositories. The per-file function of `dcb-handoff` took 11 seconds for 3,000 paths, so the scan filters in one pass and must give the same answer as that function.
-- The browser is optional and is the only external program that a script starts besides Git and the utilities of spec 02. Its absence is not an error.
+- The browser is optional and is the only external program that a script starts besides Git and the utilities of spec 02 (which now list `sleep`, used only to wait for the browser). Its absence is not an error.
 - Reads of files in `.dcb-learn/` are bounded to 64 KiB.
 
 ## 6. Layout
@@ -249,7 +249,7 @@ skills/dcb-learn/
 ├── references/         format of map.txt and progress.md, with an example
 └── scripts/
     ├── data/           copied from dcb-ai-setup
-    ├── lib/            common.sh, policy.sh, git-ops.sh, secret-paths.sh (dcb-ai-setup); learn.sh
+    ├── lib/            common.sh, policy.sh, git-ops.sh, secret-paths.sh (dcb-ai-setup); learn.sh; map.awk, the drawing
     ├── scan.sh         §4.2, §4.10; read-only
     ├── study.sh        §4.3, starting over; writes only in .dcb-learn/
     └── map.sh          §4.11; writes only in .dcb-learn/

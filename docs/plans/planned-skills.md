@@ -31,9 +31,9 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 ## Project understanding skill: `dcb-learn`
 
-Specified on 2026-12-24, not implemented. It helps the person, not the agent, understand a project whose code an agent wrote, until they can explain it to someone else. The agent explains a piece, asks with multiple choice and corrects; each stage ends with one sentence from the user, and the study ends with a rehearsal. It also draws the system as a PDF, on request. The study stays on the user's machine, in a folder that Git ignores, so it is the one skill that does not share records in `docs/ai/`.
+Implemented. It helps the person, not the agent, understand a project whose code an agent wrote, until they can explain it to someone else. The agent explains a piece, asks with multiple choice and corrects; each stage ends with one sentence from the user, and the study ends with a rehearsal. It also draws the system as a PDF, on request. The study stays on the user's machine, in a folder that Git ignores, so it is the one skill that does not share records in `docs/ai/`.
 
-See the [specification](../specs/dcb-learn.md). The open questions listed here before are answered there.
+See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb-learn.md).
 
 ## System design skill (name not decided)
 
