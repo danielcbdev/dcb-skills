@@ -126,7 +126,7 @@ facts_of_mermaid() {
   LC_ALL=C awk '
     # plain(s, start): read start<decimal>; back.
     function plain(s, start,   out, n) {
-      gsub(/<!-- -->/, "", s)
+      gsub(/<\/?span>/, "", s)
       gsub(/#8203;/, "", s)
       gsub(/<br\/>/, " ", s)
       out = ""
@@ -441,6 +441,10 @@ box | c | part | 3 | 1 | C'
   need '2 word new fa:fa-car'
   need '3 title <script>alert(1)</script>'
   need '3 box person mark= "quoted" [a](b) / '
+  need '2 box person mark= "quoted" [a](b) / `code` $$x$$ $x$'
+  need '2 arrow $$x$$ $x$'
+  need '5 title $$x$$ $x$ :id:'
+  need '5 list ? 2: $$x$$ $x$'
 }
 
 @test "mermaid_expected_files" {
@@ -497,8 +501,8 @@ box | c | part | 3 | 1 | C'
     esac
     in="a#$code;b"
     out="a&#$code;b"
-    case "$sign" in . | , | - | _ | /) in="a${sign}b" ;; esac
-    case "$sign" in ,) out="a,b" ;; @) out="a&#64;<!-- -->b" ;; esac
+    case "$sign" in . | , | - | _ | /) in="a${sign}b" ;; '$') in='a#36;#8203;b' ;; esac
+    case "$sign" in ,) out="a,b" ;; '$' | : | @) out="a<span>&#$code;</span>b" ;; esac
     describe 'title | T' "overview | a${sign}b" "words | a${sign}b | After | a${sign}b | changed | removed" 'mark-box | b | new' \
       'mark-arrow | a | b | new' "box | a | person | 1 | 1 | a${sign}b | a${sign}b" 'box | b | part | 2 | 1 | B' \
       "arrow | a | b | a${sign}b | unsure | a${sign}b" "note | a${sign}b" "feature | a${sign}b" "box | a | part | 1 | 1 | a${sign}b" \
@@ -526,6 +530,35 @@ box | c | part | 3 | 1 | C'
   [ "$status" -eq 0 ]
   need '  b1["fa#58;#8203;fa-car<br/>fab#58;#8203;fa-x #58;#8203;fa-y"]'
   need '  b1->>b1: fa#58;#8203;fa-car'
+}
+
+@test "mermaid_keeps_formulas_as_text" {
+  describe 'title | T' 'overview | O' 'box | a | part | 1 | 1 | $$x^2$$ | $x$' 'feature | F' 'box | a | part | 1 | 1 | A' \
+    'step | a | a | $$x$$'
+  mermaid
+  [ "$status" -eq 0 ]
+  need '  b1["#36;#8203;#36;#8203;x#94;2#36;#8203;#36;#8203;<br/>#36;#8203;x#36;#8203;"]'
+  need '  b1->>b1: #36;#8203;#36;#8203;x#36;#8203;#36;#8203;'
+}
+
+@test "mermaid_markdown_makes_no_link_emoji_or_formula" {
+  local dot='<span>&#46;</span>' colon='<span>&#58;</span>' at='<span>&#64;</span>' dollar='<span>&#36;</span>'
+  describe 'title | T' 'overview | www.example.com :id:' 'box | a | part | 1 | 1 | www.a.b' 'box | b | part | 2 | 1 | B' \
+    'arrow | a | b | x | unsure | See WWW.example.com' \
+    'note | https://example.com a@example.com' 'note | WWW.a.b wWw.c' 'note | awww.a wwww.b (www.c' 'note | www.www.d' \
+    'note | ww.a www..b www' 'note | :id: $$x$$ $x$'
+  mermaid
+  [ "$status" -eq 0 ]
+  need "**www${dot}example&#46;com ${colon}id${colon}**"
+  need "- https${colon}&#47;&#47;example&#46;com a${at}example&#46;com"
+  # The dot after www, in any case and wherever it stands. No other dot.
+  need "- WWW${dot}a&#46;b wWw${dot}c"
+  need "- awww${dot}a wwww${dot}b &#40;www${dot}c"
+  need "- www${dot}www${dot}d"
+  need "- ww&#46;a www${dot}&#46;b www"
+  need "- ${colon}id${colon} ${dollar}${dollar}x${dollar}${dollar} ${dollar}x${dollar}"
+  # The signs that the script writes itself stay as they are.
+  need "- **?** www${dot}a&#46;b → B: See WWW${dot}example&#46;com"
 }
 
 @test "mermaid_wraps_long_sentences" {

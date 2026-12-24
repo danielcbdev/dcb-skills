@@ -19,20 +19,26 @@ function coded(s, keep, start,   i, c, out) {
   return out
 }
 
-# in_fence(s): a text inside a mermaid block. Mermaid turns ":fa-car" into an icon, even when it is
-# escaped: a character without width keeps the two apart.
+# in_fence(s): a text inside a mermaid block. Mermaid turns ":fa-car" into an icon and "$$x$$" into a
+# formula, even when they are escaped: a character without width keeps the signs apart.
 function in_fence(s) {
   s = coded(s, " .,-_/", "#")
   gsub(/#58;fa-/, "#58;#8203;fa-", s)
+  gsub(/#36;/, "#36;#8203;", s)
   return s
 }
 
-# in_markdown(s): a text outside the block. GitHub turns an address into a link, even when it is
-# escaped: an empty comment after the @ prevents it.
-function in_markdown(s) {
+# in_markdown(s): a text outside the block. GitHub reads the signs after it decodes them, and makes links,
+# formulas and emoji: a sign alone in a <span> is not read together with the text next to it.
+function in_markdown(s,   out) {
   s = coded(s, " ,", "&#")
-  gsub(/&#64;/, "\\&#64;<!-- -->", s)
-  return s
+  gsub(/&#(36|58|64);/, "<span>&</span>", s)
+  out = ""
+  while (match(s, /[Ww][Ww][Ww]&#46;/)) {
+    out = out substr(s, 1, RSTART + 2) "<span>&#46;</span>"
+    s = substr(s, RSTART + RLENGTH)
+  }
+  return out s
 }
 
 # head(s, width): the beginning of s that fits width characters, without breaking a character.
