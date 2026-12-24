@@ -48,9 +48,11 @@ esac
 # project because some packaged browsers cannot read the system's temporary folder.
 browser_pid=
 work=
+drawn=
 # shellcheck disable=SC2317,SC2329
 clean() {
   if [ -n "$browser_pid" ]; then kill -9 "$browser_pid" 2> /dev/null || :; fi
+  [ -z "$drawn" ] || rm -rf -- "$drawn" || :
   [ -n "$work" ] || return 0
   # A process that is still ending may add a file while the folder is being removed.
   rm -rf -- "$work" 2> /dev/null || { sleep 1; rm -rf -- "$work"; } || :
@@ -68,7 +70,6 @@ if [ "$rc" -eq 5 ]; then
   cat "$drawn/map.html"
 fi
 if [ "$rc" -ne 0 ]; then
-  rm -rf -- "$drawn"
   [ "$rc" -eq 5 ] || dcb_die 'map: cannot draw the description'
   exit 5
 fi
@@ -79,6 +80,7 @@ done
 work=$(mktemp -d "$dir/tmp.XXXXXX") || dcb_die 'map: cannot create a folder in .dcb-learn'
 mv -- "$drawn/map.html" "$work/map.html"
 rmdir -- "$drawn"
+drawn=
 
 # From here an old PDF would not match the page.
 rm -f -- "$dir/map.pdf"

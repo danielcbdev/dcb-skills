@@ -490,6 +490,21 @@ problem() {
   [ ! -e "$STUDY/tmp.abc123" ]
 }
 
+@test "map_failure_leaves_no_page_in_the_temporary_folder" {
+  local real
+  sample
+  real="$(command -v mktemp)"
+  rm -f "$LEARN_TOOLS/mktemp"
+  # The folder inside the study cannot be created; every other one can.
+  printf '#!/bin/sh\ncase "$*" in *.dcb-learn*) exit 1 ;; esac\nexec "%s" "$@"\n' "$real" > "$LEARN_TOOLS/mktemp"
+  chmod +x "$LEARN_TOOLS/mktemp"
+  mkdir "$BATS_TEST_TMPDIR/system-tmp"
+  TMPDIR="$BATS_TEST_TMPDIR/system-tmp" map
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/system-tmp")" ]
+  [ ! -e "$STUDY/map.html" ]
+}
+
 @test "map_timeout_value_is_checked" {
   sample
   DCB_LEARN_TIMEOUT=soon map
