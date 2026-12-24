@@ -129,3 +129,31 @@ dcb_architect_secrets() {
   dcb_effective_read_exceptions "$1/secrets" "$1/defaults" > "$1/exceptions" ||
     dcb_die "$dcb_git_op: cannot read the read exceptions"
 }
+
+# dcb_architect_head: read a document on stdin, without its CR, and print
+# "STATUS USE DATE COMMIT OPEN", or "invalid" when its title or a line of its head is missing or
+# has another value.
+dcb_architect_head() {
+  LC_ALL=C awk '
+    # The title is the first line. Some editors put a UTF-8 BOM before it.
+    NR == 1 { line = $0; sub(/^\357\273\277/, "", line); if (line ~ /^# [ \t]*[^ \t]/) titled = 1 }
+    !mark { if (NR <= 12 && $0 == "<!-- dcb-architect:design -->") mark = NR; next }
+    NR == mark + 1 {
+      if ($0 == "- Status: draft") status = "draft"
+      else if ($0 ~ /^- Status: approved [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) status = "approved"
+    }
+    NR == mark + 2 && $0 ~ /^- Use: (new|change|capacity)$/ { use = substr($0, 8) }
+    NR == mark + 3 && $0 ~ /^- Date: [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { date = substr($0, 9) }
+    NR == mark + 4 && /^- Read at: / {
+      id = substr($0, 12)
+      if (id == "none" || ((length(id) == 40 || length(id) == 64) && id !~ /[^0-9a-f]/)) commit = id
+    }
+    $0 == "<!-- dcb-architect:open -->" { listed = 1; next }
+    listed && /^#/ { listed = 0 }
+    listed && /^- \[ \] / { open++ }
+    END {
+      if (!titled || status == "" || use == "" || date == "" || commit == "") print "invalid"
+      else printf "%s %s %s %s %d\n", status, use, date, commit, open
+    }
+  '
+}

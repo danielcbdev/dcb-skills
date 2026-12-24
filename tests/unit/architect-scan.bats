@@ -276,11 +276,15 @@ head_id() {
   arch_design a.md none draft new
   printf '%s\n' 'text' '- [ ] not in the list' '<!-- dcb-architect:open -->' '- [ ] one' '- [x] done' \
     '- [ ] two' '  - [ ] a detail' '' '## After' '- [ ] other' >> "$REPO/a.md"
+  # Some editors add a UTF-8 BOM before the title.
+  { printf '\357\273\277'; cat "$REPO/a.md"; } > "$BATS_TEST_TMPDIR/a"
+  cat "$BATS_TEST_TMPDIR/a" > "$REPO/a.md"
   arch_design b.md "$(head_id)" 'approved 2026-02-01' capacity
   # CRLF line endings, and the mark on line 12.
   arch_design c.md
   awk '{ printf "%s\r\n", $0 }' "$REPO/c.md" > "$BATS_TEST_TMPDIR/c"
-  { printf '\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n'; cat "$BATS_TEST_TMPDIR/c"; } > "$REPO/c.md"
+  { sed -n '1p' "$BATS_TEST_TMPDIR/c"; printf '\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n'; sed '1d' "$BATS_TEST_TMPDIR/c"; } > "$REPO/c.md"
+  [ "$(sed -n '12p' "$REPO/c.md" | tr -d '\r')" = '<!-- dcb-architect:design -->' ]
   # The mark on line 13 is too late.
   arch_design d.md
   { printf '\n\n\n\n\n\n\n\n\n\n'; cat "$REPO/d.md"; } > "$BATS_TEST_TMPDIR/d"
@@ -314,7 +318,8 @@ head_id() {
   n=0
   for edit in 's/^- Status: .*/- Status: done/' 's/^- Status: .*/- Status: approved/' \
     's/^- Use: .*/- Use: other/' 's/^- Date: .*/- Date: today/' 's/^- Read at: .*/- Read at: abc1234/' \
-    's/^- Read at: .*/- Read at:/' '/^- Status/d' '/^- Use/d' '/^- Date/d' '/^- Read at/d'; do
+    's/^- Read at: .*/- Read at:/' '/^- Status/d' '/^- Use/d' '/^- Date/d' '/^- Read at/d' \
+    's/^# .*/x/' 's/^# .*/# /'; do
     n=$((n + 1))
     arch_design "bad$((n + 10)).md"
     sed "$edit" "$REPO/bad$((n + 10)).md" > "$BATS_TEST_TMPDIR/bad"
@@ -324,8 +329,8 @@ head_id() {
   dd if=/dev/zero bs=1024 count=65 2> /dev/null | tr '\0' 'x' >> "$REPO/big.md"
   scan
   [ "$status" -eq 0 ]
-  need "designs=11"
-  for i in $(seq 1 11); do need "design.$i.status=invalid"; done
+  need "designs=13"
+  for i in $(seq 1 13); do need "design.$i.status=invalid"; done
   lack_re '^design\.[0-9]+\.(use|open|check|changed)'
 }
 

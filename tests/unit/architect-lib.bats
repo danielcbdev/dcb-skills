@@ -55,3 +55,20 @@ agrees() {
   git -C "$REPO" checkout -q --detach
   agrees detached no
 }
+
+# head_of LINE...: dcb_architect_head on a document with those lines.
+head_of() {
+  printf '%s\n' "$@" | "$DCB_SH" -c 'set -eu; . "$1"; dcb_architect_head' sh "$ARCH_DIR/scripts/lib/architect.sh"
+}
+
+@test "architect_head" {
+  local mark='<!-- dcb-architect:design -->' commit=0123456789012345678901234567890123456789
+  set -- '' "$mark" '- Status: approved 2026-02-01' '- Use: new' '- Date: 2026-01-15' "- Read at: $commit" \
+    '<!-- dcb-architect:open -->' '- [ ] one'
+  [ "$(head_of '# Shop' "$@")" = "approved new 2026-01-15 $commit 1" ]
+  [ "$(head_of "$(printf '\357\273\277')# Shop" "$@")" = "approved new 2026-01-15 $commit 1" ]
+  [ "$(head_of 'x' "$@")" = invalid ]
+  [ "$(head_of '# ' "$@")" = invalid ]
+  [ "$(head_of '## Shop' "$@")" = invalid ]
+  [ "$(head_of '' '# Shop' "$@")" = invalid ]
+}

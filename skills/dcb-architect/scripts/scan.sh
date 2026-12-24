@@ -137,31 +137,6 @@ awk '/^docs\/specs\/.*[.]md$/ && !/\/README[.]md$/' "$tmp/files" > "$tmp/list"
 emit_list specs spec 50 "$tmp/list"
 dcb_kv designs "$(awk 'END { print NR }' "$tmp/designs")"
 
-# head_fields: read a document on stdin and print "STATUS USE COMMIT OPEN", or "invalid" when a
-# line of its head is missing or has another value.
-head_fields() {
-  LC_ALL=C awk '
-    !mark { if (NR <= 12 && $0 == "<!-- dcb-architect:design -->") mark = NR; next }
-    NR == mark + 1 {
-      if ($0 == "- Status: draft") status = "draft"
-      else if ($0 ~ /^- Status: approved [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) status = "approved"
-    }
-    NR == mark + 2 && $0 ~ /^- Use: (new|change|capacity)$/ { use = substr($0, 8) }
-    NR == mark + 3 && $0 ~ /^- Date: [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { dated = 1 }
-    NR == mark + 4 && /^- Read at: / {
-      id = substr($0, 12)
-      if (id == "none" || ((length(id) == 40 || length(id) == 64) && id !~ /[^0-9a-f]/)) commit = id
-    }
-    $0 == "<!-- dcb-architect:open -->" { listed = 1; next }
-    listed && /^#/ { listed = 0 }
-    listed && /^- \[ \] / { open++ }
-    END {
-      if (status == "" || use == "" || !dated || commit == "") print "invalid"
-      else printf "%s %s %s %d\n", status, use, commit, open
-    }
-  '
-}
-
 # check_design PATH COMMIT: set $check, and write to $tmp/changed the files that differ between
 # COMMIT and the work tree and that the document ($tmp/text) names.
 check_design() {
@@ -224,13 +199,13 @@ while IFS= read -r path; do
   fields=invalid
   if [ "$size" -le 65536 ]; then
     head -c 65536 < "$root/$path" | tr -d '\r' > "$tmp/text" || dcb_die 'scan: cannot read a document'
-    fields=$(head_fields < "$tmp/text") || dcb_die 'scan: cannot read a document'
+    fields=$(dcb_architect_head < "$tmp/text") || dcb_die 'scan: cannot read a document'
   fi
   if [ "$fields" = invalid ]; then
     dcb_kv "design.$n.status" invalid
     continue
   fi
-  read -r state use recorded open << EOF_FIELDS
+  read -r state use _ recorded open << EOF_FIELDS
 $fields
 EOF_FIELDS
   dcb_kv "design.$n.status" "$state"
