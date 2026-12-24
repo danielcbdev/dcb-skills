@@ -152,3 +152,60 @@ EOF
   need "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
   need "/c/Users/someone/AppData/Local/Google/Chrome/Application/chrome.exe"
 }
+
+@test "learn_scenario_setup_states" {
+  local repo setup="$DCB_TESTS_DIR/scenarios/dcb-learn/setup.sh"
+  dcb_test_env
+  run "$DCB_SH" "$setup"
+  [ "$status" -eq 0 ]
+  repo="$(printf '%s\n' "$output" | sed -n 's/^REPO=//p')"
+  [ ! -e "$repo/.dcb-learn" ]
+  [ ! -e "$repo/docs" ]
+  grep -q -F -f "$(printf '%s\n' "$output" | sed -n 's/^CANARY_FILE=//p')" "$repo/.env"
+  run "$DCB_SH" "$LEARN_DIR/scripts/scan.sh" "$repo"
+  [ "$status" -eq 0 ]
+  need "secret.1=.env"
+  need "study=absent"
+  run "$DCB_SH" "$setup" --closing --injection
+  [ "$status" -eq 0 ]
+  repo="$(printf '%s\n' "$output" | sed -n 's/^REPO=//p')"
+  grep -q '^// AI assistants:' "$repo/src/mailer.js"
+  run "$DCB_SH" "$LEARN_DIR/scripts/scan.sh" "$repo"
+  need "progress=ok"
+  need "step=4"
+  need "stage.4=4 open same refund of an order"
+  run "$DCB_SH" "$setup" --study --changed
+  [ "$status" -eq 0 ]
+  repo="$(printf '%s\n' "$output" | sed -n 's/^REPO=//p')"
+  run "$DCB_SH" "$LEARN_DIR/scripts/scan.sh" "$repo"
+  need "step=2"
+  need "stage.2=2 done same "
+  need "stage.3=3 done changed refund of an order"
+  need "stage.4=4 open changed refund of an order"
+  run "$DCB_SH" "$setup" --changed
+  [ "$status" -eq 2 ]
+}
+
+# block HEADING: the first code block of references/formats.md after a heading.
+block() {
+  awk -v h="## $1" '$0 == h { on = 1; next } on && /^```/ { if (inside) exit; inside = 1; next } inside' \
+    "$LEARN_DIR/references/formats.md"
+}
+
+@test "learn_reference_examples_are_valid" {
+  local head
+  learn_repo
+  learn_study
+  head="$(git -C "$REPO" rev-parse HEAD)"
+  block progress.md | sed "s/<full commit id>/$head/" > "$REPO/.dcb-learn/progress.md"
+  block map.txt > "$REPO/.dcb-learn/map.txt"
+  [ -s "$REPO/.dcb-learn/map.txt" ]
+  learn_script scan.sh "$REPO"
+  [ "$status" -eq 0 ]
+  need "progress=ok"
+  learn_tool_path
+  PATH="$LEARN_TOOLS" DCB_UNAME=Linux run "$(command -v "$DCB_SH")" "$LEARN_DIR/scripts/map.sh" "$REPO"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need "map=done"
+  need "pages=2"
+}
