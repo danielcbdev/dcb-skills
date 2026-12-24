@@ -88,12 +88,12 @@ note | <sentence under the drawing>
 feature | <page title>
 box | ...
 step | <from> | <to> | <sentence>
-step | <from> | <to> | <sentence> | unsure
+step | <from> | <to> | <sentence> | unsure | <why it could not be confirmed>
 ```
 
 - `title` once and first; then exactly one `overview`; then up to 6 `feature` pages. `arrow` and `note` only in the overview, `step` only in a feature. A `step` from a box to itself is something that happens inside it.
 - Steps are numbered in order. The number is on the arrow and the sentence is under the drawing. An `unsure` arrow is dashed, marked `?`, and its reason is listed under the drawing.
-- Limits, in characters (wide ones count as two): title and page title 60; box name 2 lines of 15; box note 2 lines of 24; arrow label 2 lines of 14; sentence 130. At most 9 boxes and 14 arrows per page, 10 sentences or steps per page, id of `a-z0-9-` up to 20.
+- Limits, in characters (wide ones count as two): title and page title 60; box name 2 lines of 15; box note 2 lines of 24; arrow label 2 lines of 14; sentence 130, or 125 with the reason of an unsure step; reason of an unsure arrow 75. At most 9 boxes and 14 arrows per page, 10 sentences or steps per page, id of `a-z0-9-` up to 20.
 
 **`progress.md`**
 
@@ -123,7 +123,7 @@ step | <from> | <to> | <sentence> | unsure
 - `dcb_learn_browsers OS`: prints the candidate commands and paths, one per line, in order of preference.
 - `dcb_learn_file_url PATH OS`: prints a percent-encoded `file://` address.
 
-**`lib/map.awk`**: checks and draws. Variables `today`, `commit`. Prints the page on stdout, or the problems on the file given in `problems`, and exits 5.
+**`lib/map.awk`**: checks and draws. Reads `DCB_MAP_DATE` and `DCB_MAP_COMMIT` from the environment. Prints the page on stdout and exits 0, or prints the `problem.<i>=` lines instead and exits 5.
 
 ---
 

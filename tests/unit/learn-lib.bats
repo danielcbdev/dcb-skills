@@ -30,7 +30,7 @@ learn_call() {
     cmp "$LEARN_DIR/scripts/$f" "$SKILL_DIR/scripts/$f" || return 1
   done
   [ "$(cd "$LEARN_DIR/scripts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" = \
-    "$(printf '%s\n' $copies scan.sh study.sh lib/learn.sh | LC_ALL=C sort)" ]
+    "$(printf '%s\n' $copies scan.sh study.sh map.sh lib/learn.sh lib/map.awk | LC_ALL=C sort)" ]
 }
 
 @test "learn_filter_agrees_with_is_secret_path" {
