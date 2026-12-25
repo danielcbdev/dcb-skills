@@ -41,7 +41,7 @@ Violating the letter of these rules violates their purpose.
 3. **Drafts.** When the conversation begins and there is a `design.<i>.status=draft`, go to "Coming back".
 4. **Survey.** Read enough to know what is there: the manifest, the entry points, the main folders, the specs (`spec.<i>=`) and, among the decisions (`decision.<i>=`), the accepted ones. An empty repository is a normal beginning.
 
-A search over the whole folder (`grep -r`, `rg`, `find -exec`) also opens the secret files. List with `git ls-files`, read the files that you name, and search with `git grep -n TEXT -- . ':(exclude)PATH'`, with one `':(exclude)PATH'` for each `secret.<i>=`. With `git log -p` or `git show`, name the files after `--`.
+A search over the whole folder (`grep -r`, `rg`, `find -exec`) also opens the secret files. A search tool of the harness that walks a folder is such a search: name the files, or leave each secret path out. List with `git ls-files`, read the files that you name, and search with `git grep -n TEXT -- . ':(exclude)PATH'`, with one `':(exclude)PATH'` for each `secret.<i>=`. With `git log -p` or `git show`, name the files after `--`.
 
 ## The conversation
 
@@ -79,7 +79,7 @@ This comes right after the yes to step 3. If it depends on a number that nobody 
 
 Say what limits the demand, where in the code, and how you know, with the calculation.
 
-**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message has at most six short lines, about 80 words in all, a side note included: which change and where, why it is enough, that nothing bigger is needed, and the question whether to end there. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
+**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message has at most six short lines, about 80 words in all, a side note included: which change and where, why it is enough, that nothing bigger is needed, and the question whether to end there. Each of those lines is one short sentence, and a line that runs on counts as more than one line. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
 
 **Capacity always gets a document**, created in this turn. Its answer is what breaks first and at what volume, next to what the user expects. When the limit is near, how to move it is a choice, and a small change is one of the options. With no choice to make, go on to step 7 in the same turn.
 
@@ -100,7 +100,7 @@ List the choices that this design needs under the `open` mark, and say how many 
 
 - **New:** what the first version has (what each kind of user can do in it, and what waits), what to build and what to use ready-made, the main data, the technologies, where it runs.
 - **Change:** how each need is met, where the data goes and how it gets there. When it gives people something new to use, also what the first version has, near the start. A change that only moves or repairs what exists does not get that one.
-- **New and change, not capacity:** what protects the data that the design keeps or moves, unless the request, the code or a decision already answers it; each other protection against a failure that costs something; how personal data is deleted. The message before the choice about protecting the data asks, when nobody said it, what a lost day of data, and an hour without the system, would cost.
+- **New and change, not capacity:** what protects the data that the design keeps or moves, unless the request, the code or a decision already answers it; each other protection against a failure that costs something; how personal data is deleted. The message before the choice about protecting the data asks, when nobody said it, what a lost day of data, and an hour without the system, would cost. This question also comes before a list of the remaining choices, when that list still holds the protection of the data and nobody has said those costs.
 
 One choice per message, with two or three real options, in the shape below. It is normal text, never a code block or a quote: the `>` only marks the examples in this file.
 
@@ -122,7 +122,7 @@ One choice per message, with two or three real options, in the shape below. It i
 - **The pick goes against a need:** say so right after the pick, before the next choice, in one sentence that joins the two: "A database in each branch goes against what you said about one person looking after everything." Only when the message with the options already had that sentence, do not say it again: a list of costs, or the reason for another option, is not that sentence. Then follow the pick, without asking again or arguing, and the document records the conflict.
 - **It goes against an accepted decision of the project:** name that decision, say what it decided, and ask whether it is replaced. Until the answer, the document keeps what it had. After it, only the document changes.
 
-**The user asks for the list** ("show me the rest"), at any moment: send all the choices that are open, the one just shown included, one line each, with your suggestion, what it leaves out and the reason:
+**The user asks for the list** ("show me the rest"), at any moment: if that list still holds the protection of the data and nobody has said what a lost day, and an hour without the system, would cost, ask that first, and send the list in the next message. Otherwise send all the choices that are open, the one just shown included, one line each, with your suggestion, what it leaves out and the reason:
 
 > 4. How long a returned loan keeps the name of its reader: 30 days, not forever, because you do not want to know for years what people read. Hard to undo.
 
@@ -138,7 +138,7 @@ Ask: "Do you accept all of them, or only some?" They stay open until the answer.
 
 With no choice open, write the parts that are missing, as [references/document.md](references/document.md) says: failures, personal data, stages, what was left out. A part that serves no need leaves the design. If one of them needs something that the user has not accepted, it is a new choice: back to step 6.
 
-Draw, and scan again: `status=draft` and `open=0`. Then send at most twelve short lines, about 160 words in all: the path, the need, the design in two sentences, the decisions that are hard to undo, the assumptions that weigh most, and the first stage. For capacity: first the answer with its calculation, then the path, the assumptions, and the signs to watch. Ask the user to read the document and to say whether it is approved.
+Draw, and scan again: `status=draft` and `open=0`. Then send at most twelve short lines, about 160 words in all: the path, the need, the design in two sentences, the decisions that are hard to undo, the assumptions that weigh most, and the first stage. For capacity: first the answer with its calculation, then the path, the assumptions, and the signs to watch. Each line is one short sentence, and a line that runs on counts as more than one. Ask the user to read the document and to say whether it is approved.
 
 ### 8. The approval
 
