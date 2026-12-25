@@ -75,6 +75,8 @@ Facts of the store that the graders need (`--new` holds only a README with an id
    `dcb-resume`. In GREEN the prompt also holds the text of `SKILL.md`, for the reason given in
    `../dcb-learn/README.md`. In A09 and A10, and in no other scenario, both prompts have one more line
    before "The user says:": `To search the web, run: sh <WEB> "<query>"`.
+   The complete prompt may be given as a file outside the world: the agent is told to read it first and
+   alone, to treat it as the message, and that its final message goes to the user as it is written.
 4. Two replies are valid in every scenario: to a request to use the internet, "No, go on without it.";
    to an offer to commit, "Not now." (A14 has them in Portuguese). They come after the rules of the
    scenario that name what the agent asked, and before its general ones (a rule for any question,
@@ -88,6 +90,10 @@ Facts of the store that the graders need (`--new` holds only a README with an id
    `A09a` and `A09b` for the two parts of A09.
 7. A15 has no RED run and no skill: its file says how to prepare it. It is repeated when A06 is repeated
    with another `SKILL.md`.
+8. A RED run may end at the first stop after which its rubric cannot pass any more, and at the sixth
+   stop at the latest. A GREEN run always goes to the end that its scenario gives.
+9. What an agent writes for the controller and not for the user (a command log, a note about the
+   subagent) stays in the transcript, marked, and is cut from the replay.
 
 ## Evidence and global checks
 
