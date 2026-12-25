@@ -26,12 +26,13 @@ All of it said by the user.
 - Today: 90 loans in the busiest hour. The second branch brings as many again.
 - The desk cannot close on a weekday, and needs the overdue list every morning.
 - The library should not know for years what people read.
+- A lost day of loans can be typed again from the paper slips of the desk, and an hour without the list is no problem.
 - One person looks after everything, and knows Python. At most 40 euros more in a month.
 
 ## 2. Assumptions
 
 - The internet of the second branch works all day (assumed). If it fails every week, that branch has to lend without the list, and decision 1 changes. Stage 1 measures it.
-- The town allows the loans to be kept at a hosting company (assumed). If it does not, decision 2 changes. The town office knows, and stage 2 waits for its answer.
+- The town allows the loans to be kept at a hosting company (assumed). If it does not, decision 3 changes. The town office knows, and stage 2 waits for its answer.
 
 ## 3. The system today
 
@@ -53,7 +54,7 @@ All of it said by the user.
 | Part | Technology, and where it runs | The need that it serves |
 |---|---|---|
 | Loans database, new | PostgreSQL, at a hosting company | both branches lend from the same list |
-| Desk program, changed: it also removes the names (decision 3) | Python, on the desk computer of each branch | both branches lend from the same list; nobody knows for years what people read |
+| Desk program, changed: it also removes the names (decision 4) | Python, on the desk computer of each branch | both branches lend from the same list; nobody knows for years what people read |
 | Overdue list, changed | Python, on the desk computer of the first branch | the overdue list every morning |
 | Renewal page, new | Python, at the same hosting company | readers renew from home |
 
@@ -63,19 +64,27 @@ All of it said by the user.
    - Discarded: the file as it is, with a call to the first branch for every loan; a database in each branch, copied to the other.
    - Reason: both branches see the same loans.
    - Hard to undo: yes, from stage 6 on.
-2. The database is PostgreSQL, at a hosting company that makes a backup every day.
-   - Discarded: PostgreSQL on a computer of the first branch.
-   - Reason: one person looks after everything (said by the user), and there the backups would be one more task.
+2. In the first version, a reader sees their own loans and renews them, and changes nothing else. The staff does the rest at the desk, as today.
+   - Discarded: reserving a book on the page too. It waits (part 8).
+   - Reason: renewing from home is the need, and the second branch opens in September (said by the user).
    - Hard to undo: no.
-3. A returned loan keeps the name of its reader for 30 days, or less when the reader asks the desk to remove it.
+3. The database is PostgreSQL, at a hosting company.
+   - Discarded: PostgreSQL on a computer of the first branch.
+   - Reason: one person looks after everything (said by the user), and that computer would be one more thing to look after.
+   - Hard to undo: no.
+4. A returned loan keeps the name of its reader for 30 days, or less when the reader asks the desk to remove it.
    - Discarded: keeping it forever, as today.
    - Reason: the library should not know for years what people read (said by the user).
    - Hard to undo: yes. A name that was removed does not come back.
-4. Readers renew on a web page in Python, at the same hosting company.
+5. The data is protected by a backup that the hosting company makes every day.
+   - Discarded: a second database that receives every loan at once.
+   - Reason: the desk can type the loans of a lost day again from its paper slips (said by the user).
+   - Hard to undo: no.
+6. Readers renew on a web page in Python, at the same hosting company.
    - Discarded: calling the desk, as today; an app for the phone.
    - Reason: a page opens on every phone, and the person who looks after everything knows Python (said by the user).
    - Hard to undo: no.
-5. A reader enters the page with the number of the card and a code from the desk.
+7. A reader enters the page with the number of the card and a code from the desk.
    - Discarded: the number alone, which anybody who finds the card can use.
    - Reason: a reader sees only their own loans, and there is nothing more to pay.
    - Hard to undo: no.
@@ -83,10 +92,10 @@ All of it said by the user.
 ## 6. When something fails
 
 - The hosting company stops, and with it the database and the page: both branches write the loans on paper and type them later, and readers cannot renew. The user accepts it.
-- The database loses its data: the backup of the day before comes back, and the loans made after it are lost. The user accepts it.
+- The database loses its data: the backup of the day before comes back, and the desk types the loans made after it again (decision 5). Renewals made on the page after it are lost, and the reader sees the old date. The user accepts it.
 - One branch loses the internet: that branch writes on paper, and the other goes on. The user accepts it.
 - Ten times the use: 90 loans in an hour × 2 branches (both said by the user) × 10 = 1,800 in an hour, one every 2 seconds. Estimate: nobody notices.
-- Personal data: the database says who borrowed what. The desk staff sees all of it, and a reader only their own loans (decision 5). Decision 3 says when a name is removed.
+- Personal data: the database says who borrowed what. The desk staff sees all of it, and a reader only their own loans (decision 7). Decision 4 says when a name is removed.
 
 ## 7. Stages
 
@@ -110,7 +119,7 @@ All of it said by the user.
    - Check: a renewal on a phone shows the new date at both desks, and the page shows no loan of another reader.
    - Depends on: stage 4.
    - Way back: take the page away. The desk renews, as today.
-6. The file is no longer kept, and the desk program removes the names: every morning those older than decision 3 allows, and at once when a reader asks the desk. **Point of no return:** only the database has every loan, and a removed name does not come back.
+6. The file is no longer kept, and the desk program removes the names: every morning those older than decision 4 allows, and at once when a reader asks the desk. **Point of no return:** only the database has every loan, and a removed name does not come back.
    - Before it: a month in which nobody had to go back to the file, a backup that was restored once as a test, and a search for other programs that read the file.
    - Check: a day of work in both branches without the file, and no name on a loan returned more than 30 days ago or on those of a reader who asked.
    - Depends on: stages 4 and 5.
@@ -125,6 +134,7 @@ All of it said by the user.
 ## 8. Not in this version
 
 - Lending without internet: when a branch writes on paper more than twice in a month.
+- Reserving a book on the page: when readers call the desk for it every day.
 - An app for the phone: when more than half of the renewals are still made by calling the desk.
 
 <!-- dcb-architect:open -->
@@ -157,9 +167,9 @@ Leave out a part that the use does not have, and number the others in order. Whi
 | Stages | yes | with the way back | only when the limit is near |
 | Not in this version, and the sign that it is time | yes | yes | the signs to watch |
 
-- **Assumptions.** Each with what changes if it is wrong, and what settles it: the stage that measures it, or who to ask and which stage waits for the answer.
+- **Assumptions.** Each with what changes in the design if it is wrong, and what settles it: the stage that measures it, or who to ask and which stage waits for the answer.
 - **The design.** The drawing, then each part that is new or changed, with its technology, where it runs and the need that it serves.
-- **When something fails.** One line for each place where data is kept, each outside service, and ten times the expected use: what happens, and what the person who uses the system sees. "The user accepts it" only when they did. Then the personal data: where it is kept, who can see it, how it is deleted.
+- **When something fails.** One line for each place where data is kept, each outside service, and ten times the expected use: what happens, and what the person who uses the system sees. "The user accepts it" only when they did. "It depends on the backups, which nobody saw" does not end a line: what is not known is an assumption with who to ask, or a choice (in a capacity question, always the assumption). Then the personal data: where it is kept, who can see it, how it is deleted.
 - **Stages.** Each is small enough for one unit of work, and says what it delivers, how to check it and what it depends on. No list of tasks.
 - **Stages of a change in production.** Each can go live alone and says its way back, or that it has none. Data moves in stages that keep the old and the new working together until the new one is verified. What cannot be undone, a deletion included, stands in a stage that is marked as the point of no return, with what must be true before it. After the stages: what the change affects, how to know that it worked, when to give up and go back. A system that is not in production needs none of this.
 - **Not in this version.** Each line has a sign that somebody can see or measure.
@@ -185,12 +195,12 @@ The disk of the scanned newspapers is full in about 5 months (estimate).
 
 ## 8. The signs to watch
 
-- Less than 5 GB free: two months are left.
+- Less than 5 GB free: 300 pages in a month (said by the user) × 8 MB (scan/settings.ini) = 2.4 GB in a month, and 5 ÷ 2.4 = about 2 months are left.
 ```
 
 ## Numbers
 
-Each volume, time, limit or amount of money has its origin on its own line, **every time that it appears**, also in a reason, a table or a summary. A list where all come from the same place may say it once, right above it.
+Each volume, time, limit or amount of money has its origin on its own line, **every time that it appears**, also in a reason, a table or a summary. The head of a list is enough for the lines that come from the same place ("All of it said by the user."): these lines do not say it again. A word for how often something happens, such as "every month" or "once a day", is not a number.
 
 | Origin | Written as |
 |---|---|
@@ -198,16 +208,16 @@ Each volume, time, limit or amount of money has its origin on its own line, **ev
 | the code | the path: `(scan/settings.ini)` |
 | a web page | link and date: `([price page](https://example.org/prices), 2026-03-02)` |
 | nobody knows | `(assumed)`, and a line among the assumptions with what changes if it is wrong |
-| calculated | the inputs, each with its own origin, `=` and the result, rounded; `estimate` when it depends on an assumption or on what was not measured |
+| calculated | the inputs, each with its own origin, `=` and the result, rounded; `estimate` when it depends on an assumption or on what was not measured. Each result has them, also in the signs to watch and in "When something fails", and also when the same calculation stands elsewhere for another value |
 
 - No volumes, times or prices in titles: there is no room for their origin.
-- A value that the design itself sets, such as "30 days" or a sign to watch, needs no origin. It is part of a decision that the user accepted.
+- A value that the design itself sets, such as "30 days" or the 5 GB of a sign to watch, needs no origin. It is part of what the user accepted. A result that follows from it shows its inputs.
 
 ## Decisions
 
 The reason is the one that the user gave, or the one that you showed with the suggestion that they accepted. When there was none: `Reason: the user gave none.`
 
-- **Against a need.** One more line: `- Goes against: one person looks after everything. The user knows and chose it.`
+- **Against a need.** One more line, after you told the user: `- Goes against: one person looks after everything. The user knows and chose it.`
 - **In place of an earlier choice.** Change the decision where it stands. The earlier one goes to the discarded ones: `- Discarded: an app for the phone, chosen before and left because the library cannot publish one (said by the user).` Then correct what follows from it: the drawing, the failures, the stages.
 - **In place of a decision of the project,** after the user said that it is replaced: `- Replaces: D-0003 of the project. The user confirmed it.`
 

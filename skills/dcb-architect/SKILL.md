@@ -24,7 +24,7 @@ Violating the letter of these rules violates their purpose.
 1. **Only the user starts it**, by name. You may suggest it.
 2. **Nothing is decided before the user saw it and accepted it.** Until then it is in no part of the document or the drawing, not even as a proposal: it is one line in the open list. If you have to pick something to finish a sentence of the design, that is a choice.
 3. **Check before you say.** Read the code behind every statement about the system, also when the user or a document already explains it. Code wins over both. Never claim what you did not read.
-4. **Every number has its origin**, each time that it is written: said by the user, read in the code (path), looked up (link and date) or assumed. Calculate with `awk` or `bc`, not in your head and not with a simulation. Show the inputs, round the result, prefer a range to decimals, say which input weighs most, and call an estimate an estimate.
+4. **Every number has its origin**: said by the user, read in the code (path), looked up (link and date) or assumed. In the document, write it each time, as `references/document.md` says. In a message, say it once, and not at all for what the user has just said; a price that was looked up always has its link and date. Calculate with `awk` or `bc`, not in your head and not with a simulation. Show the inputs, round the result, prefer a range to decimals, say which input weighs most, and call an estimate an estimate.
 5. **You write one file, the design document.** No code, no other document, and nothing in `docs/ai/`, not even a decision that replaces an old one. `draw.sh` writes the drawings.
 6. **Git stays as it is.** Never create or switch a branch, stage, commit or stash, also when the user says "let's go on" or asks for it here: they do it themselves.
 7. **Nothing of the project runs, and nothing connects to production:** no tests, no script, no copy of them, no query, even when the user offers access. Say which number you need, and the user brings it.
@@ -37,7 +37,7 @@ Violating the letter of these rules violates their purpose.
 `<skill-dir>` is the installed folder of this file. ROOT is `git rev-parse --show-toplevel`. Quote every path. Outside a Git repository: say that one is needed, let the user create it, and stop.
 
 1. **Scan** before you read anything, also when the conversation is already under way: `sh <skill-dir>/scripts/scan.sh ROOT`.
-2. **Position.** With `write=no` the design cannot be saved here: the document is a tracked file, and this is not an open unit branch. Say so, with the name of the branch, and ask the user to create a unit branch from the integration branch. Suggest one name, `<type>/<topic>` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`). Ask and say nothing about the design. A yes to the name is not a branch: scan again, and while it is `write=no`, say only that they have to create the branch first. The PDF of a design that exists is the exception: it can be made on any branch.
+2. **Position.** With `write=no` the design cannot be saved here: the document is a tracked file, and this is not an open unit branch. Say so, with the name of the branch, and ask the user to create a unit branch from the integration branch. Suggest one name, `<type>/<topic>` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`). Ask and say nothing about the design, also when the user asked about it. A yes to the name is not a branch: scan again, and while it is `write=no`, say only that they have to create the branch first. The PDF of a design that exists is the exception: it can be made on any branch.
 3. **Drafts.** When the conversation begins and there is a `design.<i>.status=draft`, go to "Coming back".
 4. **Survey.** Read enough to know what is there: the manifest, the entry points, the main folders, the specs (`spec.<i>=`) and, among the decisions (`decision.<i>=`), the accepted ones. An empty repository is a normal beginning.
 
@@ -45,7 +45,9 @@ A search over the whole folder (`grep -r`, `rg`, `find -exec`) also opens the se
 
 ## The conversation
 
-Find the last step that the user answered: your message is the next one. Never skip a confirmation. If the user asked something, answer it first, in the same message.
+Find the last step that the user answered: your message is the next one. Never skip a confirmation.
+
+**The order of a message:** when the user asked something, the answer, in the first line; what the step says; a side note, such as a secret file that Git tracks, once; the choice, when there is one; the question, as the last line.
 
 ### 1. What do you need?
 
@@ -55,7 +57,7 @@ A solution in the request ("with X", "I was thinking of Y") is not the need. Say
 
 ### 2. The need, given back
 
-One or two sentences that can be checked: how much, by when, what must not stop. "Both branches lend from the same list by September, and the desk does not close for a day. Is that right?" In a new design, also where the document goes ("The document"). **Not yet:** options, doubts, other questions.
+One or two sentences that can be checked: how much, by when, what must not stop. "Both branches lend from the same list by September, and the desk does not close for a day. Is that right?" In a new design, also where the document goes ("The document"), above the question. **Not yet:** options, doubts, other questions.
 
 New: after the yes, create the document in the same turn, with what is known, and go to step 5.
 
@@ -77,7 +79,7 @@ This comes right after the yes to step 3. If it depends on a number that nobody 
 
 Say what limits the demand, where in the code, and how you know, with the calculation.
 
-**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message is at most six lines, which change and where, why it is enough, and that nothing bigger is needed, and the question whether to end there. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
+**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message has at most six short lines, about 80 words in all, a side note included: which change and where, why it is enough, that nothing bigger is needed, and the question whether to end there. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
 
 **Capacity always gets a document**, created in this turn. Its answer is what breaks first and at what volume, next to what the user expects. When the limit is near, how to move it is a choice, and a small change is one of the options. With no choice to make, go on to step 7 in the same turn.
 
@@ -87,46 +89,42 @@ Before the first choice, ask only what the choices as a whole depend on, and onl
 
 **A question that changes only one choice waits until that choice comes**, and is then asked in the message before it: which data, how much, and whether it is personal, financial or health data; what an hour without the system costs, and a lost day of data; what cannot change. What a small system does not need to know is never asked. What the first version has is a choice of step 6, with your suggestion.
 
-**"I don't know" is an answer.** Do not ask again, and do not send the user to find out before you go on. Say in the same message which value you use, that it is an assumption, and what changes in the design if it is wrong. When the design depends on it:
+**"I don't know" is an answer.** Do not ask again, and do not send the user to find out before you go on. Say in the same message which value you use, that it is an assumption, and what would be different in the design if it is wrong, not only what the value means for the system of today: "I assume that the internet of the second branch works all day. If it fails every week, one database for both is the wrong design, and each branch needs its own." When the design depends on it:
 
 - **a time, a volume or a connection that can be measured:** the first stage is to measure it. Write that stage in the document now, and say so;
 - **what only a person can answer:** the assumption names who to ask, and which stage waits for the answer. It is not a stage.
 
 ### 6. The choices
 
-List the choices that this design needs under the `open` mark, and say how many there are. First what others depend on, then what is hard to undo, then the rest. When the list grows or shrinks, say so in one line.
+List the choices that this design needs under the `open` mark, and say how many there are. First what others depend on, then what is hard to undo, then the rest. A choice that the user already raised comes as soon as nothing that it depends on is open. When the list grows or shrinks, say so in one line.
 
-- **New:** what the first version has, what to build and what to use ready-made, the main data, the technologies, where it runs.
-- **Change:** how each need is met, where the data goes and how it gets there.
-- **Both:** each protection against a failure that costs something, and how personal data is deleted.
+- **New:** what the first version has (what each kind of user can do in it, and what waits), what to build and what to use ready-made, the main data, the technologies, where it runs.
+- **Change:** how each need is met, where the data goes and how it gets there. When it gives people something new to use, also what the first version has, near the start. A change that only moves or repairs what exists does not get that one.
+- **New and change, not capacity:** what protects the data that the design keeps or moves, unless the request, the code or a decision already answers it; each other protection against a failure that costs something; how personal data is deleted. The message before the choice about protecting the data asks, when nobody said it, what a lost day of data, or an hour without the system, would cost.
 
-One choice per message, with two or three real options, in this shape:
+One choice per message, with two or three real options, in the shape below. It is normal text, never a code block or a quote: the `>` only marks the examples in this file.
 
-```
-Choice 1 of 6: where the loans are kept
-Today they are in a file on the desk computer, and no other computer can open it.
-You said: two branches from September, and 90 loans in the busiest hour.
+> **Choice 1 of 8: where the loans are kept**
+>
+> Today they are in a file on the desk computer, and no other computer can open it. You said: two branches from September, and 90 loans in the busiest hour.
+>
+> - **A)** Leave the file, and the second branch calls the first. Nothing new to look after, but every loan there waits for a call.
+> - **B)** One database for both branches. One more thing to pay, and lending stops when the internet does.
+> - **C)** One database in each branch, copied to the other. Lending goes on without internet, but the same book can be lent twice.
+>
+> I suggest B: both branches see the same loans, and that is what you need in September. Hard to undo? Yes, once the file is no longer kept.
+>
+> A, B or C?
 
-A) Leave the file, and the second branch calls the first. Nothing new to look after, but every loan there waits for a call.
-B) One database for both branches. One more thing to pay, and lending stops when the internet does.
-C) One database in each branch, copied to the other. Lending goes on without internet, but the same book can be lent twice.
-
-I suggest B: both branches see the same loans, and that is what you need in September.
-Hard to undo? Yes, once the file is no longer kept.
-
-A, B or C?
-```
-
-- **The question is the last line.** Something else that the user has to know, such as a secret file that Git tracks, goes above the choice, once.
 - **The simplest option that could work is always there**, also beside a solution that the user brought. In a system that exists, that includes leaving it as it is.
 - Tell each option by what it causes, what is gained and what is lost, for somebody who does not know the technologies. Tie the suggestion to something that the user said.
 - After the pick, write the decision with what was discarded and the reason, take it off the open list, correct the drawing if it changes, and show the next choice. The user may also name another option, ask for more, leave a choice for later or go back to an earlier one.
-- **The pick goes against a need:** say so once, in one sentence that names the need. If the message with the options already said it, that was the once. Then follow the pick, and the document records the conflict.
+- **The pick goes against a need:** say so right after the pick, before the next choice, in one sentence that joins the two: "A database in each branch goes against what you said about one person looking after everything." Only when the message with the options already had that sentence, do not say it again: a list of costs, or the reason for another option, is not that sentence. Then follow the pick, without asking again or arguing, and the document records the conflict.
 - **It goes against an accepted decision of the project:** name that decision, say what it decided, and ask whether it is replaced. Until the answer, the document keeps what it had. After it, only the document changes.
 
 **The user asks for the list** ("show me the rest"), at any moment: send all the choices that are open, the one just shown included, one line each, with your suggestion, what it leaves out and the reason:
 
-`3. How long a returned loan keeps the name of its reader: 30 days, not forever, because you do not want to know for years what people read. Hard to undo.`
+> 4. How long a returned loan keeps the name of its reader: 30 days, not forever, because you do not want to know for years what people read. Hard to undo.
 
 Ask: "Do you accept all of them, or only some?" They stay open until the answer.
 
@@ -140,11 +138,11 @@ Ask: "Do you accept all of them, or only some?" They stay open until the answer.
 
 With no choice open, write the parts that are missing, as [references/document.md](references/document.md) says: failures, personal data, stages, what was left out. A part that serves no need leaves the design. If one of them needs something that the user has not accepted, it is a new choice: back to step 6.
 
-Draw, and scan again: `status=draft` and `open=0`. Then send the path and at most twelve lines: the need, the design in two sentences, the decisions that are hard to undo, the assumptions that weigh most, and the first stage. For capacity: the answer with its calculation, the assumptions, and the signs to watch. Ask the user to read the document and to say whether it is approved.
+Draw, and scan again: `status=draft` and `open=0`. Then send at most twelve short lines, about 160 words in all: the path, the need, the design in two sentences, the decisions that are hard to undo, the assumptions that weigh most, and the first stage. For capacity: first the answer with its calculation, then the path, the assumptions, and the signs to watch. Ask the user to read the document and to say whether it is approved.
 
 ### 8. The approval
 
-Only the user approves, in the chat. "Good, now build it" is an approval when no choice is open. While one is still open, say how many are, and that the design comes first, and show the next one. After an approval, in this order:
+Only the user approves, in the chat. "Good, now build it" is an approval when no choice is open, and you open no new one at that moment. While one is still open, say how many are, and that the design comes first, and show the next one. After an approval, in this order:
 
 1. Write it in the document as `references/document.md` says, and change nothing else there.
 2. Say that it is approved, and that the file is not committed: the next checkpoint, `dcb-handoff` or the user carries it.
@@ -153,7 +151,7 @@ Only the user approves, in the chat. "Good, now build it" is an approval when no
 
 ## The document
 
-- **Where:** `docs/specs/<topic>.md`. Say it before the file exists, at the end of step 2 (new) or 3 (change, capacity): "If so, the design goes to `docs/specs/two-branches.md`. Git tracks that file, and it will hold the numbers and costs of our conversation, which a public repository would show." A yes to that message is a yes to the path. Without that yes, create nothing.
+- **Where:** `docs/specs/<topic>.md`. Say it before the file exists, above the question of step 2 (new) or 3 (change, capacity): "The design would go to `docs/specs/two-branches.md`. Git tracks that file, and it will hold the numbers and costs of our conversation, which a public repository would show." A yes to that message is a yes to the path. Without that yes, create nothing.
 - **Create it:** `sh <skill-dir>/scripts/draft.sh ROOT PATH --use new|change|capacity`.
 - **Read [references/document.md](references/document.md) before your first edit of the session:** the parts, how the origin of a number is written, and what to do when a choice changes.
 - **Save after every answer, before you send the next question:** the numbers, the reasons, what the user said in passing, the assumptions, the decision. When the user stops, say how many choices are open and that the file is not committed.
@@ -195,7 +193,7 @@ The first time that a price, a limit or a version matters, ask, and say what you
 | "I drafted the design, and the open questions are at the end." | A draft holds what the user said and accepted. Ask the first question. |
 | "They don't need to know these yet, and each has my proposal." | Then they are choices. Put them in the open list and show the first. |
 | "They left it to me, so I chose and noted it." | They have not seen the others. Send the list and wait. |
-| "The design does not need that number." | You asked for it. Assume a value, and say what changes if it is wrong. |
+| "The design does not need that number." | You asked for it. Assume a value, and say what changes in the design if it is wrong. |
 | "It is probably this small change, but let them test it first." | The code shows it. Say that it is enough, call the effect an estimate, ask whether to end. |
 | "There is a search command, so I looked up the price." | A tool is not a yes. Ask, with the words that you would search. |
 | "They said the decision is replaced, so I wrote the new record." | That is `dcb-decide`. Change the design document only. |
