@@ -115,7 +115,7 @@ design.<i>.changed.<j>=<path>  10
 
 - Without `--pdf`: checks the description and replaces what is between the `diagram` marks. Stdout `draw=done`, `pages=`, `mermaid=updated|same`.
 - With `--pdf`: does not touch the document, works in any position. Writes `.dcb-architect/map.html` and, with a browser, `map.pdf`. Stdout `draw=done`, `pages=`, `html=`, `pdf=<path>|none`, `pdf_reason=no-browser|failed|timeout`. The footer of a page shows the `Date` and the short `Read at` of the document.
-- Refused (exit 5): `draw=refused` and `reason=position|unsafe|not-markdown|secret|missing|oversized|not-a-design|damaged|outdated`, or the reasons of the folder (`symlink`, `not-a-folder`, `foreign`, `tracked`), or `problem.<i>=line <n>: <text>`, with lines counted inside the description. `outdated`: the Mermaid text in the document is not the one its description gives.
+- Refused (exit 5): `draw=refused` and `reason=position|unsafe|not-markdown|secret|ignored|missing|oversized|not-a-design|damaged|outdated`, or the reasons of the folder (`symlink`, `not-a-folder`, `foreign`, `tracked`), or `problem.<i>=line <n>: <text>`, with lines counted inside the description. `outdated`: the Mermaid text in the document is not the one its description gives.
 - `DCB_LEARN_TIMEOUT` as in `map.sh`.
 
 **`lib/learn.sh`** (shared, source in `dcb-learn`) gains `DCB_LEARN_DIR=.dcb-learn`, which the functions use instead of the literal name, and two functions moved out of `study.sh` and `map.sh`:
