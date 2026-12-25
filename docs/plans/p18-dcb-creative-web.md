@@ -68,7 +68,7 @@ Paths below are in `tests/scenarios/dcb-creative-web/`. Checked on 2026-12-25 in
 
 ## Contents of the skill (decided here)
 
-**Description:** `Use when the user names dcb-creative-web, or asks for creative work on a website: to create or redesign a site or a page, also from only the address of the present one, to refine its look, motion or interaction, to compare visual ideas in prototypes, or for a visual review by an art director. Not for a small style fix, a backend change or a bug without a visual side.`
+**Description:** `Use when the user names dcb-creative-web, or asks for creative work on a website, that is, to create or redesign a site or a page, also from only the address of the present one, to refine its look, motion or interaction, to compare visual ideas in prototypes, or for a visual review by an art director. Not for a small style fix, a backend change or a bug without a visual side.`
 
 **`motion.md`, one entry per family,** with the seven items of spec §4.9:
 
