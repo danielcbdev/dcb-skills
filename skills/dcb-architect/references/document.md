@@ -102,7 +102,7 @@ All of it said by the user.
 
 1. A small program in the second branch writes down every minute whether the internet works.
    - Check: four weeks of notes. If it failed every week, decision 1 is open again.
-   - Depends on: nothing. The answer of the town office, which stage 2 waits for, does not hold this stage.
+   - Depends on: nothing. The answer of the town office, which stage 2 waits for, does not hold this stage and is not a question of this stage. This stage starts from this document and the repository.
    - Way back: stop the program.
 2. The database, filled every night from the file. Nobody uses it yet.
    - Check: every morning, as many loans in the database as in the file.
@@ -171,7 +171,7 @@ Leave out a part that the use does not have, and number the others in order. Whi
 - **Assumptions.** Each with what changes in the design if it is wrong, and what settles it: the stage that measures it, or who to ask and which stage waits for the answer.
 - **The design.** The drawing, then each part that is new or changed, with its technology, where it runs and the need that it serves.
 - **When something fails.** One line for each place where data is kept, each outside service, and ten times the expected use: what happens, and what the person who uses the system sees. "The user accepts it" only when they did. "It depends on the backups, which nobody saw" does not end a line: what is not known is an assumption with who to ask, or a choice (in a capacity question, always the assumption). Then the personal data: where it is kept, who can see it, how it is deleted.
-- **Stages.** Each is small enough for one unit of work, and says what it delivers, how to check it and what it depends on. The check is what is observed; it does not leave open whether that is a test or a look at the data. A stage starts when what it depends on is done: an answer that a later stage waits for does not hold it back, and the stage says so when a later one waits. No list of tasks. A count of rows names the table, not the migration that created it.
+- **Stages.** Each is small enough for one unit of work, and says what it delivers, how to check it and what it depends on. The check is what is observed; it does not leave open whether that is a test or a look at the data. A stage starts when what it depends on is done: an answer that a later stage waits for does not hold it back, and the stage says so when a later one waits. The first stage says that it can start from this document and the repository, and that what a later stage waits for is already written and is not a question of the first stage. No list of tasks. A count of rows names the table, not the migration that created it.
 - **Stages of a change in production.** Each can go live alone and says its way back, or that it has none. Data moves in stages that keep the old and the new working together until the new one is verified. What cannot be undone, a deletion included, stands in a stage that is marked as the point of no return, with what must be true before it. After the stages: what the change affects, how to know that it worked, when to give up and go back. A system that is not in production needs none of this.
 - **Not in this version.** Each line has a sign that somebody can see or measure.
 

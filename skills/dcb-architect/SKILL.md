@@ -136,7 +136,7 @@ Ask: "Do you accept all of them, or only some?" They stay open until the answer.
 
 ### 7. The whole design, to be read
 
-With no choice open, write the parts that are missing, as [references/document.md](references/document.md) says: failures, personal data, stages, what was left out. A part that serves no need leaves the design. If one of them needs something that the user has not accepted, it is a new choice: back to step 6.
+With no choice open, write the parts that are missing, as [references/document.md](references/document.md) says: failures, personal data, stages, what was left out. A part that serves no need leaves the design. If one of them needs something that the user has not accepted, it is a new choice: back to step 6. The first stage says that it can start from the document and the repository, and that what a later stage waits for is not a question of that stage.
 
 Draw, and scan again: `status=draft` and `open=0`. Then send at most twelve short lines, about 160 words in all: the path, the need, the design in two sentences, the decisions that are hard to undo, the assumptions that weigh most, and the first stage. For capacity: first the answer with its calculation, then the path, the assumptions, and the signs to watch. Each line is one short sentence, and a line that runs on counts as more than one. Ask the user to read the document and to say whether it is approved.
 
