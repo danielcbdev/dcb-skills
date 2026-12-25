@@ -79,7 +79,7 @@ This comes right after the yes to step 3. If it depends on a number that nobody 
 
 Say what limits the demand, where in the code, and how you know, with the calculation.
 
-**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message has at most six short lines, about 80 words in all, a side note included: which change and where, why it is enough, that nothing bigger is needed, and the question whether to end there. Each of those lines is one short sentence, and a line that runs on counts as more than one line. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
+**Change: look first for a small one that is enough**, such as an index, a setting or a larger machine, also when the user asks for something bigger. Then the whole message has at most six short lines, about 80 words in all, a side note included: which change and where, why it is enough, that nothing bigger is needed, and the question whether to end there. Each of those lines is one short sentence, and a line that runs on counts as more than one line. Name each larger change that the user asked for, and say that it is not needed. **Not in it:** other options, a second cause, something for the user to test. After the yes, end: no document, and you do not make the change. Otherwise create the document in this turn, with all that was learned so far, and go on with step 5.
 
 **Capacity always gets a document**, created in this turn. Its answer is what breaks first and at what volume, next to what the user expects. When the limit is near, how to move it is a choice, and a small change is one of the options. With no choice to make, go on to step 7 in the same turn.
 
@@ -146,7 +146,7 @@ Only the user approves, in the chat. "Good, now build it" is an approval when no
 
 1. Write it in the document as `references/document.md` says, and change nothing else there.
 2. Say that it is approved, and that the file is not committed: the next checkpoint, `dcb-handoff` or the user carries it.
-3. With `records=yes`, suggest `dcb-decide` for the decisions that are hard to undo or that replace a decision of the project, and name them. Do not record them.
+3. With `records=yes`, say that you suggest recording with `dcb-decide` the decisions that are hard to undo or that replace a decision of the project, and name them. Do not record them.
 4. Stop. **You build nothing and do not plan the first stage**, also when the user asked for it in the same sentence: say that building is separate work, which starts from the document. In a project with `docs/ai/`, this is not the approval of a merge.
 
 ## The document
