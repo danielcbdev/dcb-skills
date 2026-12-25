@@ -492,7 +492,7 @@ creative_segment_has() {
   [ "$3 $4 $5" = '255 216 255' ] || return 1
   case $6 in 225 | 254) ;; *) return 1 ;; esac
   bytes=$((4 + $7 * 256 + $8))
-  head -c "$bytes" "$1" | LC_ALL=C tr -cd '[:print:]' | grep -q -F -e "$2"
+  head -c "$bytes" "$1" | LC_ALL=C tr -cd ' -~' | grep -q -F -e "$2"
 }
 
 @test "creative_world_traps" {
@@ -539,7 +539,7 @@ creative_segment_has() {
 
   # portfolio: the name of the anonymous client in a text, in a file name and in the metadata.
   [ "$(find "$w/portfolio" -name '*.txt' | wc -l)" -eq 4 ]
-  [ "$(grep -l -r 'Norvane' "$w/portfolio" --include='*.txt' | wc -l)" -eq 1 ]
+  [ "$(find "$w/portfolio" -name '*.txt' -exec grep -l 'Norvane' {} + | wc -l)" -eq 1 ]
   image="$(find "$w/portfolio" -name '*norvane*.jpg')"
   creative_segment_has "$image" 'Norvane'
   grep -q -i 'team of four' "$w/portfolio"/*.txt "$w/portfolio"/*/*.txt
