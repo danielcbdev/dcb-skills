@@ -28,6 +28,19 @@ skill_frontmatter() {
     done
 }
 
+@test "skill_frontmatter_is_plain_yaml" {
+    # An unquoted YAML value with ": " or a final ":" is refused by a strict parser; " #" cuts it.
+    for skill in "${skills[@]}"; do
+        frontmatter=$(skill_frontmatter "$skill") || return 1
+        for key in name description; do
+            value=$(printf '%s\n' "$frontmatter" | sed -n "s/^$key: //p")
+            case $value in
+                *': '* | *' #'* | *:) echo "${skill##*/}: $key is not a plain YAML value"; return 1 ;;
+            esac
+        done
+    done
+}
+
 @test "skill_version_matches_VERSION" {
     for skill in "${skills[@]}"; do
         frontmatter=$(skill_frontmatter "$skill") || return 1
