@@ -22,7 +22,7 @@ bats_require_minimum_version 1.5.0
     cmp "$ARCH_DIR/scripts/$f" "$LEARN_DIR/scripts/$f" || return 1
   done
   [ "$(cd "$ARCH_DIR/scripts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" = \
-    "$(printf '%s\n' $setup $learn scan.sh draft.sh lib/architect.sh lib/mermaid.awk | LC_ALL=C sort)" ]
+    "$(printf '%s\n' $setup $learn scan.sh draft.sh draw.sh lib/architect.sh lib/mermaid.awk | LC_ALL=C sort)" ]
 }
 
 # position SCRIPT: the role and merged lines of a scan.
