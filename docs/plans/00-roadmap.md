@@ -29,6 +29,7 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | [P14](p14-dcb-decide.md) | `feat/dcb-decide` | Done: the `dcb-decide` skill records decisions and questions during the work ([spec](../specs/dcb-decide.md)). Ships in 1.2.0 | P13 |
 | [P15](p15-dcb-ship.md) | `feat/dcb-ship` | The `dcb-ship` skill verifies a finished unit and, after approval, merges it into the integration branch ([spec](../specs/dcb-ship.md)). Ships in 1.2.0 | P14 |
 | [P16](p16-dcb-learn.md) | `feat/dcb-learn` | The `dcb-learn` skill helps the user understand a project until they can explain it, and draws it ([spec](../specs/dcb-learn.md)). Ships in 1.2.0 | v1.1.0 |
+| [P18](p18-dcb-creative-web.md) | `feat/dcb-creative-web` | The `dcb-creative-web` skill designs and builds websites whose motion comes from the client's own subject ([spec](../specs/dcb-creative-web.md)). Starts after P17, `dcb-architect` | P17 |
 
 Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 

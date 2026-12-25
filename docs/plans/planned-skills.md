@@ -4,11 +4,12 @@ Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are
 
 ## How the skills work together
 
-Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads (`dcb-learn` is the exception: it keeps its own local folder). Each skill's spec settles the details.
+Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads (`dcb-learn` and `dcb-creative-web` are the exceptions: one keeps its own local folder, the other a file in the client's project). Each skill's spec settles the details.
 
 | Skill | Who starts it |
 |---|---|
 | `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
+| `dcb-creative-web` | The user by name, or the agent on its own when the request is clearly creative work on a website. |
 | `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
 | `dcb-learn`, system design | The user only: they are long conversations. |
 
@@ -28,6 +29,12 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 `dcb-resume` is implemented and ships in 1.1.0. It reconciles the panel and current unit record with local Git history while keeping the session protocol in place. See the [specification](../specs/dcb-resume.md) and [implementation plan](p12-dcb-resume.md). The protocol's existing rule and native hook also support resumption when the skill is absent (DD-11).
 
 `dcb-handoff` is implemented and ships in 1.2.0. At the end of a session it commits the session's work together with its record on the unit's branch. See the [specification](../specs/dcb-handoff.md) and [implementation plan](p13-dcb-handoff.md).
+
+## Creative web skill: `dcb-creative-web`
+
+Specified, not implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It starts after the system design skill, which keeps the job of restoring the Windows CI.
+
+See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).
 
 ## Project understanding skill: `dcb-learn`
 
