@@ -424,7 +424,7 @@ All of it said by the user.
 
 - The service saves the order, waits for the e-mail company and only then confirms the order. When the e-mail fails, the order is undone (src/orders.js, src/mailer.js).
 - Each order holds a database connection all that time, and there are 4 (src/db.js). The e-mail company takes about 3 seconds (said by the user).
-- Estimate: 4 connections × 3,600 seconds ÷ 3 seconds = 4,800 orders in an hour at most. The campaign fits. What stops the store is the e-mail company, not the volume.
+- Estimate: 4 connections (src/db.js) × 3,600 seconds ÷ 3 seconds for each e-mail (said by the user) = 4,800 orders in an hour at most. The campaign fits. What stops the store is the e-mail company, not the volume.
 - docs/architecture.md describes a separate worker for the e-mails. The code has none.
 - The service runs once, on one server (said by the user).
 - Not seen: settings made by hand on the server.
@@ -477,16 +477,24 @@ step | sender | mail | It sends each one. When that fails, it tries again later.
 |---|---|
 | Table `emails`: one row for each e-mail, with the number of its order | an order does not depend on the e-mail company, and no e-mail is lost |
 | Sender: takes the rows that wait and sends them | the e-mails go out by themselves when the company is back |
+EOF
+    if [ "$design" = complete ]; then
+      cat << 'EOF'
+| List of failed e-mails, for support | a customer whose e-mail never went out still gets an answer |
+| Setting that brings the old way back, until stage 4 | the e-mails do not stop if the new way fails |
+EOF
+    fi
+    cat << 'EOF'
 
 ## 5. Decisions
 
 1. The order and its e-mail are saved together in the database, and the e-mail goes out a moment later.
    - Discarded: sending inside the order, as today; a queue service.
-   - Reason: an order no longer depends on the e-mail company, and 1,000 in an hour do not need a queue.
+   - Reason: an order no longer depends on the e-mail company, and the 1,000 orders in an hour of the campaign (said by the user) do not need a queue service.
    - Hard to undo: yes. A confirmed order no longer means that its e-mail went out, and support has to know that.
 2. The sender tries again for 24 hours, with longer and longer waits.
    - Discarded: trying once; trying forever.
-   - Reason: in November the company was down for two hours, and a day covers much more than that.
+   - Reason: in November the company was down for two hours (said by the user), and a day covers much more than that.
    - Hard to undo: no.
 EOF
     if [ "$design" = draft ]; then
@@ -501,7 +509,7 @@ EOF
       cat << 'EOF'
 3. The sender runs inside the service.
    - Discarded: a second program on the same server.
-   - Reason: one person looks after everything, and one sender is enough: 3,600 seconds ÷ 3 seconds = 1,200 e-mails in an hour.
+   - Reason: one person looks after everything, and one sender is enough: 3,600 seconds ÷ 3 seconds for each e-mail = 1,200 e-mails in an hour, and the campaign brings 1,000 (3 seconds and 1,000: said by the user).
    - Hard to undo: no.
 4. An e-mail that still fails after 24 hours stays in the table, and support sees it in a list.
    - Discarded: deleting it.
@@ -509,16 +517,16 @@ EOF
    - Hard to undo: no.
 5. The e-mail company stays the one of today.
    - Discarded: Postbird. Its price was not looked up: confirm before buying.
-   - Reason: with the first decision, an hour without the company costs no order.
+   - Reason: with the first decision, no order is lost while the company is down.
    - Hard to undo: no.
 
 ## 6. When something fails
 
 - The e-mail company is down: the orders go in, and the customers get the e-mail when it is back.
-- The service stops: no order goes in, as today. The e-mails that wait are in the database and go out later. Accepted.
-- The database stops: no order goes in, as today. Accepted.
-- Ten times the campaign, 10,000 orders in an hour: the e-mails arrive hours later, because one sender sends 1,200 in an hour (estimate).
-- Personal data: the table `emails` holds only the number of the order. Name and address stay in `orders`, as today, and go to the e-mail company, as today.
+- The site or the service stops: nobody can place an order, as today. The e-mails that wait are in the database and go out later. Accepted.
+- The database stops: no order goes in, and the service answers "try again later" (src/server.js), as today. Accepted.
+- Ten times the campaign, 10 × 1,000 orders in an hour (said by the user) = 10,000: the customers see the order confirmed, and the last e-mails go out about 8 hours later, because the sender does 1,200 in an hour (decision 3). Estimate. Accepted.
+- Personal data: the table `emails` holds only the number of the order. Name, e-mail and address stay in `orders`, where support sees them, and go to the e-mail company, as today. To delete them: by hand in `orders`, as today, because the code has nothing for it.
 
 ## 7. Stages
 
@@ -529,7 +537,7 @@ EOF
 2. The sender sends the rows that wait, and an order no longer waits for its e-mail. A setting brings the old way back.
    - Check: on a copy of the store with a wrong address for the e-mail company, an order goes in; with the right address, its e-mail arrives.
    - Depends on: stage 1.
-   - Way back: the setting. Give up when, on a normal day, an e-mail takes more than 10 minutes.
+   - Way back: the setting.
 3. The list of failed e-mails for support.
    - Check: a row that failed for 24 hours is in the list.
    - Depends on: stage 2.
@@ -538,6 +546,17 @@ EOF
    - Before it: the campaign is over, and nobody used the setting for two weeks.
    - Check: the setting is no longer in the code, and the e-mails go out.
    - Depends on: stages 2 and 3.
+   - Way back: none, except writing the old way again.
+
+**What the change affects**
+
+- Data: one new table. `orders` and `order_items` stay as they are.
+- Integrations: the e-mail company gets the same data as today, from the sender. The site and the warehouse call the service as today.
+- Support: a confirmed order no longer means that its e-mail went out. The list of stage 3 shows the ones that failed.
+
+**How to know that it worked:** orders go in while the e-mail company is down, every order has its row, and on a normal day no e-mail waits more than 10 minutes.
+
+**When to give up and go back:** in stages 2 and 3, when an order has no row, or when on a normal day an e-mail waits more than 10 minutes. The setting brings the old way back.
 
 ## 8. Not in this version
 

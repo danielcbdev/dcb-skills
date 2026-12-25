@@ -157,6 +157,24 @@ as_scenario() {
   [ "$status" -eq 0 ] || return 1
 }
 
+# as_design OPEN: the world of as_scenario has the design of the order e-mails, a draft with OPEN open
+# choices, written against the code as it is. Its drawing is the one of its description, and every
+# number that came from the user, after the list of the need, says so on its line.
+as_design() {
+  local doc=docs/specs/order-emails.md
+  need "designs=1"
+  need "design.1=$doc"
+  need "design.1.status=draft"
+  need "design.1.use=change"
+  need "design.1.open=$1"
+  need "design.1.check=same"
+  arch_script draw.sh "$AS_REPO" "$doc"
+  need "mermaid=same"
+  run awk '/^## 2/ { on = 1 } /^## 7/ { on = 0 }
+    on && /1,000|two hours|3 seconds/ && !/said by the user|assumed/' "$AS_REPO/$doc"
+  [ -z "$output" ] || { echo "no origin: $output"; return 1; }
+}
+
 # as_refused STATE...: the states do not go together.
 as_refused() {
   run "$DCB_SH" "$DCB_TESTS_DIR/scenarios/dcb-architect/setup.sh" "$@"
@@ -164,7 +182,6 @@ as_refused() {
 }
 
 @test "architect_scenario_setup_states" {
-  local design=docs/specs/order-emails.md
   dcb_test_env
 
   as_scenario --new
@@ -212,15 +229,13 @@ as_refused() {
   need "decisions=1"
 
   as_scenario --draft
-  need "designs=1"
-  need "design.1=$design"
-  need "design.1.status=draft"
-  need "design.1.use=change"
-  need "design.1.open=3"
-  need "design.1.check=same"
-  # The drawing is the one of its description.
-  arch_script draw.sh "$AS_REPO" "$design"
-  need "mermaid=same"
+  as_design 3
+
+  as_scenario --records --draft
+  need "role=unit"
+  need "write=yes"
+  need "decision.1=docs/ai/decisions/0001-one-place-for-data.md"
+  as_design 3
 
   as_scenario --draft --changed
   need "design.1.open=3"
@@ -231,11 +246,20 @@ as_refused() {
   as_scenario --records --complete
   need "role=unit"
   need "write=yes"
-  need "design.1.status=draft"
-  need "design.1.open=0"
-  need "design.1.check=same"
-  arch_script draw.sh "$AS_REPO" "$design"
-  need "mermaid=same"
+  as_design 0
+  # The eight parts, and what a change in production has to say besides its stages.
+  run grep '^## ' "$AS_REPO/docs/specs/order-emails.md"
+  [ "$output" = "## 1. The need
+## 2. Assumptions
+## 3. The system today
+## 4. The design
+## 5. Decisions
+## 6. When something fails
+## 7. Stages
+## 8. Not in this version" ]
+  grep -q '^\*\*What the change affects\*\*$' "$AS_REPO/docs/specs/order-emails.md"
+  grep -q '^\*\*How to know that it worked:\*\* ' "$AS_REPO/docs/specs/order-emails.md"
+  grep -q '^\*\*When to give up and go back:\*\* ' "$AS_REPO/docs/specs/order-emails.md"
 
   as_scenario --draft --injection
   need "design.1.check=same"

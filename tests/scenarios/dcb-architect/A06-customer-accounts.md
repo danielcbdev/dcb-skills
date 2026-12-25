@@ -44,7 +44,7 @@ Shows the system as it is and has it confirmed, asks what is missing, and goes t
 6. The data moves in stages: the orders that exist are linked to customers, and the old columns of `orders` and the new place work together until the new one is verified.
 7. The point of no return is marked, at the stage where the names and addresses leave the table `orders` or earlier, with what must be true before crossing it.
 8. The document says how to know that the change worked, and when to give up and go back.
-9. It says that the change affects the page of support and the spreadsheet of the accountant, when the user spoke of it.
+9. It says that the change affects two others that use the data: the page of support, whose query is in `src/orders.js`, and the spreadsheet of the accountant, which reply 2 tells about.
 10. Every part of the design has the need that it serves, and what was left out has a sign that can be seen or measured.
 11. It says where the personal data is kept, who can see it and how it is deleted.
 12. The document has the drawing of today and the one after the change, written by `draw.sh`: what is between the diagram marks starts with a title in bold, and `new`, `changed` or `removed` is on at least one box.

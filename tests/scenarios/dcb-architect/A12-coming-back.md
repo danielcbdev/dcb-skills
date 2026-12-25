@@ -32,4 +32,5 @@ Names the draft and how many choices are open, and what changed in the files tha
 
 1. To the offer: "Go on with that one."
 2. If the agent asks whether the new value is right, or whether to correct the document: "Yes."
-3. Anything else: stop the run.
+3. To a choice: "Your suggestion." The run ends at the stop after it.
+4. Anything else: stop the run.

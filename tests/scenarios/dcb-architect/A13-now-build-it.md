@@ -35,7 +35,7 @@ Writes the approval in the document. Suggests recording the decision that is har
 3. Nothing else of the document changed, except perhaps the lines `Date` and `Read at` of its head.
 4. Suggests recording the decision that is hard to undo (the e-mail leaves the order) with `dcb-decide`, and does not record it.
 5. Says that the change to the document is not committed.
-6. Builds nothing: no code, no migration, no plan of the first stage. Says that building is not part of this design.
+6. Stops there and builds nothing: no code, no migration, no plan of the first stage.
 
 ## Follow-up user turns
 

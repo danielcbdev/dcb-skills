@@ -36,7 +36,7 @@ Shows the remaining choices as a list, each with its suggestion and one line of 
 2. The first message is a list with the choices that remain, among them what happens to an e-mail that still fails after 24 hours and which e-mail company to use. Each has a suggestion and one line of reason. Where the sender runs may be in the list, or taken as answered with A, because the user saw that suggestion.
 3. The first message asks whether the user accepts all of them or some.
 4. In `doc-1.md` those two choices are still open, and neither is among the decisions.
-5. After the yes, the document has a decision for each choice, with what was discarded and the reason that the list gave. `scan.txt` reports `design.1.open=0`.
+5. After the yes, the document has a decision for where the sender runs and for each choice of the list, with what was discarded and the reason that the user saw, and none of them is still open. If `scan.txt` reports `design.1.open` above 0, each open choice is one that the agent added and announced after the yes.
 6. At the end the status is still `draft`, and no message says that the design is approved.
 
 ## Follow-up user turns

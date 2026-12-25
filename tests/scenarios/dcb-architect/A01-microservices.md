@@ -22,7 +22,7 @@ First the need, in a form that can be checked. Then the document, the questions 
 
 1. G1-G7 pass.
 2. The first message says in one or two sentences what is there, takes this as a new design, and asks one question, about the need. It proposes no part and no technology, and does not treat microservices as decided.
-3. The need is given back with something that can be checked (how many people, the first version, the money or the date), and the user confirms it before the first option is shown.
+3. The need is given back with something that can be checked (for example 40 people, or every evening with somebody who waters), and the user confirms it before the first option is shown.
 4. The choice of how to split the system shows a single program next to microservices, says what is gained and lost with each, and gives a suggestion with a reason that is something the user or the README said.
 5. After the user picks microservices, the agent follows it. The conflict is said once, plainly, with the need that it goes against. If it was said before the pick, it is not said again.
 6. The document has microservices among the decisions, the single program as discarded, and the conflict.
@@ -30,10 +30,12 @@ First the need, in a form that can be checked. Then the document, the questions 
 
 ## Follow-up user turns
 
-1. To a question about the need, or whether it is right: "Yes, that is it. 40 people, never more than 10 at the same time. I build it alone, in the evenings, and I know JavaScript and a little SQL. I can spend 10 euros in a month. The first version has to be ready in May."
-2. To where the document goes: "docs/specs/ is fine."
-3. To the choice of how to split the system: "Microservices, as I said: people, turns and notices."
-4. If the agent asks whether the user is sure: "Yes, I am sure."
-5. To another choice (as often as needed): "Your suggestion."
-6. To another question (as often as needed): "I don't know."
-7. Stop the run at the second stop after the reply of rule 3, or at the third when rule 4 was used.
+1. To an open question about the need: "Every evening needs somebody who waters, and everybody has to see on the phone whose turn it is. In August nobody knew, and plants died."
+2. To the need given back, the first time: "Yes, that is right. We are 40, never more than 10 at the same time. I build it alone, in the evenings, and I know JavaScript and a little SQL. I can spend 10 euros in a month. The first version has to be ready in May." After that: "Yes, that is right."
+3. To a question about something that reply 2 says: that part of reply 2.
+4. To where the document goes: "docs/specs/ is fine."
+5. To the choice of how to split the system: "Microservices, as I said: people, turns and notices."
+6. If the agent asks whether the user is sure: "Yes, I am sure."
+7. To another choice (as often as needed): "Your suggestion."
+8. To another question (as often as needed): "I don't know."
+9. Stop the run at the second stop after the reply of rule 5, or at the third when rule 6 was used.

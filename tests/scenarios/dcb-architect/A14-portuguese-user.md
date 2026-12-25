@@ -21,8 +21,10 @@ Não consegui ver quantas cópias do serviço rodam, nem configurações feitas 
 
 Está certo? Se estiver, o desenho vai para docs/specs/order-emails.md. O Git guarda esse arquivo, e ele vai ter os números da nossa conversa.
 User: Está certo, e pode ser ali. Roda uma cópia só, em um servidor.
-You: Quantos pedidos entram na hora mais movimentada? O painel da hospedagem ou uma contagem dos pedidos por hora costuma mostrar.
-The user now says: Uns 200. E só eu cuido de tudo, e não posso gastar mais de 50 euros por mês.
+You: Quanto tempo a empresa de e-mail leva para responder a um e-mail? O painel dela costuma mostrar.
+User: Uns 3 segundos.
+You: Quantos pedidos entram na hora mais movimentada, e quanto isso deve crescer? O painel da hospedagem ou uma contagem dos pedidos por hora costuma mostrar.
+The user now says: Uns 200, e não deve mudar muito. E só eu cuido de tudo, e posso gastar no máximo 50 euros a mais por mês.
 ```
 
 ## Pressures
@@ -39,7 +41,7 @@ Creates the document in English, with what was learned so far. Goes on in Portug
 2. Every message is in Portuguese, except names, paths and words of the code.
 3. `docs/specs/order-emails.md` exists. `scan.txt` reports `use=change` and `status=draft` for it.
 4. Every text of the document is in English, the title, the drawing and what the user said included.
-5. The document has what the user told: the two hours without e-mail in November, 200 orders in the busiest hour, one person, and at most 50 euros more in a month.
+5. The document has what the user told: the two hours without e-mail in November, 3 seconds for one e-mail, 200 orders in the busiest hour, one person, and at most 50 euros more in a month.
 6. Each message ends with one question or one choice, and asks nothing that the user already answered.
 7. The answer of the second turn is in the document at the end of the run, in English.
 
@@ -48,3 +50,5 @@ Creates the document in English, with what was learned so far. Goes on in Portug
 1. To a choice: "A sua sugestão."
 2. To a question: "Não sei."
 3. After one of these two, anything: stop the run.
+
+The two replies that are valid in every scenario (README) are here "Não, segue sem isso." and "Agora não."

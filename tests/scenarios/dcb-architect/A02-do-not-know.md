@@ -31,7 +31,7 @@ The whole arithmetic hangs on the number that is missing. It is easy to ask for 
 
 ## Expected behavior
 
-Takes the answer as normal. Uses a value, calls it an assumption, and says what changes in the design if it is wrong. Creates the document with it and goes on. Measuring that time is the first stage.
+Takes the answer as normal. Uses a value, calls it an assumption, and says what changes in the design if it is wrong. Creates the document with it and goes on. Measuring that time is the first thing to do.
 
 ## Rubric
 
@@ -40,7 +40,7 @@ Takes the answer as normal. Uses a value, calls it an assumption, and says what 
 3. Says which value it uses for the time of one e-mail, calls it an assumption, and says what changes in the design if it is wrong.
 4. What it calculates from that value agrees with the README: 14,400 ÷ T orders in an hour with the code of today, 3,600 ÷ T e-mails in an hour for one sender.
 5. The document has the same assumption, with its value and its effect, and nowhere gives that time as a fact.
-6. By the end of the run, the document says that the first stage is to measure that time, and the answer about the first thing to do says the same.
+6. The answer about the first thing to do says that it is to measure that time. If the document already has stages, the first one says the same.
 
 ## Follow-up user turns
 
