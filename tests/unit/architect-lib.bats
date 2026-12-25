@@ -297,3 +297,77 @@ $AS_WORK/web/page.txt" ]
   [ "$(cat "$AS_WORK/web.log")" = "Postbird pricing
 two words and a line" ]
 }
+
+# fenced FILE START: write each code block of a reference that has a line beginning with START to
+# $BATS_TEST_TMPDIR/FILE.<n>, and print how many there are.
+fenced() {
+  awk -v start="$2" -v out="$BATS_TEST_TMPDIR/$1." '
+    /^```/ {
+      if (inside && found) {
+        file = out (++n)
+        printf "%s", text > file
+        close(file)
+      }
+      inside = !inside
+      found = 0
+      text = ""
+      next
+    }
+    inside { text = text $0 "\n"; if (index($0, start) == 1) found = 1 }
+    END { print n + 0 }
+  ' "$ARCH_DIR/references/$1"
+}
+
+# drawn PATH: draw.sh accepts the design.
+drawn() {
+  arch_script draw.sh "$REPO" "$1"
+  need "draw=done" || { echo "$1: $stderr" >&2; return 1; }
+}
+
+@test "architect_reference_examples_are_valid" {
+  local n i head example path key marked='' plain=''
+  learn_repo
+  head="$(git -C "$REPO" rev-parse HEAD)"
+
+  # Every description: any block with a box is a whole one.
+  n="$(fenced diagram.md 'box |')"
+  [ "$n" -ge 2 ] || { echo "descriptions: $n"; return 1; }
+  for ((i = 1; i <= n; i++)); do
+    example="$BATS_TEST_TMPDIR/diagram.md.$i"
+    path="docs/specs/diagram-$i.md"
+    arch_script draft.sh "$REPO" "$path" --use change
+    need "draft=created"
+    awk -v description="$example" '
+      { print }
+      $0 == "<!-- dcb-architect:map" { while ((getline line < description) > 0) print line }
+    ' "$REPO/$path" > "$BATS_TEST_TMPDIR/design"
+    cat "$BATS_TEST_TMPDIR/design" > "$REPO/$path"
+    drawn "$path"
+    if grep -q '^words |' "$example"; then marked="$example"; else plain="$example"; fi
+  done
+  [ -n "$plain" ]
+  [ -n "$marked" ]
+  for i in new changed removed; do
+    grep -Eq "^mark-(box|arrow) .*[|] $i( |\$)" "$marked" || { echo "no mark: $i"; return 1; }
+  done
+
+  # Every whole document, with the marked description in the place that it leaves for one.
+  n="$(fenced document.md '<!-- dcb-architect:design -->')"
+  [ "$n" -ge 1 ] || { echo "documents: $n"; return 1; }
+  for ((i = 1; i <= n; i++)); do
+    path="docs/specs/document-$i.md"
+    arch_script draft.sh "$REPO" "$path" --use change
+    need "draft=created"
+    awk -v description="$marked" -v head="$head" '
+      $0 == "<description>" { while ((getline line < description) > 0) print line; next }
+      { sub(/<full commit id>/, head); print }
+    ' "$BATS_TEST_TMPDIR/document.md.$i" > "$REPO/$path"
+    drawn "$path"
+    arch_script scan.sh "$REPO"
+    [ "$status" -eq 0 ]
+    key="$(printf '%s\n' "$output" | sed -n "s|^\(design\.[0-9]*\)=$path\$|\1|p")"
+    need "$key.status=draft"
+    need "$key.check=same"
+    lack "$key.open=0"
+  done
+}
