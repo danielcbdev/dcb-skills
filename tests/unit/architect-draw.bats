@@ -563,52 +563,84 @@ pdf_dir() {
   cmp "$other/x.md" "$old"
 }
 
-# broken_cp BODY: replace cp in the PATH of draw.sh. BODY sees $file (what is written) and $real (the
-# real cp), and cp fails after it.
-broken_cp() {
+# replacing_cp: a cp that replaces the file, as the one of busybox does: a new file, with another
+# mode, and cut off from its hard links.
+replacing_cp() {
   local real
   real="$(command -v cp)"
   rm -f "$LEARN_TOOLS/cp"
-  cat > "$LEARN_TOOLS/cp" << EOF
-#!/bin/sh
-real="$real"
-for a do file=\$a; done
-echo "\$file" >> "$BATS_TEST_TMPDIR/copies"
-$1
-exit 1
-EOF
+  printf '#!/bin/sh\nfor a do file=$a; done\nrm -f "$file"\nexec "%s" "$@"\n' "$real" > "$LEARN_TOOLS/cp"
   chmod +x "$LEARN_TOOLS/cp"
 }
 
+# broken_cat BODY: make the writes of x.md fail. draw.sh writes it with cat, from "new" and, to put
+# the text back, from "old"; BODY writes to the document instead, and cat fails after it. It sees
+# $from, $doc and $real (the real cat). Every such write is listed in $BATS_TEST_TMPDIR/writes.
+broken_cat() {
+  local real
+  real="$(command -v cat)"
+  rm -f "$LEARN_TOOLS/cat" "$BATS_TEST_TMPDIR/writes"
+  cat > "$LEARN_TOOLS/cat" << EOF
+#!/bin/sh
+real="$real"
+doc="$REPO/x.md"
+from=\${1##*/}
+case \$from in new | old) ;; *) exec "\$real" "\$@" ;; esac
+echo "\$from" >> "$BATS_TEST_TMPDIR/writes"
+$1
+exit 1
+EOF
+  chmod +x "$LEARN_TOOLS/cat"
+}
+
+# writes: what the fake cat was asked to write into the document.
+writes() {
+  tr '\n' ' ' < "$BATS_TEST_TMPDIR/writes"
+}
+
+@test "draw_writes_in_place" {
+  local link="$BATS_TEST_TMPDIR/link"
+  design x.md
+  chmod 640 "$REPO/x.md"
+  ln "$REPO/x.md" "$link"
+  with_drawing "$REPO/x.md" "$ARCH_FIXTURES/plain.txt" > "$BATS_TEST_TMPDIR/expected"
+  replacing_cp
+  draw x.md
+  done_with pages=2 mermaid=updated
+  cmp "$REPO/x.md" "$BATS_TEST_TMPDIR/expected"
+  cmp "$link" "$BATS_TEST_TMPDIR/expected"
+  [ "$(ls -l "$REPO/x.md" | cut -c1-10)" = -rw-r----- ]
+}
+
 @test "draw_undoes_a_failed_write" {
-  local old="$BATS_TEST_TMPDIR/old"
+  local old="$BATS_TEST_TMPDIR/old" link="$BATS_TEST_TMPDIR/link"
   design x.md
   cat "$REPO/x.md" > "$old"
+  ln "$REPO/x.md" "$link"
+  replacing_cp
   # unchanged: the document is as before, the message says so, and draw() found nothing left behind.
   unchanged() {
     draw x.md || return 1
     [ "$status" -eq 1 ] && [ -z "$output" ] || show || return 1
     case "$stderr" in *'draw: cannot write the document: it was not changed'*) ;; *) show || return 1 ;; esac
-    cmp "$REPO/x.md" "$old"
+    cmp "$REPO/x.md" "$old" && cmp "$link" "$old"
   }
 
-  # The first copy stops halfway, as on a full disk, and the second one puts the text back.
-  broken_cp '[ "$(wc -l < "'"$BATS_TEST_TMPDIR/copies"'")" -eq 1 ] || exec "$real" "$@"; printf half > "$file"'
+  # The first write stops halfway, as on a full disk, and the second one puts the text back.
+  broken_cat '[ "$from" = new ] || exec "$real" "$@"; printf half'
   unchanged
-  [ "$(wc -l < "$BATS_TEST_TMPDIR/copies")" -eq 2 ]
+  [ "$(writes)" = 'new old ' ]
 
-  # No copy works, and none touches the document.
-  broken_cp ':'
-  unchanged
-
-  # The same with the real cp.
+  # A document that cannot be opened for writing is never touched.
   if [ "$(id -u)" -ne 0 ]; then
-    broken_cp 'exec "$real" "$@"'
+    broken_cat 'exec "$real" "$@"'
     chmod 444 "$REPO/x.md"
     unchanged
+    [ ! -e "$BATS_TEST_TMPDIR/writes" ]
     chmod 644 "$REPO/x.md"
     draw x.md
     done_with pages=2 mermaid=updated
+    [ "$(writes)" = 'new ' ]
   fi
 }
 
@@ -617,14 +649,15 @@ EOF
   # The temporary folder has a relative name: the message has the full path anyway.
   cd "$BATS_TEST_TMPDIR"
   SYSTEM_TMP=system-tmp
-  # Every copy stops halfway, or leaves nothing that can be read.
-  for body in 'printf half > "$file"' 'rm -f "$file"'; do
+  # Every write stops halfway, writes nothing, or leaves nothing that can be read.
+  for body in 'printf half' ':' 'rm -f "$doc"'; do
     design x.md
     cat "$REPO/x.md" > "$old"
-    broken_cp "$body"
+    broken_cat "$body"
     # It returns 1 because of what stays in the temporary folder.
     draw x.md 2> /dev/null || :
     [ "$status" -eq 1 ] && [ -z "$output" ] || show
+    [ "$(writes)" = 'new old ' ]
     if cmp -s "$REPO/x.md" "$old"; then
       echo "the document is not damaged" >&2
       return 1

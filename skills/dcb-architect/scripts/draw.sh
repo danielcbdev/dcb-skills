@@ -167,9 +167,10 @@ if [ "$pdf" = no ]; then
     if [ -n "$reason" ] || [ ! -f "$file" ] || ! cmp -s "$tmp/old" "$file"; then
       dcb_die 'draw: the document changed in the meantime: nothing was written'
     fi
-    # A copy keeps the permissions of the document.
-    if ! cp "$tmp/new" "$file"; then
-      cp "$tmp/old" "$file" 2> /dev/null || :
+    # Written in place, which keeps the permissions and the hard links of the document. The cp of
+    # busybox makes a new file instead.
+    if ! cat "$tmp/new" > "$file"; then
+      { cat "$tmp/old" > "$file"; } 2> /dev/null || :
       if cmp -s "$tmp/old" "$file"; then
         dcb_die 'draw: cannot write the document: it was not changed, and you can try again'
       fi
