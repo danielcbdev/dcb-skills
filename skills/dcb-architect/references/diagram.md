@@ -2,7 +2,7 @@
 
 You write a description, and `draw.sh` makes the drawings from it: the Mermaid text in the document and, when the user asks, a PDF. Never write or correct Mermaid by hand.
 
-The description stands in the document, between the line `<!-- dcb-architect:map` and the line `-->`. Its fixed words are English, and its names and sentences are in the language of the document. Draw only what the code shows or the user accepted. No volumes, times or prices, because there is no room for their origin. No secret values, internal addresses, account identifiers or personal data.
+The description stands in the document, between the line `<!-- dcb-architect:map` and the line `-->`. Its fixed words are English, and its names and sentences are in the language of the document. Draw only what the code shows or the user accepted. No number that needs an origin, such as a volume, a duration or a price: there is no room for it. "Every morning" is not one. No secret values, internal addresses, account identifiers or personal data.
 
 ## Without marks: a new design, or a system as it is
 

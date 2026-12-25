@@ -25,6 +25,7 @@ All of it said by the user.
 - Readers renew a loan from home, at any hour.
 - Today: 90 loans in the busiest hour. The second branch brings as many again.
 - The desk cannot close on a weekday, and needs the overdue list every morning.
+- The library should not know for years what people read.
 - One person looks after everything, and knows Python. At most 40 euros more in a month.
 
 ## 2. Assumptions
@@ -52,7 +53,7 @@ All of it said by the user.
 | Part | Technology, and where it runs | The need that it serves |
 |---|---|---|
 | Loans database, new | PostgreSQL, at a hosting company | both branches lend from the same list |
-| Desk program, changed | Python, on the desk computer of each branch | both branches lend from the same list |
+| Desk program, changed: it also removes the names (decision 3) | Python, on the desk computer of each branch | both branches lend from the same list; nobody knows for years what people read |
 | Overdue list, changed | Python, on the desk computer of the first branch | the overdue list every morning |
 | Renewal page, new | Python, at the same hosting company | readers renew from home |
 
@@ -66,7 +67,7 @@ All of it said by the user.
    - Discarded: PostgreSQL on a computer of the first branch.
    - Reason: one person looks after everything (said by the user), and there the backups would be one more task.
    - Hard to undo: no.
-3. A returned loan keeps the name of its reader for 30 days, or less when the reader asks.
+3. A returned loan keeps the name of its reader for 30 days, or less when the reader asks the desk to remove it.
    - Discarded: keeping it forever, as today.
    - Reason: the library should not know for years what people read (said by the user).
    - Hard to undo: yes. A name that was removed does not come back.
@@ -109,9 +110,9 @@ All of it said by the user.
    - Check: a renewal on a phone shows the new date at both desks, and the page shows no loan of another reader.
    - Depends on: stage 4.
    - Way back: take the page away. The desk renews, as today.
-6. The file is no longer kept, and names are removed as decision 3 says. **Point of no return:** only the database has every loan, and a removed name does not come back.
+6. The file is no longer kept, and the desk program removes the names: every morning those older than decision 3 allows, and at once when a reader asks the desk. **Point of no return:** only the database has every loan, and a removed name does not come back.
    - Before it: a month in which nobody had to go back to the file, a backup that was restored once as a test, and a search for other programs that read the file.
-   - Check: a day of work in both branches without the file, and no name on a loan returned more than 30 days ago.
+   - Check: a day of work in both branches without the file, and no name on a loan returned more than 30 days ago or on those of a reader who asked.
    - Depends on: stages 4 and 5.
    - Way back: none.
 

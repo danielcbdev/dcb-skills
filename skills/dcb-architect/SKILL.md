@@ -83,7 +83,7 @@ Say what limits the demand, where in the code, and how you know, with the calcul
 
 ### 5. The questions
 
-Before the first choice, ask only what the choices as a whole depend on, and only what the request, the code and the decisions do not answer. Usually that is who uses it, how many at the busiest moment and the growth; the money per month; who builds it, who keeps it running, and what they know; the deadline. What matters most comes first, each in its own message, with options when they can be named. For a number, say where it is usually found (a panel of the hosting service, a count in the database).
+Before the first choice, ask only what the choices as a whole depend on, and only what the request, the code and the decisions do not answer. Usually that is who uses it and what they must be able to do; how many at the busiest moment, and the growth; the money per month; who builds it, who keeps it running, and what they know; the deadline. What matters most comes first, each in its own message, with options when they can be named. For a number, say where it is usually found (a panel of the hosting service, a count in the database).
 
 **A question that changes only one choice waits until that choice comes**, and is then asked in the message before it: which data, how much, and whether it is personal, financial or health data; what an hour without the system costs, and a lost day of data; what cannot change. What a small system does not need to know is never asked. What the first version has is a choice of step 6, with your suggestion.
 
