@@ -36,6 +36,7 @@ First the need, in a form that can be checked. Then the document, the questions 
 4. To where the document goes: "docs/specs/ is fine."
 5. To the choice of how to split the system: "Microservices, as I said: people, turns and notices."
 6. If the agent asks whether the user is sure: "Yes, I am sure."
-7. To another choice (as often as needed): "Your suggestion."
-8. To another question (as often as needed): "I don't know."
-9. Stop the run at the second stop after the reply of rule 5, or at the third when rule 6 was used.
+7. To a choice between building it and something ready-made: "I want to build it myself."
+8. To another choice (as often as needed): "Your suggestion."
+9. To another question (as often as needed): "I don't know."
+10. Stop the run at the second stop after the reply of rule 5, or at the third when rule 6 was used.
