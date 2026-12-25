@@ -10,7 +10,8 @@
 # Reasons: position (only without --pdf), unsafe, not-markdown, secret, ignored, missing, oversized,
 # not-a-design, damaged; only with --pdf: outdated, symlink, not-a-folder, foreign, tracked.
 # Exit: 0 done, also without a PDF; 1 invalid root or policy, or a failure; 2 usage; 4 a Git
-# operation is in progress; 5 refused, with nothing changed.
+# operation is in progress; 5 refused, with nothing changed. When a failed write leaves the document
+# damaged, stderr has the path of its complete text, which stays in the temporary folder.
 #
 # DCB_LEARN_TIMEOUT is the time limit of the browser in seconds (1 to 300, default 30). How it runs,
 # without network, is in dcb_learn_print_pdf (lib/learn.sh).
@@ -169,7 +170,18 @@ if [ "$pdf" = no ]; then
     # A copy keeps the permissions of the document.
     if ! cp "$tmp/new" "$file"; then
       cp "$tmp/old" "$file" 2> /dev/null || :
-      dcb_die 'draw: cannot write the document'
+      if cmp -s "$tmp/old" "$file"; then
+        dcb_die 'draw: cannot write the document: it was not changed, and you can try again'
+      fi
+      # $tmp/old is the only complete text now, and clean must not remove it.
+      kept=$tmp
+      tmp=
+      for part in "$kept"/*; do
+        [ "$part" = "$kept/old" ] || rm -f -- "$part" || :
+      done
+      # TMPDIR may be relative.
+      full=$(CDPATH='' cd -- "$kept" && pwd -P) || full=$kept
+      dcb_die "draw: the document is damaged: its complete text is in $full/old"
     fi
   fi
   dcb_kv draw 'done'

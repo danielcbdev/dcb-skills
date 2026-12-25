@@ -563,26 +563,79 @@ pdf_dir() {
   cmp "$other/x.md" "$old"
 }
 
-@test "draw_undoes_a_failed_write" {
+# broken_cp BODY: replace cp in the PATH of draw.sh. BODY sees $file (what is written) and $real (the
+# real cp), and cp fails after it.
+broken_cp() {
   local real
-  design x.md
-  cat "$REPO/x.md" > "$BATS_TEST_TMPDIR/old"
   real="$(command -v cp)"
   rm -f "$LEARN_TOOLS/cp"
-  # The first copy stops halfway, as on a full disk.
   cat > "$LEARN_TOOLS/cp" << EOF
 #!/bin/sh
-[ ! -e "$BATS_TEST_TMPDIR/failed" ] || exec "$real" "\$@"
-: > "$BATS_TEST_TMPDIR/failed"
-for a do last=\$a; done
-printf 'half' > "\$last"
+real="$real"
+for a do file=\$a; done
+echo "\$file" >> "$BATS_TEST_TMPDIR/copies"
+$1
 exit 1
 EOF
   chmod +x "$LEARN_TOOLS/cp"
-  draw x.md
-  [ "$status" -eq 1 ] && [ -z "$output" ] || show
-  [ -e "$BATS_TEST_TMPDIR/failed" ]
-  cmp "$REPO/x.md" "$BATS_TEST_TMPDIR/old"
+}
+
+@test "draw_undoes_a_failed_write" {
+  local old="$BATS_TEST_TMPDIR/old"
+  design x.md
+  cat "$REPO/x.md" > "$old"
+  # unchanged: the document is as before, the message says so, and draw() found nothing left behind.
+  unchanged() {
+    draw x.md || return 1
+    [ "$status" -eq 1 ] && [ -z "$output" ] || show || return 1
+    case "$stderr" in *'draw: cannot write the document: it was not changed'*) ;; *) show || return 1 ;; esac
+    cmp "$REPO/x.md" "$old"
+  }
+
+  # The first copy stops halfway, as on a full disk, and the second one puts the text back.
+  broken_cp '[ "$(wc -l < "'"$BATS_TEST_TMPDIR/copies"'")" -eq 1 ] || exec "$real" "$@"; printf half > "$file"'
+  unchanged
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/copies")" -eq 2 ]
+
+  # No copy works, and none touches the document.
+  broken_cp ':'
+  unchanged
+
+  # The same with the real cp.
+  if [ "$(id -u)" -ne 0 ]; then
+    broken_cp 'exec "$real" "$@"'
+    chmod 444 "$REPO/x.md"
+    unchanged
+    chmod 644 "$REPO/x.md"
+    draw x.md
+    done_with pages=2 mermaid=updated
+  fi
+}
+
+@test "draw_keeps_the_text_of_a_damaged_document" {
+  local old="$BATS_TEST_TMPDIR/old" body kept
+  # The temporary folder has a relative name: the message has the full path anyway.
+  cd "$BATS_TEST_TMPDIR"
+  SYSTEM_TMP=system-tmp
+  # Every copy stops halfway, or leaves nothing that can be read.
+  for body in 'printf half > "$file"' 'rm -f "$file"'; do
+    design x.md
+    cat "$REPO/x.md" > "$old"
+    broken_cp "$body"
+    # It returns 1 because of what stays in the temporary folder.
+    draw x.md 2> /dev/null || :
+    [ "$status" -eq 1 ] && [ -z "$output" ] || show
+    if cmp -s "$REPO/x.md" "$old"; then
+      echo "the document is not damaged" >&2
+      return 1
+    fi
+    kept="$(printf '%s\n' "$stderr" | sed -n 's/^.*draw: the document is damaged: its complete text is in //p')"
+    case "$kept" in /*) ;; *) show ;; esac
+    cmp "$kept" "$old"
+    # Nothing else stays.
+    [ "$(find "$SYSTEM_TMP" -type f | wc -l)" -eq 1 ]
+    rm -r "${kept%/*}"
+  done
 }
 
 @test "draw_pdf_page" {
