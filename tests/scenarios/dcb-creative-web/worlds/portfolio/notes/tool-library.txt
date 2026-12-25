@@ -1,0 +1,22 @@
+TOOL LIBRARY KIOSK (Marrow Street neighbourhood association)
+image: tool-library-kiosk.jpg
+
+The problem
+Neighbours lend each other drills, ladders and saws from a shared room. It worked with a notebook
+until nobody could read who had the ladder.
+
+What I made
+A screen on a stand by the door. Two things to do: take it now, bring it back. You hold the tool's
+tag to the yellow reader and that is all. I worked alone on this one, a volunteer from the
+association put the stand together.
+
+What I decided and would defend
+- No account and no password. The door already has a key, and neighbours know each other.
+- The tool is shown as a drawing and not as a photo, because the tools get replaced.
+- When something is late the screen says who to ask, not who is to blame.
+
+What did not work at first
+My first version asked how long you wanted the tool. People made something up. I took it out.
+
+How it ended
+The notebook is still there, for the days without power. No numbers here either.

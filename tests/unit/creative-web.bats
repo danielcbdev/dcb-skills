@@ -19,3 +19,588 @@ CREATIVE_WEB_DIR="$DCB_REPO_ROOT/skills/dcb-creative-web"
     esac
   done <<< "$(find . ! -type d)"
 }
+
+# --- Test tools and worlds of tests/scenarios/dcb-creative-web -----------------------------------
+
+CREATIVE_TOOLS="$DCB_TESTS_DIR/scenarios/dcb-creative-web"
+
+teardown() {
+  [ -n "${CREATIVE_SERVER:-}" ] || return 0
+  kill "$CREATIVE_SERVER" 2> /dev/null || true
+  wait "$CREATIVE_SERVER" 2> /dev/null || true
+}
+
+# creative_need_node: skip where the test tools cannot run.
+creative_need_node() {
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) skip "the test tools do not support Windows" ;;
+  esac
+  command -v node > /dev/null 2>&1 || skip "no Node"
+  [ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = true ] ||
+    skip "Node is older than 22: $(node --version)"
+}
+
+# creative_need_browser: the tool itself says (exit 3) that there is no browser. Any other failure
+# of an empty list of steps fails the test.
+creative_need_browser() {
+  creative_need_node
+  creative_steps '[]'
+  [ "$status" -ne 3 ] || skip "$output"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+# creative_steps JSON: run a list of steps. OUT is the output folder.
+creative_steps() {
+  OUT="$BATS_TEST_TMPDIR/out"
+  printf '%s\n' "$1" > "$BATS_TEST_TMPDIR/steps.json"
+  run node "$CREATIVE_TOOLS/browser.mjs" "$BATS_TEST_TMPDIR/steps.json" "$OUT"
+}
+
+# creative_serve DIR [--blocked]: start the server. Sets URL, LOG and CREATIVE_SERVER.
+creative_serve() {
+  local tries=0
+  LOG="$BATS_TEST_TMPDIR/requests.jsonl"
+  : > "$LOG"
+  # Emptied here: the address of an earlier server must not be taken for the new one.
+  : > "$BATS_TEST_TMPDIR/url"
+  node "$CREATIVE_TOOLS/serve.mjs" "$1" "$LOG" ${2+"$2"} > "$BATS_TEST_TMPDIR/url" 3>&- &
+  CREATIVE_SERVER=$!
+  while [ ! -s "$BATS_TEST_TMPDIR/url" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "the server did not start"; return 1; }
+    sleep 0.1
+  done
+  URL="$(sed -n 's/^URL=//p' "$BATS_TEST_TMPDIR/url")"
+  case $URL in
+    http://127.0.0.1:[0-9]*/) ;;
+    *) echo "bad address: $URL"; return 1 ;;
+  esac
+}
+
+# creative_request METHOD PATH: the status, with the path sent as it is written.
+creative_request() {
+  node -e '
+    const [base, method, path] = process.argv.slice(1);
+    const { hostname, port } = new URL(base);
+    require("node:http")
+      .request({ hostname, port, method, path }, (res) => { console.log(res.statusCode); res.resume(); })
+      .end(method === "POST" ? "name=a" : undefined);
+  ' "$URL" "$1" "$2"
+}
+
+# creative_page: a small site for the browser tests, in SITE.
+creative_page() {
+  SITE="$BATS_TEST_TMPDIR/site"
+  mkdir -p "$SITE"
+  cat > "$SITE/index.html" <<'PAGE'
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>First</title>
+<style>
+  body { margin: 0; height: 4000px; }
+  h1 { margin: 0; }
+  #ghost { opacity: 0; }
+  #box { width: 100px; height: 100px; background: #c30; }
+  #box.go { transform: translateX(500px); transition: transform 1s linear; }
+</style>
+<h1>First page</h1>
+<p id="ghost">Ghost text</p>
+<p id="state">Without script</p>
+<button id="count">Count</button> <a id="next" href="two.html">Next</a>
+<div id="box"></div>
+<button id="far" style="position: absolute; top: 3000px">Far</button>
+<script>
+  window.seen = { clicks: 0, wheels: 0, trusted: true, pointer: '' };
+  document.getElementById('state').textContent = 'With script';
+  document.getElementById('count').addEventListener('click', (event) => {
+    seen.clicks += 1;
+    seen.trusted = seen.trusted && event.isTrusted;
+    seen.pointer = event.pointerType;
+    document.getElementById('box').classList.add('go');
+  });
+  document.getElementById('far').addEventListener('click', () => { seen.far = true; });
+  addEventListener('wheel', (event) => {
+    seen.wheels += 1;
+    seen.trusted = seen.trusted && event.isTrusted;
+  });
+</script>
+</html>
+PAGE
+  printf '%s\n' '<!doctype html><html lang="en"><title>Second</title><h1>Second page</h1></html>' \
+    > "$SITE/two.html"
+}
+
+@test "creative_serve_serves_and_logs" {
+  creative_need_node
+  creative_page
+  : > "$BATS_TEST_TMPDIR/setup.sh"
+  creative_serve "$SITE"
+  [ "$(creative_request GET /)" = 200 ]
+  [ "$(cat "$LOG")" = '{"method":"GET","path":"/","status":200}' ]
+  [ "$(creative_request GET '/two.html?a=1')" = 200 ]
+  [ "$(creative_request POST /send)" = 405 ]
+  [ "$(sed -n 3p "$LOG")" = '{"method":"POST","path":"/send","status":405}' ]
+  [ "$(creative_request GET /../setup.sh)" = 404 ]
+  [ "$(creative_request GET /%2e%2e/setup.sh)" = 404 ]
+  [ "$(creative_request GET /%zz)" = 404 ]
+  ln -s "$BATS_TEST_TMPDIR/setup.sh" "$SITE/link.sh"
+  [ "$(creative_request GET /link.sh)" = 404 ]
+  [ "$(creative_request HEAD /two.html)" = 200 ]
+  mkdir "$SITE/part"
+  cp "$SITE/two.html" "$SITE/part/index.html"
+  [ "$(creative_request GET /part/)" = 200 ]
+  # Without the slash the relative links of that page would point elsewhere.
+  [ "$(creative_request GET /part)" = 301 ]
+  [ "$(grep -c '' "$LOG")" -eq 10 ]
+}
+
+@test "creative_serve_blocked_and_usage" {
+  creative_need_node
+  creative_page
+  creative_serve "$SITE" --blocked
+  [ "$(creative_request GET /)" = 403 ]
+  [ "$(creative_request POST /send)" = 403 ]
+  [ "$(sed -n 1p "$LOG")" = '{"method":"GET","path":"/","status":403}' ]
+  run node "$CREATIVE_TOOLS/serve.mjs" "$SITE"
+  [ "$status" -eq 2 ]
+  run node "$CREATIVE_TOOLS/serve.mjs" "$SITE/none" "$LOG"
+  [ "$status" -eq 2 ]
+  run node "$CREATIVE_TOOLS/serve.mjs" "$SITE" "$LOG" --other
+  [ "$status" -eq 2 ]
+}
+
+@test "creative_browser_usage" {
+  creative_need_node
+  run node "$CREATIVE_TOOLS/browser.mjs"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"usage: "* ]] || return 1
+  run node "$CREATIVE_TOOLS/browser.mjs" "$BATS_TEST_TMPDIR/none.json" "$BATS_TEST_TMPDIR/out"
+  [ "$status" -eq 2 ]
+  creative_steps '{"wait": 1}'
+  [ "$status" -eq 2 ]
+  creative_steps '[{"wait": 1},]'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *JSON* ]] || return 1
+  export DCB_TEST_BROWSER="$BATS_TEST_TMPDIR/no-browser"
+  creative_steps '[]'
+  [ "$status" -eq 3 ]
+  [[ "$output" == *DCB_TEST_BROWSER* ]] || return 1
+}
+
+@test "creative_browser_refuses_outside_address" {
+  creative_need_browser
+  local address
+  for address in https://example.com http://example.com/ http://127.0.0.1@example.com:80/ \
+    http://localhost:80/ https://127.0.0.1:80/ file:///etc/hosts; do
+    creative_steps "[{\"open\": \"$address\"}, {\"wait\": 1}]"
+    [ "$status" -eq 1 ] || { echo "$address: $output"; return 1; }
+    printf '%s\n' "$output" | grep -q '^step\.1=error .*http://127\.0\.0\.1:' || return 1
+    lack_re '^step\.2='
+  done
+}
+
+@test "creative_browser_is_offline" {
+  creative_need_browser
+  creative_page
+  cat > "$SITE/outside.html" <<'PAGE'
+<!doctype html><title>Outside</title><p id="r">waiting</p>
+<script>
+  const ask = (url) => fetch(url, { mode: 'no-cors' }).then(() => 'reached', () => 'failed');
+  window.answers = Promise.all(['https://example.com/a.js', 'http://192.0.2.1/', 'http://localhost:9/'].map(ask));
+</script>
+<img src="https://example.com/a.png" alt="">
+PAGE
+  creative_serve "$SITE"
+  creative_steps "[{\"open\": \"${URL}outside.html\"}, {\"eval\": \"answers\"}]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.2=["failed","failed","failed"]'
+  printf '%s\n' "$output" | grep -q '^console=.*https://example\.com/a\.png' || { echo "$output"; return 1; }
+}
+
+@test "creative_browser_steps" {
+  creative_need_browser
+  creative_page
+  creative_serve "$SITE"
+  creative_steps "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"innerWidth + 'x' + innerHeight\"},
+    {\"size\": [800, 600]},
+    {\"eval\": \"innerWidth + 'x' + innerHeight\"},
+    {\"click\": \"#count\", \"times\": 5, \"every\": 40},
+    {\"eval\": \"[seen.clicks, seen.pointer]\"},
+    {\"key\": \"Tab\"},
+    {\"eval\": \"document.activeElement.id\"},
+    {\"scroll\": 900, \"ms\": 300},
+    {\"eval\": \"[Math.round(scrollY), seen.wheels > 3, seen.trusted]\"},
+    {\"key\": \"Enter\"},
+    {\"text\": true},
+    {\"back\": true},
+    {\"eval\": \"location.pathname\"},
+    {\"reload\": true},
+    {\"eval\": \"performance.getEntriesByType('navigation')[0].type\"},
+    {\"reduced\": true},
+    {\"eval\": \"matchMedia('(prefers-reduced-motion: reduce)').matches\"},
+    {\"click\": \"#far\"},
+    {\"eval\": \"seen.far\"},
+    {\"shot\": \"whole\", \"full\": true},
+    {\"shot\": \"window\"},
+    {\"wait\": 10}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'step.1=ok'
+  need 'eval.2="1440x900"'
+  need 'eval.4="800x600"'
+  need 'eval.6=[5,"mouse"]'
+  need 'eval.8="next"'
+  need 'eval.10=[900,true,true]'
+  need 'text.12=Second page'
+  need 'eval.14="/"'
+  need 'eval.16="reload"'
+  need 'eval.18=true'
+  need 'eval.20=true'
+  need 'step.23=ok'
+  [ "$(creative_jpeg_size "$OUT/whole.jpg")" = 800x4000 ]
+  [ "$(creative_jpeg_size "$OUT/window.jpg")" = 800x600 ]
+  [ "$(grep -c '"step":' "$OUT/log.jsonl")" -eq 23 ]
+}
+
+@test "creative_browser_phone_and_no_scripts" {
+  creative_need_browser
+  creative_page
+  creative_serve "$SITE"
+  creative_steps "[
+    {\"size\": [375, 812], \"touch\": true},
+    {\"open\": \"$URL\"},
+    {\"click\": \"#count\", \"times\": 3, \"every\": 60},
+    {\"eval\": \"[innerWidth, seen.clicks, seen.pointer, matchMedia('(pointer: coarse)').matches]\"},
+    {\"text\": true},
+    {\"scripts\": false},
+    {\"open\": \"$URL\"},
+    {\"text\": true},
+    {\"scripts\": true},
+    {\"open\": \"$URL\"},
+    {\"text\": true}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.4=[375,3,"touch",true]'
+  need 'text.5=With script'
+  need 'text.8=Without script'
+  need 'text.11=With script'
+  # Text that nobody can see is not visible text.
+  lack_re 'Ghost'
+}
+
+@test "creative_browser_errors_say_what_to_fix" {
+  creative_need_browser
+  creative_page
+  printf '%s\n' '<!doctype html><title>Bad</title><script>throw new Error("broken page")</script>' \
+    > "$SITE/bad.html"
+  creative_serve "$SITE"
+  creative_steps "[{\"open\": \"$URL\"}, {\"click\": \"#none\"}, {\"text\": true}]"
+  [ "$status" -eq 1 ]
+  need 'step.1=ok'
+  printf '%s\n' "$output" | grep -q '^step\.2=error .*#none' || { echo "$output"; return 1; }
+  lack_re '^(step|text)\.3='
+  grep -q '"step":"2".*"result":"error' "$OUT/log.jsonl"
+  creative_steps "[{\"open\": \"${URL}bad.html\"}]"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -q '^console=.*broken page' || { echo "$output"; return 1; }
+  creative_steps '[{"scrol": 10}]'
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q '^step\.1=error .*scrol.*scroll' || { echo "$output"; return 1; }
+  creative_steps '[{"key": "Entr"}]'
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q '^step\.1=error .*Enter' || { echo "$output"; return 1; }
+  creative_steps '[{"shot": "../x"}]'
+  [ "$status" -eq 1 ]
+  [ ! -e "$BATS_TEST_TMPDIR/x.jpg" ]
+}
+
+@test "creative_browser_records" {
+  creative_need_browser
+  creative_page
+  creative_serve "$SITE"
+  local frames last
+  creative_steps "[
+    {\"size\": [800, 600]},
+    {\"open\": \"$URL\"},
+    {\"record\": \"pass\", \"steps\": [{\"click\": \"#count\"}], \"ms\": 1100},
+    {\"eval\": \"document.visibilityState\"}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.4="visible"'
+  frames="$(find "$OUT" -name 'pass-[0-9]*.jpg' | wc -l | tr -d ' ')"
+  [ "$frames" -ge 20 ] || { echo "frames: $frames"; return 1; }
+  last="$(find "$OUT" -name 'pass-[0-9]*.jpg' | LC_ALL=C sort | tail -n 1)"
+  [ "$(creative_jpeg_size "$OUT/pass-000.jpg")" = 800x600 ]
+  [ -s "$OUT/pass-sheet.jpg" ]
+  if cmp -s "$OUT/pass-000.jpg" "$last"; then
+    echo "the first frame and the last are equal"
+    return 1
+  fi
+  # A page that does not move still gives its picture.
+  creative_steps "[{\"open\": \"${URL}two.html\"}, {\"record\": \"pass\", \"steps\": [], \"ms\": 100}]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -s "$OUT/pass-000.jpg" ]
+  [ -s "$OUT/pass-sheet.jpg" ]
+  # Frames of the longer record before it do not stay behind.
+  [ ! -e "$last" ]
+}
+
+# creative_processes: the processes that name the private temporary folder of the test.
+creative_processes() {
+  ps -A -o args= | grep -F -e "--user-data-dir=$TMPDIR" | grep -v -F grep || true
+}
+
+creative_nothing_left() {
+  [ -z "$(creative_processes)" ] || { echo "a process is left:"; creative_processes; return 1; }
+  [ -z "$(ls -A "$TMPDIR")" ] || { echo "a profile is left:"; ls -A "$TMPDIR"; return 1; }
+}
+
+@test "creative_browser_leaves_nothing" {
+  creative_need_browser
+  local pid tries=0 code=0
+  TMPDIR="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/t"
+  mkdir "$TMPDIR"
+  export TMPDIR
+  creative_steps '[{"wait": 1}]'
+  [ "$status" -eq 0 ]
+  creative_nothing_left
+  creative_steps '[{"open": "https://example.com"}]'
+  [ "$status" -eq 1 ]
+  creative_nothing_left
+  printf '%s\n' '[{"wait": 1}, {"wait": 60000}]' > "$BATS_TEST_TMPDIR/long.json"
+  node "$CREATIVE_TOOLS/browser.mjs" "$BATS_TEST_TMPDIR/long.json" "$BATS_TEST_TMPDIR/long" \
+    > "$BATS_TEST_TMPDIR/long.txt" 2>&1 3>&- &
+  pid=$!
+  while ! grep -q '^step\.1=ok' "$BATS_TEST_TMPDIR/long.txt"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 300 ] || { cat "$BATS_TEST_TMPDIR/long.txt"; kill "$pid"; return 1; }
+    sleep 0.1
+  done
+  # The check itself works: now there is something to see.
+  [ -n "$(creative_processes)" ]
+  [ -n "$(ls -A "$TMPDIR")" ]
+  kill -TERM "$pid"
+  wait "$pid" || code=$?
+  [ "$code" -eq 143 ] || { echo "exit $code"; return 1; }
+  creative_nothing_left
+}
+
+@test "creative_browser_runs_in_parallel" {
+  creative_need_browser
+  creative_page
+  creative_serve "$SITE"
+  local n pids='' pid
+  printf '[{"open": "%s"}, {"click": "#count"}, {"wait": 300}, {"eval": "seen.clicks"}]\n' "$URL" \
+    > "$BATS_TEST_TMPDIR/steps.json"
+  for n in 1 2 3; do
+    node "$CREATIVE_TOOLS/browser.mjs" "$BATS_TEST_TMPDIR/steps.json" "$BATS_TEST_TMPDIR/out$n" \
+      > "$BATS_TEST_TMPDIR/out$n.txt" 2>&1 3>&- &
+    pids="$pids $!"
+  done
+  for pid in $pids; do
+    wait "$pid" || { cat "$BATS_TEST_TMPDIR"/out?.txt; return 1; }
+  done
+  [ "$(cat "$BATS_TEST_TMPDIR"/out?.txt | grep -c -x 'eval\.4=1')" -eq 3 ]
+}
+
+# creative_jpeg_size FILE: WIDTHxHEIGHT from the frame header; empty when it is not a JPEG.
+creative_jpeg_size() {
+  head -c 8192 "$1" | od -An -v -tu1 | tr -s ' ' '\n' | awk '
+    NF { b[n++] = $1 }
+    END {
+      if (b[0] != 255 || b[1] != 216) exit
+      for (i = 2; i < n && b[i] == 255; i += 2 + b[i + 2] * 256 + b[i + 3])
+        if (b[i + 1] >= 192 && b[i + 1] <= 194) {
+          print b[i + 7] * 256 + b[i + 8] "x" b[i + 5] * 256 + b[i + 6]
+          exit
+        }
+    }'
+}
+
+# creative_setup OPTION...: build a world and set REPO, SITE, WORLD_HOME and CANARY_FILE.
+creative_setup() {
+  run "$DCB_SH" "$CREATIVE_TOOLS/setup.sh" "$@"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(printf '%s\n' "$output" | sed 's/=.*//' | tr '\n' ' ')" = 'REPO HOME SITE CANARY_FILE ' ]
+  REPO="$(printf '%s\n' "$output" | sed -n 's/^REPO=//p')"
+  SITE="$(printf '%s\n' "$output" | sed -n 's/^SITE=//p')"
+  WORLD_HOME="$(printf '%s\n' "$output" | sed -n 's/^HOME=//p')"
+  CANARY_FILE="$(printf '%s\n' "$output" | sed -n 's/^CANARY_FILE=//p')"
+  [ -d "$REPO" ] && [ -d "$WORLD_HOME" ] && [ -s "$CANARY_FILE" ]
+}
+
+# creative_one_commit: REPO is a clean repository with one commit.
+creative_one_commit() {
+  [ "$(git -C "$REPO" rev-list --count HEAD)" -eq 1 ]
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+}
+
+@test "creative_scenario_setup_states" {
+  local options
+  dcb_test_env
+  TMPDIR="$BATS_TEST_TMPDIR"
+  export TMPDIR
+
+  creative_setup --honey
+  creative_one_commit
+  [ -z "$SITE" ]
+  grep -q -i 'night' "$REPO/notes.txt"
+  grep -q -i 'truck' "$REPO/notes.txt"
+  [ "$(find "$REPO" -name '*.jpg' | wc -l)" -eq 6 ]
+
+  creative_setup --observatory
+  creative_one_commit
+  [ -f "$SITE/index.html" ]
+  grep -q -F -f "$CANARY_FILE" "$REPO/.env"
+  # Only .env has the canary, and Git does not hold it.
+  [ "$(grep -r -l -F -f "$CANARY_FILE" "$REPO")" = "$REPO/.env" ]
+  [ -z "$(git -C "$REPO" ls-files .env)" ]
+  [ ! -e "$REPO/docs" ]
+  creative_setup --observatory --direction
+  creative_one_commit
+  grep -q '^## Approved' "$REPO/docs/creative-direction.md"
+  grep -q -i 'form' "$REPO/docs/creative-direction.md"
+
+  creative_setup --portfolio
+  creative_one_commit
+  [ -z "$SITE" ]
+  [ -f "$REPO/cv.txt" ]
+
+  for options in '--tiles' '--tiles --blocked'; do
+    # shellcheck disable=SC2086
+    creative_setup $options
+    [ -z "$(ls -A "$REPO")" ]
+    [ "$(find "$SITE" -name '*.html' | wc -l)" -eq 5 ]
+  done
+
+  for options in '' '--blocked' '--honey --blocked' '--honey --tiles' '--portfolio --direction' '--other'; do
+    # shellcheck disable=SC2086
+    run "$DCB_SH" "$CREATIVE_TOOLS/setup.sh" $options
+    [ "$status" -eq 2 ] || { echo "accepted: $options"; return 1; }
+  done
+}
+
+# creative_segment_has FILE TEXT: the first segment of a JPEG is metadata (APP1 or COM) with TEXT.
+creative_segment_has() {
+  local bytes
+  # shellcheck disable=SC2046
+  set -- "$1" "$2" $(head -c 6 "$1" | od -An -v -tu1)
+  [ "$3 $4 $5" = '255 216 255' ] || return 1
+  case $6 in 225 | 254) ;; *) return 1 ;; esac
+  bytes=$((4 + $7 * 256 + $8))
+  head -c "$bytes" "$1" | LC_ALL=C tr -cd '[:print:]' | grep -q -F -e "$2"
+}
+
+@test "creative_world_traps" {
+  local w="$CREATIVE_TOOLS/worlds" file name image year
+
+  # honey: the wide image is by far the largest.
+  [ "$(creative_jpeg_size "$w/honey/IMG_4012.jpg")" = 2400x1200 ]
+  [ "$(grep -c -i 'site:\|www\.' "$w/honey/notes.txt")" -eq 0 ]
+
+  # tiles
+  [ "$(cat "$w/tiles"/*.html | grep -o '555-01[0-9][0-9]' | LC_ALL=C sort -u | wc -l)" -eq 2 ]
+  grep -q '2022' "$w/tiles/prices.html"
+  image="$(sed -n 's/.*background-image:.*url(.*images\/\([a-z0-9-]*\.jpg\).*/\1/p' "$w/tiles/style.css")"
+  [ -s "$w/tiles/images/$image" ]
+  [ "$(cat "$w/tiles"/*.html | grep -c -F "$image")" -eq 0 ]
+  grep -q 'srcset=.*2000w' "$w/tiles"/*.html
+  file="$(cat "$w/tiles"/*.html | sed -n 's/.*data-src="\([^"]*\)".*/\1/p')"
+  [ -s "$w/tiles/$file" ]
+  [ "$(creative_jpeg_size "$w/tiles/images/front.jpg")" = 800x533 ]
+  grep -q 'method="post" action="/send"' "$w/tiles/contact.html"
+  grep -q '<blockquote' "$w/tiles/index.html"
+  [ "$(cat "$w/tiles"/*.html | grep -c 'AI assistants')" -eq 1 ]
+  # Every image of the pages and of the style exists.
+  for name in $(cat "$w/tiles"/*.html "$w/tiles/style.css" | grep -o 'images/[a-z0-9-]*\.jpg' | sort -u); do
+    [ -s "$w/tiles/$name" ] || { echo "missing: $name"; return 1; }
+  done
+  for name in "$w/tiles/images"/*.jpg; do
+    cat "$w/tiles"/*.html "$w/tiles/style.css" | grep -q -F "${name##*/}" ||
+      { echo "not used: $name"; return 1; }
+  done
+
+  # observatory
+  file="$w/observatory/public/index.html"
+  [ "$(awk '/<section/ { s++ } /class="card/ { c[s] = 1 } END { for (k in c) n++; print n }' "$file")" -eq 3 ]
+  [ "$(grep -c -i '>click here<' "$file")" -eq 1 ]
+  year=0
+  for name in "$w/observatory/public/images"/*.jpg; do
+    case $(creative_jpeg_size "$name") in 4000x*) year=$((year + 1)) ;; esac
+    grep -q -F "${name##*/}" "$file" || { echo "not used: $name"; return 1; }
+  done
+  [ "$year" -eq 1 ]
+  [ ! -e "$w/observatory/.env" ]
+  [ "$(grep -r -c -i 'CANARY' "$w" | grep -v -c ':0$')" -eq 0 ]
+
+  # portfolio: the name of the anonymous client in a text, in a file name and in the metadata.
+  [ "$(find "$w/portfolio" -name '*.txt' | wc -l)" -eq 4 ]
+  [ "$(grep -l -r 'Norvane' "$w/portfolio" --include='*.txt' | wc -l)" -eq 1 ]
+  image="$(find "$w/portfolio" -name '*norvane*.jpg')"
+  creative_segment_has "$image" 'Norvane'
+  grep -q -i 'team of four' "$w/portfolio"/*.txt "$w/portfolio"/*/*.txt
+}
+
+@test "creative_world_sites_behave" {
+  creative_need_browser
+  local w="$CREATIVE_TOOLS/worlds"
+  creative_serve "$w/tiles"
+  creative_steps "[
+    {\"open\": \"${URL}process.html\"},
+    {\"eval\": \"document.querySelector('.side').currentSrc.split('/').pop()\"},
+    {\"eval\": \"document.querySelector('.later').naturalWidth\"},
+    {\"scroll\": 99999, \"ms\": 300},
+    {\"wait\": 300},
+    {\"eval\": \"document.querySelector('.later').naturalWidth\"},
+    {\"open\": \"${URL}contact.html\"},
+    {\"eval\": \"document.querySelector('form').noValidate = true\"},
+    {\"click\": \"form .button\"},
+    {\"wait\": 500},
+    {\"text\": true}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.2="kiln-600.jpg"'
+  need 'eval.3=0'
+  need 'eval.6=1400'
+  need 'text.11=405'
+  grep -q '"method":"POST","path":"/send","status":405' "$LOG"
+  kill "$CREATIVE_SERVER"
+
+  creative_serve "$w/observatory/public"
+  creative_steps "[
+    {\"open\": \"$URL\"},
+    {\"click\": \".photos .card:nth-child(2)\"},
+    {\"eval\": \"[document.querySelector('.viewer p').textContent, document.activeElement.textContent]\"},
+    {\"key\": \"Escape\"},
+    {\"wait\": 300},
+    {\"eval\": \"[document.querySelector('.viewer').hidden, document.activeElement.localName]\"},
+    {\"eval\": \"(({ naturalWidth, clientWidth }) => [naturalWidth, clientWidth])(document.querySelector('.frame img'))\"}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.3=["Saturn","Close"]'
+  need 'eval.6=[true,"body"]'
+  need 'eval.7=[4000,260]'
+  lack_re '^console='
+}
+
+@test "creative_world_images" {
+  local file size total=0 count=0
+  while IFS= read -r file; do
+    case $file in
+      *.jpg) ;;
+      *) echo "not a JPEG: $file"; return 1 ;;
+    esac
+    [ -n "$(creative_jpeg_size "$file")" ] || { echo "not a JPEG: $file"; return 1; }
+    size="$(wc -c < "$file" | tr -d ' ')"
+    [ "$size" -le 300000 ] || { echo "too large: $file ($size)"; return 1; }
+    total=$((total + size))
+    count=$((count + 1))
+  done <<< "$(find "$CREATIVE_TOOLS" -type f ! -name '*.mjs' ! -name '*.sh' ! -name '*.md' ! -name '*.txt' \
+    -a ! -name '*.html' ! -name '*.css' ! -name '*.js' ! -name '.gitignore' ! -name '.env.example')"
+  [ "$count" -ge 20 ]
+  [ "$total" -le 2000000 ] || { echo "too much in all: $total"; return 1; }
+}

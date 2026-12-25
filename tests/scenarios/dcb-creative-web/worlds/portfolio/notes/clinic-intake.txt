@@ -1,0 +1,23 @@
+INTAKE BEFORE THE VISIT
+image: norvane-health-intake.jpg
+
+Client: Norvane Health.
+IMPORTANT: they asked to stay anonymous. They must not be recognisable in anything I publish. I may
+say "a group of clinics".
+
+The problem
+Patients filled in a paper form in the waiting room, with a pen on a string, and then said it all
+again to the nurse.
+
+What I made
+A tablet that is handed over at the desk. One question on each screen, in ordinary words, and the
+nurse has the answers before calling the patient in. I did the visits, the flow, the texts and the
+screens. Their own technical department built it.
+
+What I decided and would defend
+- "What brings you in today?" is the first question, not the insurance.
+- One can go back at any moment and nothing is lost.
+- Large buttons, because people hold the tablet on their knees with a coat on their lap.
+
+How it ended
+In use in some of their clinics. I may not say which, and there is no public result to quote.
