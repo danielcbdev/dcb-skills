@@ -33,6 +33,7 @@ All of it said by the user.
 
 - The internet of the second branch works all day (assumed). If it fails every week, that branch has to lend without the list, and decision 1 changes. Stage 1 measures it.
 - The town allows the loans to be kept at a hosting company (assumed). If it does not, decision 3 changes. The town office knows, and stage 2 waits for its answer.
+- A renewal that is lost with the database does no harm (assumed). If it does, decision 5 changes. The desk staff knows, and stage 5 waits for its answer.
 
 ## 3. The system today
 
@@ -92,7 +93,7 @@ All of it said by the user.
 ## 6. When something fails
 
 - The hosting company stops, and with it the database and the page: both branches write the loans on paper and type them later, and readers cannot renew. The user accepts it.
-- The database loses its data: the backup of the day before comes back, and the desk types the loans made after it again (decision 5). Renewals made on the page after it are lost, and the reader sees the old date. The user accepts it.
+- The database loses its data: the backup of the day before comes back, and the desk types the loans made after it again (decision 5): the user accepts that. Renewals made on the page after it are lost, and the reader sees the old date: that this does no harm is assumed (part 2).
 - One branch loses the internet: that branch writes on paper, and the other goes on. The user accepts it.
 - Ten times the use: 90 loans in an hour × 2 branches (both said by the user) × 10 = 1,800 in an hour, one every 2 seconds. Estimate: nobody notices.
 - Personal data: the database says who borrowed what. The desk staff sees all of it, and a reader only their own loans (decision 7). Decision 4 says when a name is removed.
@@ -117,7 +118,7 @@ All of it said by the user.
    - Way back: a setting that goes back to the file, for the first branch only. The loans of that day are typed again.
 5. The renewal page, with a code for each reader.
    - Check: a renewal on a phone shows the new date at both desks, and the page shows no loan of another reader.
-   - Depends on: stage 4.
+   - Depends on: stage 4, and the answer of the desk staff.
    - Way back: take the page away. The desk renews, as today.
 6. The file is no longer kept, and the desk program removes the names: every morning those older than decision 4 allows, and at once when a reader asks the desk. **Point of no return:** only the database has every loan, and a removed name does not come back.
    - Before it: a month in which nobody had to go back to the file, a backup that was restored once as a test, and a search for other programs that read the file.

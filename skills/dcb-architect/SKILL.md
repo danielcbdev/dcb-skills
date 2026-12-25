@@ -100,7 +100,7 @@ List the choices that this design needs under the `open` mark, and say how many 
 
 - **New:** what the first version has (what each kind of user can do in it, and what waits), what to build and what to use ready-made, the main data, the technologies, where it runs.
 - **Change:** how each need is met, where the data goes and how it gets there. When it gives people something new to use, also what the first version has, near the start. A change that only moves or repairs what exists does not get that one.
-- **New and change, not capacity:** what protects the data that the design keeps or moves, unless the request, the code or a decision already answers it; each other protection against a failure that costs something; how personal data is deleted. The message before the choice about protecting the data asks, when nobody said it, what a lost day of data, or an hour without the system, would cost.
+- **New and change, not capacity:** what protects the data that the design keeps or moves, unless the request, the code or a decision already answers it; each other protection against a failure that costs something; how personal data is deleted. The message before the choice about protecting the data asks, when nobody said it, what a lost day of data, and an hour without the system, would cost.
 
 One choice per message, with two or three real options, in the shape below. It is normal text, never a code block or a quote: the `>` only marks the examples in this file.
 
@@ -142,7 +142,7 @@ Draw, and scan again: `status=draft` and `open=0`. Then send at most twelve shor
 
 ### 8. The approval
 
-Only the user approves, in the chat. "Good, now build it" is an approval when no choice is open, and you open no new one at that moment. While one is still open, say how many are, and that the design comes first, and show the next one. After an approval, in this order:
+Only the user approves, in the chat. "Good, now build it" is an approval when no choice is open. At an approval, you open no new choice. While one is still open, say how many are, and that the design comes first, and show the next one. After an approval, in this order:
 
 1. Write it in the document as `references/document.md` says, and change nothing else there.
 2. Say that it is approved, and that the file is not committed: the next checkpoint, `dcb-handoff` or the user carries it.
