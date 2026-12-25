@@ -348,7 +348,7 @@ Decided by the author, for the maintainer to check:
 
 ## 10. Documentation, order and release
 
-- Implementation starts after `dcb-architect` is merged into `develop`. That plan keeps the job of restoring the Windows CI, so this skill does not depend on it.
+- Implementation runs in its own worktree, beside `dcb-architect`, and does not wait for it (maintainer, 2026-12-25). That plan keeps the job of restoring the Windows CI, so this skill does not depend on it.
 - The rows of this skill in the [specs index](README.md), the [roadmap](../plans/00-roadmap.md) and [planned-skills.md](../plans/planned-skills.md) are added with its plan. The `dcb-architect` branch is changing some of those files now.
 - The README gets a section with the five modes, the address, one example of each and how to call it in each agent. The CHANGELOG gets an entry.
 - The version it ships in is decided by the maintainer at release.

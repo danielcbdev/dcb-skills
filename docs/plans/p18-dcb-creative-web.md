@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/dcb-creative-web.md` (all sections).
 
-**Branch:** `feat/dcb-creative-web` from `develop`, merged into `develop` with `--no-ff`. The maintainer approved the spec on 2026-12-25. **Task 1 starts only after `dcb-architect` (P17) is merged into `develop`.**
+**Branch:** `feat/dcb-creative-web` from `develop`, merged into `develop` with `--no-ff`. The maintainer approved the spec on 2026-12-25. The maintainer decided on 2026-12-25 that it does not wait for `dcb-architect` (P17), which another agent is building in the main checkout: the two share only documents, one line of `install.bats` and `ci.yml`. Whoever merges second resolves them.
 
 ## Global Constraints
 
@@ -99,7 +99,7 @@ Paths below are in `tests/scenarios/dcb-creative-web/`. Checked on 2026-12-25 in
 
 **Files:** Modify `tests/unit/skill.bats`, `tests/unit/install.bats`; Create `skills/dcb-creative-web/{SKILL.md,VERSION}`
 
-- [ ] **Step 1:** Confirm that P17 is in `develop` (`git log --oneline develop | grep architect` shows its merge), then merge `develop` into this branch. In `docs/plans/00-roadmap.md`, `docs/plans/planned-skills.md` and `docs/specs/README.md` keep the rows of both skills, in the order of the plans.
+- [ ] **Step 1:** `git log --oneline -1 develop` is the base of this branch, or merge `develop` into it. The other checkout and the branch `feat/dcb-architect` are never touched.
 - [ ] **Step 2: Failing tests** in `skill.bats`. Move the body of `skill_scripts_referenced_exist` to `skill_scripts_ok DIR`, unchanged, and add `skill_scripts_rule`, which builds folders in `$BATS_TEST_TMPDIR`:
 
   | Folder | `skill_scripts_ok` |
@@ -219,13 +219,14 @@ Global checks, in every rubric:
 
 **Files:** Modify `README.md`, `SECURITY.md`, `CHANGELOG.md`, `docs/specs/07-security.md`, `docs/specs/08-quality-and-testing.md`, `docs/specs/dcb-creative-web.md`, `docs/plans/00-roadmap.md`, `docs/plans/planned-skills.md`
 
-- [ ] **Step 1:** README: a section with the five modes, one example of each, the redesign from an address, how to call it in each agent, what it never does without a yes, and `docs/creative-direction.md`. CHANGELOG: one `[Unreleased]` entry.
-- [ ] **Step 2:** Spec 07. Invariant 5: this skill commits only when asked. Invariant 7: it ships no program, and the agent uses its own browser to read the address that the user gave and to look at the result. Spec 08: the test tools of this suite and what they need.
-- [ ] **Step 3:** Correct the spec of the skill where the implementation settled something else. Mark it as implemented in the roadmap and in `planned-skills.md`. Commit `docs(creative-web): document dcb-creative-web`.
+- [ ] **Step 1:** Merge `develop` into this branch. If P17 is there, keep the rows and entries of both skills, in the order of the plans.
+- [ ] **Step 2:** README: a section with the five modes, one example of each, the redesign from an address, how to call it in each agent, what it never does without a yes, and `docs/creative-direction.md`. CHANGELOG: one `[Unreleased]` entry.
+- [ ] **Step 3:** Spec 07. Invariant 5: this skill commits only when asked. Invariant 7: it ships no program, and the agent uses its own browser to read the address that the user gave and to look at the result. Spec 08: the test tools of this suite and what they need.
+- [ ] **Step 4:** Correct the spec of the skill where the implementation settled something else. Mark it as implemented in the roadmap and in `planned-skills.md`. Commit `docs(creative-web): document dcb-creative-web`.
 
 ### Task 8: Verification and merge
 
 - [ ] **Step 1:** Full suite and lint locally with `sh` and `dash`; CI green on every active job.
 - [ ] **Step 2:** Review of the whole branch, then the security review against T1–T17 (spec 07) and spec §8, recorded in the merge message. Search the branch, its messages included, for names of real sites, clients and people.
 - [ ] **Step 3:** Install the skill from the branch with `install.sh` in an isolated home and start it once in Claude Code and once in Codex with "audit" on the observatory. Cursor is checked by the maintainer or said to be unchecked.
-- [ ] **Step 4:** Merge into `develop` with `--no-ff`, push, CI green on `develop`.
+- [ ] **Step 4:** Merge `develop` into the branch again if it moved, and repeat Step 1. Merge into `develop` with `--no-ff`, push, CI green on `develop`.

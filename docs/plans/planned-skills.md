@@ -32,7 +32,7 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 ## Creative web skill: `dcb-creative-web`
 
-Specified, not implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It starts after the system design skill, which keeps the job of restoring the Windows CI.
+Specified, not implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It does not wait for the system design skill, which keeps the job of restoring the Windows CI.
 
 See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).
 
