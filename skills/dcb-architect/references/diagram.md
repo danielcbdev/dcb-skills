@@ -2,36 +2,36 @@
 
 You write a description, and `draw.sh` makes the drawings from it: the Mermaid text in the document and, when the user asks, a PDF. Never write or correct Mermaid by hand.
 
-The description stands in the document, between the line `<!-- dcb-architect:map` and the line `-->`. Its fixed words are English, and its names and sentences are in the language of the document. Draw only what the code shows or the user accepted. No volumes or prices, because there is no room for their origin. No secret values, internal addresses, account identifiers or personal data.
+The description stands in the document, between the line `<!-- dcb-architect:map` and the line `-->`. Its fixed words are English, and its names and sentences are in the language of the document. Draw only what the code shows or the user accepted. No volumes, times or prices, because there is no room for their origin. No secret values, internal addresses, account identifiers or personal data.
 
 ## Without marks: a new design, or a system as it is
 
 ```
 title | Riverside Library
 
-overview | Lending and renewing
-box | staff | person | 1 | 1 | Desk staff | lends and takes back
-box | app | part | 2 | 1 | Library program | the rules of a loan
-box | db | data | 3 | 1 | Loans database | books, readers, loans
-box | page | part | 2 | 2 | Renewal page | opens on any phone
+overview | How the library lends today
+box | staff | person | 1 | 1 | Desk staff
+box | desk | part | 2 | 1 | Desk program | one computer
+box | file | data | 3 | 1 | Loans file | on the desk computer
+box | copy | outside | 4 | 1 | Nightly copy
 box | reader | person | 1 | 2 | Reader
-box | cards | outside | 3 | 2 | Town card service | knows who has a card
-arrow | staff | app | lends a book
-arrow | app | db | keeps the loan
-arrow | reader | page | renews a loan
-arrow | page | app | asks for more days
-arrow | page | cards | checks the card | unsure | The town did not confirm yet that other programs may ask it.
-note | Only the library program changes a loan.
+box | list | part | 3 | 2 | Overdue list | printed every morning
+arrow | staff | desk | lends a book
+arrow | reader | staff | calls to renew
+arrow | desk | file | writes the loan
+arrow | list | file | reads the loans
+arrow | file | copy | copied at night | unsure | docs/manual.md says so, but the code has no such copy.
+note | No other computer can open the loans file.
 
 feature | A reader renews a book
 box | reader | person | 1 | 1 | Reader
-box | page | part | 2 | 1 | Renewal page
-box | app | part | 3 | 1 | Library program
-box | db | data | 4 | 1 | Loans database
-step | reader | page | The reader opens the page and picks a book.
-step | page | app | The page asks for more days.
-step | app | app | The program looks whether another reader waits for that book.
-step | app | db | Nobody waits: it writes the new date.
+box | staff | person | 2 | 1 | Desk staff
+box | desk | part | 3 | 1 | Desk program
+box | file | data | 4 | 1 | Loans file
+step | reader | staff | The reader calls the desk and names the book.
+step | staff | desk | The staff looks for the loan.
+step | desk | desk | The program looks whether another reader waits for that book.
+step | desk | file | Nobody waits: it writes the new date.
 ```
 
 ## With marks: a change to a system that exists
@@ -44,10 +44,11 @@ title | Riverside Library
 overview | One list of loans
 words | Today | After the change | new | changed | removed
 mark-box | desk | changed | one computer
+mark-box | list | changed
 mark-box | file | removed
 mark-box | db | new
 mark-box | page | new
-mark-box | reader | new
+mark-arrow | reader | staff | removed
 mark-arrow | desk | file | removed
 mark-arrow | list | file | removed
 mark-arrow | desk | db | new
@@ -58,23 +59,24 @@ box | staff | person | 1 | 1 | Desk staff
 box | desk | part | 2 | 1 | Desk program | one in each branch
 box | file | data | 3 | 1 | Loans file | on the desk computer
 box | db | data | 3 | 1 | Loans database | used by both branches
-box | list | part | 2 | 2 | Overdue list | printed every morning
-box | page | part | 4 | 1 | Renewal page
-box | reader | person | 5 | 1 | Reader | renews from home
+box | reader | person | 1 | 2 | Reader
+box | page | part | 2 | 2 | Renewal page
+box | list | part | 3 | 2 | Overdue list | printed every morning
 arrow | staff | desk | lends a book
+arrow | reader | staff | calls to renew
 arrow | desk | file | writes the loan
 arrow | list | file | reads the loans
 arrow | desk | db | writes the loan
 arrow | list | db | reads the loans
-arrow | page | db | changes the date
 arrow | reader | page | renews a loan
+arrow | page | db | changes the date
 note | Both branches see a loan as soon as it is written.
 
 feature | A reader renews a book
 box | reader | person | 1 | 1 | Reader
 box | page | part | 2 | 1 | Renewal page
 box | db | data | 3 | 1 | Loans database
-step | reader | page | The reader opens the page and picks a book.
+step | reader | page | The reader enters with the card number and the code, and picks a book.
 step | page | db | The page looks whether another reader waits for that book.
 step | page | db | Nobody waits: it writes the new date.
 step | page | reader | It shows the new date.
@@ -112,7 +114,7 @@ In characters. Chinese, Japanese, Korean and emoji count as two.
 
 | Text | Limit |
 |---|---|
-| title, page title | 60; with marks, the page title counts together with the title of today or after |
+| title, page title | 60; with marks, the page title, ` · ` and the title of today or after count together |
 | title of today, title of after | 20 each |
 | word for new, changed, removed | 10 each |
 | box name | 2 lines of 15, broken at spaces |
@@ -122,7 +124,7 @@ In characters. Chinese, Japanese, Korean and emoji count as two.
 | reason of an unsure arrow | 75 |
 | id | 20 of `a-z`, `0-9`, `-`; unique in its page |
 
-Each page: 9 boxes, 14 arrows, 10 sentences or steps (reasons count). *Today* and *after* are two pages, each with its own count.
+Each page has at most 9 boxes. An overview has at most 14 arrows and 10 sentences, the reasons of the unsure arrows included, and a feature at most 10 steps. *Today* and *after* are two pages, each with its own count.
 
 ## Placing the boxes
 

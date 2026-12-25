@@ -24,16 +24,19 @@ All of it said by the user.
 - In September a second branch opens, and both branches lend from the same list of loans.
 - Readers renew a loan from home, at any hour.
 - Today: 90 loans in the busiest hour. The second branch brings as many again.
-- The desk cannot close on a weekday.
+- The desk cannot close on a weekday, and needs the overdue list every morning.
 - One person looks after everything, and knows Python. At most 40 euros more in a month.
 
 ## 2. Assumptions
 
-- The internet of the second branch works all day (assumed). If it fails every week, that branch has to lend without the list, and decision 1 changes.
+- The internet of the second branch works all day (assumed). If it fails every week, that branch has to lend without the list, and decision 1 changes. Stage 1 measures it.
+- The town allows the loans to be kept at a hosting company (assumed). If it does not, decision 2 changes. The town office knows, and stage 2 waits for its answer.
 
 ## 3. The system today
 
-- The desk program writes every loan in a file on the computer of the desk (desk/store.py). No other computer can open that file: this is what stops the need.
+- It is in production, in one branch (said by the user).
+- The desk program writes every loan in a file on the desk computer (desk/store.py). No other computer can open that file: this is what stops the need.
+- To renew, a reader calls the desk (said by the user), and the staff changes the date (desk/loans.py).
 - The overdue list reads the same file every morning (desk/overdue.py).
 - docs/manual.md says that the file is copied every night. The code has no such copy.
 - Not seen: copies made by hand, and whether another program reads the file.
@@ -46,63 +49,77 @@ All of it said by the user.
 <!-- dcb-architect:diagram:start -->
 <!-- dcb-architect:diagram:end -->
 
-| Part | The need that it serves |
-|---|---|
-| Loans database: PostgreSQL, at a hosting company | both branches lend from the same list |
-| Renewal page: Python, in the same repository as the desk program | readers renew from home |
+| Part | Technology, and where it runs | The need that it serves |
+|---|---|---|
+| Loans database, new | PostgreSQL, at a hosting company | both branches lend from the same list |
+| Desk program, changed | Python, on the desk computer of each branch | both branches lend from the same list |
+| Overdue list, changed | Python, on the desk computer of the first branch | the overdue list every morning |
+| Renewal page, new | Python, at the same hosting company | readers renew from home |
 
 ## 5. Decisions
 
-1. The loans are kept in one PostgreSQL database that both branches use, at a hosting company that makes a backup every day.
-   - Discarded: the file as it is, with a call to the first branch for every loan; a database in each branch.
-   - Reason: both branches see the same loans. 90 loans in an hour (said by the user) × 2 branches = 180, which is little for one database.
-   - Hard to undo: yes, from stage 5 on.
-2. Readers renew on a web page, written in Python in the repository of the desk program.
-   - Discarded: calling the desk, as today; an app for the phone.
-   - Reason: a page opens on every phone, and one person, who knows Python, looks after everything (said by the user).
+1. The loans are kept in one database that both branches use.
+   - Discarded: the file as it is, with a call to the first branch for every loan; a database in each branch, copied to the other.
+   - Reason: both branches see the same loans.
+   - Hard to undo: yes, from stage 6 on.
+2. The database is PostgreSQL, at a hosting company that makes a backup every day.
+   - Discarded: PostgreSQL on a computer of the first branch.
+   - Reason: one person looks after everything (said by the user), and there the backups would be one more task.
    - Hard to undo: no.
-3. A returned loan keeps the name of its reader for 30 days, or less when the reader asks the desk to remove it.
+3. A returned loan keeps the name of its reader for 30 days, or less when the reader asks.
    - Discarded: keeping it forever, as today.
    - Reason: the library should not know for years what people read (said by the user).
    - Hard to undo: yes. A name that was removed does not come back.
+4. Readers renew on a web page in Python, at the same hosting company.
+   - Discarded: calling the desk, as today; an app for the phone.
+   - Reason: a page opens on every phone, and the person who looks after everything knows Python (said by the user).
+   - Hard to undo: no.
+5. A reader enters the page with the number of the card and a code from the desk.
+   - Discarded: the number alone, which anybody who finds the card can use.
+   - Reason: a reader sees only their own loans, and there is nothing more to pay.
+   - Hard to undo: no.
 
 ## 6. When something fails
 
-- The database stops: both branches write the loans on paper and type them later, and readers see "try again later". The user accepts it.
+- The hosting company stops, and with it the database and the page: both branches write the loans on paper and type them later, and readers cannot renew. The user accepts it.
 - The database loses its data: the backup of the day before comes back, and the loans made after it are lost. The user accepts it.
 - One branch loses the internet: that branch writes on paper, and the other goes on. The user accepts it.
-- Ten times the use: 10 × 90 loans in an hour (said by the user) × 2 branches = 1,800, one every 2 seconds. Estimate: nobody notices.
-- Personal data: the database says who borrowed what. The desk staff sees all of it, and a reader sees only their own loans. Decision 3 says when the name leaves a loan.
+- Ten times the use: 90 loans in an hour × 2 branches (both said by the user) × 10 = 1,800 in an hour, one every 2 seconds. Estimate: nobody notices.
+- Personal data: the database says who borrowed what. The desk staff sees all of it, and a reader only their own loans (decision 5). Decision 3 says when a name is removed.
 
 ## 7. Stages
 
-1. The database, filled every night from the file. Nobody uses it yet.
-   - Check: every morning, as many loans in the database as in the file.
+1. A small program in the second branch writes down every minute whether the internet works.
+   - Check: four weeks of notes. If it failed every week, decision 1 is open again.
    - Depends on: nothing.
+   - Way back: stop the program.
+2. The database, filled every night from the file. Nobody uses it yet.
+   - Check: every morning, as many loans in the database as in the file.
+   - Depends on: stage 1, and the answer of the town office.
    - Way back: stop the nightly copy.
-2. The desk program writes each loan in both places, and still reads the file.
+3. The desk program writes each loan in both places, and still reads the file.
    - Check: a comparison every night finds no difference for two weeks.
-   - Depends on: stage 1.
-   - Way back: a setting that writes only in the file.
-3. The desk program and the overdue list use the database. Every night, the file is written again from it. The second branch can open.
-   - Check: a loan made in one branch is seen at once in the other.
    - Depends on: stage 2.
-   - Way back: a setting that goes back to the file, for the first branch only. The loans of that day are typed again.
-4. The renewal page.
-   - Check: a renewal on a phone shows the new date at both desks.
+   - Way back: a setting that writes only in the file.
+4. The desk program and the overdue list use the database. Every night, the file is written again from it. The second branch can open.
+   - Check: a loan made in one branch is seen at once in the other.
    - Depends on: stage 3.
+   - Way back: a setting that goes back to the file, for the first branch only. The loans of that day are typed again.
+5. The renewal page, with a code for each reader.
+   - Check: a renewal on a phone shows the new date at both desks, and the page shows no loan of another reader.
+   - Depends on: stage 4.
    - Way back: take the page away. The desk renews, as today.
-5. The file is no longer kept. **Point of no return:** from here on, only the database has every loan.
-   - Before it: a month in which nobody had to go back to the file, and a backup of the database that was restored once as a test.
-   - Check: a day of work in both branches with the file moved away.
-   - Depends on: stages 3 and 4.
+6. The file is no longer kept, and names are removed as decision 3 says. **Point of no return:** only the database has every loan, and a removed name does not come back.
+   - Before it: a month in which nobody had to go back to the file, a backup that was restored once as a test, and a search for other programs that read the file.
+   - Check: a day of work in both branches without the file, and no name on a loan returned more than 30 days ago.
+   - Depends on: stages 4 and 5.
    - Way back: none.
 
-**What the change affects:** the data, because the loans move; the overdue list, which reads another place; the desk staff of both branches. No other company or program.
+**What the change affects:** the data, because the loans move; the overdue list, which reads another place; the desk staff of both branches; the readers, who no longer have to call.
 
 **How to know that it worked:** both branches lend on the day of the opening, and nobody calls the other branch about a loan.
 
-**When to give up and go back:** in stage 2, when nobody can explain a difference within a day. In stages 3 and 4, when a branch writes on paper twice in the same week.
+**When to give up and go back:** in stage 3, when nobody can explain a difference within a day. In stages 4 and 5, when a branch writes on paper twice in the same week.
 
 ## 8. Not in this version
 
@@ -110,7 +127,7 @@ All of it said by the user.
 - An app for the phone: when more than half of the renewals are still made by calling the desk.
 
 <!-- dcb-architect:open -->
-- [ ] Which hosting company keeps the database
+- [ ] Which hosting company keeps the database and the page
 ```
 
 ## The fixed lines
@@ -139,10 +156,11 @@ Leave out a part that the use does not have, and number the others in order. Whi
 | Stages | yes | with the way back | only when the limit is near |
 | Not in this version, and the sign that it is time | yes | yes | the signs to watch |
 
-- **The design.** The drawing, then each part with its technology, where it runs and the need that it serves. A part that serves no need leaves the design.
+- **Assumptions.** Each with what changes if it is wrong, and what settles it: the stage that measures it, or who to ask and which stage waits for the answer.
+- **The design.** The drawing, then each part that is new or changed, with its technology, where it runs and the need that it serves.
 - **When something fails.** One line for each place where data is kept, each outside service, and ten times the expected use: what happens, and what the person who uses the system sees. "The user accepts it" only when they did. Then the personal data: where it is kept, who can see it, how it is deleted.
 - **Stages.** Each is small enough for one unit of work, and says what it delivers, how to check it and what it depends on. No list of tasks.
-- **Stages of a change in production.** Each can go live alone and says its way back, or that it has none. Data moves in stages that keep the old and the new working together until the new one is verified. Mark the point of no return, with what must be true before it. After the stages: what the change affects, how to know that it worked, when to give up and go back. A system that is not in production needs none of this.
+- **Stages of a change in production.** Each can go live alone and says its way back, or that it has none. Data moves in stages that keep the old and the new working together until the new one is verified. What cannot be undone, a deletion included, stands in a stage that is marked as the point of no return, with what must be true before it. After the stages: what the change affects, how to know that it worked, when to give up and go back. A system that is not in production needs none of this.
 - **Not in this version.** Each line has a sign that somebody can see or measure.
 
 **New.** The first stage is a thin slice that works from end to end and goes through the riskiest part:
@@ -181,8 +199,7 @@ Each volume, time, limit or amount of money has its origin on its own line, **ev
 | nobody knows | `(assumed)`, and a line among the assumptions with what changes if it is wrong |
 | calculated | the inputs, each with its own origin, `=` and the result, rounded; `estimate` when it depends on an assumption or on what was not measured |
 
-- A price, limit or version that was not looked up says "confirm before buying", also when you give no number.
-- No volumes, times or prices in titles or in the drawing: there is no room for their origin.
+- No volumes, times or prices in titles: there is no room for their origin.
 - A value that the design itself sets, such as "30 days" or a sign to watch, needs no origin. It is part of a decision that the user accepted.
 
 ## Decisions
