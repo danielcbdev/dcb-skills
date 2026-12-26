@@ -187,7 +187,7 @@ One message, in the user's language, that fits on a screen:
 - what the business is, in one or two sentences;
 - the material: which images serve and for what, and what would help;
 - the idea, told as what the visitor sees, and what is the high point;
-- what to confirm: facts that disagree or look old, rights, and at most three questions;
+- what to confirm, in at most three questions in all: facts that disagree or look old, rights, and what would change the direction;
 - "Can I build it?"
 
 "Go straight", said at any moment, skips it, and the open points come with the delivery. "Surprise me" does not skip it: it gives freedom, and the user still sees the idea before a whole site is built on it. After the answer, the agent does not stop again until the delivery, unless something essential is missing or the next action needs permission (§8).

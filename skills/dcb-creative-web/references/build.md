@@ -49,4 +49,4 @@ Decide the composition again; do not shrink the desktop one. What comes first, w
 
 ## The ambitious version
 
-When a better effect needs a video, a 3D model or images that do not exist, build the strong version with what there is, in such a way that the asset can take its place later. Then offer the other one: what changes for the visitor, what is missing, and the prompts ready to use, in the same light, materials and framing as the rest, with size, duration, and first and last frame. If you have a tool that can generate it, you may offer that.
+When a better effect needs a video, a 3D model or images that do not exist, build the strong version with what there is, in such a way that the asset can take its place later. Then offer the other one: what changes for the visitor, and what is missing. For an image or a film, that includes the prompt ready to use, also when your first suggestion is to do it with a camera: the same light, materials and framing as the rest, size, duration, and first and last frame. If you have a tool that can generate it, you may offer that.

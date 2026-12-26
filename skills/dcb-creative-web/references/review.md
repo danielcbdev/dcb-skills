@@ -24,9 +24,9 @@ For each important passage take a sequence, at least ten frames, on desktop and 
 
 Put captures of all the sections side by side. They are one world, or one of them is from another site.
 
-## Then
+## The last pass
 
-Correct and look again. After the last edit, repeat the checks that it could have changed, and open every page once more. The review ends when each criterion that applies has its evidence, or when you say which one has not and why.
+Correct and look again, until there is nothing more to change. Then make one last pass over the finished files: every page, the main scenes at the widths of step 7, the frames of the passages, hurry, keyboard, reduced motion and no scripts. Open the images, and write the delivery from this pass only. If it leads to a change, however small, repeat what the change touches: a common style or script touches every page that loads it. The review ends when each criterion that applies has its evidence, or when you say which one has not and why.
 
 In `redesign`, go through the list of what must be kept, made while reading. In `elevate`, compare the rest of the page with the captures from before.
 
