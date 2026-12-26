@@ -1,6 +1,6 @@
 # Discovery: the material
 
-Look before you ask. Open the files of the project, the assets, the attachments and the links that the user gave. Never ask for what is already there. If there is no material at all, ask what the business is and for whatever exists: an address, photos, a text.
+Look before you ask. Open the files of the project, the assets, the attachments and the links that the user gave. If there is no material at all, ask what the business is and for whatever exists: an address, photos, a text.
 
 ## Facts
 
@@ -15,7 +15,7 @@ As you read, keep a list: each fact with its source, that is, the page, the file
 
 ## What must be kept
 
-In a redesign, list it as you read: content, brand, addresses, titles and descriptions for search engines, content system, forms, integrations, statistics and accessibility, as far as the site has them. Where nothing says whether something must stay intact, the question goes to the stop.
+In a redesign, list it as you read: content, brand, addresses, titles and descriptions for search engines, content system, forms, integrations, statistics and accessibility, as far as the site has them. Where nothing says whether something must stay intact, the doubt goes to the stop.
 
 ## Images
 
@@ -27,7 +27,7 @@ Open every image at its full size, one by one. A file name or a small preview is
 | **Small only** | good, but few pixels, busy or badly lit |
 | **Discard** | repeated, blurred, of something else, with a watermark, or it says nothing |
 
-Write the real size in pixels and the reason. A good image that is too small becomes a precise request: "the photo of the counter is the best one, and it is 900 pixels wide; can you get the original?"
+Write the real size in pixels and the reason. Every good image that is too small becomes a precise request, not only the best one: "The photo of the counter is 900 pixels wide. Please send the original, for the first screen. Without it, the photo stays small."
 
 ## What is missing
 

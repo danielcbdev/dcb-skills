@@ -32,7 +32,7 @@ In `redesign`, go through the list of what must be kept, made while reading. In 
 
 ## Without a browser
 
-Do what remains: read the code of each state, check links, files, contrast by calculation and real image sizes. Then name what nobody has seen: the motion, the layout, the sizes. A drawing converted into an image shows the drawing and not the page.
+Do what remains: read the code of each state, check links, files, contrast by calculation and real image sizes. Then name what nobody has seen, such as the motion, the layout and the sizes, and describe it as limit 8 asks. A drawing converted into an image shows the drawing and not the page.
 
 A frame rate is stated only if you measured it, with where and how.
 
