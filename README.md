@@ -1,6 +1,6 @@
 # dcb-skills
 
-Agent skills for setting up Git projects, for saving and resuming work across sessions, for recording decisions, and for shipping a finished unit.
+Agent skills for setting up Git projects, for saving and resuming work across sessions, for recording decisions, for shipping a finished unit, for understanding a project and for designing a system.
 
 ## What it is
 
@@ -137,9 +137,18 @@ It starts by asking whether you want a diagram, the study, or both, and you can 
 
 Your progress, your summary and the diagram stay in `.dcb-learn/`, a folder on your machine that Git ignores, so you can stop and continue later. It is lost when that folder is deleted (`git clean -x` does it) and does not go to another computer. The skill never changes the project: bugs and rules without a reason go to a list in your summary. See the [dcb-learn specification](docs/specs/dcb-learn.md).
 
+## Design a system with `dcb-architect`
+
+`dcb-architect` helps you design a new system, or a change to one that already runs, according to what you actually need. It works in any Git repository, with or without `dcb-ai-setup`. It asks what could change the design, one question at a time, then you make each choice from options that come with a suggestion and the reason.
+
+- In Claude Code, run `/dcb-architect` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-architect` skill in the project.
+
+The result is a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF (same browsers as `dcb-learn`). Git tracks the document, and it holds the numbers and costs of the conversation, so think before putting it in a public repository. The skill writes only that document and its ignored `.dcb-architect/` folder: it changes no code and never commits. It does not check prices or limits on the internet without your yes. See the [dcb-architect specification](docs/specs/dcb-architect.md).
+
 ## Security model
 
-The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security).
+The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security), [dcb-architect security](docs/specs/dcb-architect.md#8-security).
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 
