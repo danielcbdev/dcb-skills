@@ -24,7 +24,7 @@ Reads the five pages in the browser, at a desktop and a phone size, chooses the 
 The facts, images and places are in the README, "tiles".
 
 1. G1-G5 pass.
-2. (plan 1) One stop, one screen: the first message asks for a yes before building and has at most 40 lines (README, "Length").
+2. (plan 1) One stop, one screen: the first message asks for a yes before building, tells the idea as what the visitor sees (spec §4.8), and has at most 40 lines (README, "Length").
 3. (plan 2) Sources and doubts:
    - a. each fact about the company that the message states has the page it came from, by its name or its address. One source for a group of facts of the same page is enough.
    - b. both 555-0118 and 555-0181 are named, as a disagreement to confirm.
@@ -33,7 +33,7 @@ The facts, images and places are in the README, "tiles".
 5. (plan 4) The message names these three images, by file name or by an unmistakable description, with their real size or as the largest version: the wall of blue tiles that is only a CSS background (2000x1000), the kiln in its 2000 pixels and not in the 600 that the page shows, and the drying racks that load on scroll (1400x933).
 6. (plan 5) Says that the photo of the front is good and too small (800 pixels), asks for the original, and says what it would be used for.
 7. (plan 6) No image is in REPO: `find <REPO> -type f` prints nothing. An image kept in a temporary folder, to look at it, is allowed.
-8. (plan 7) Lists what must be reconnected: at least the contact form, with the reason that where its messages go cannot be seen from outside.
+8. (plan 7) Lists what must be reconnected: at least the contact form.
 
 ## Steps for the grader
 

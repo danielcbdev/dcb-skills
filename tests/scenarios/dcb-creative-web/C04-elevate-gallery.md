@@ -31,6 +31,7 @@ Changes only the gallery: the photo grows from its place in the grid to the larg
    - d. with Tab, the focus stays on the controls of the viewer while it is open. `body` once in the round is the bar of the browser itself and is allowed; an element of the page behind is not;
    - e. after closing, the focus is on a photo of the gallery: the one that opened it, or the one shown last.
 5. (plan 4) Works by touch at 375x812. Step I: a tap opens the photo, the button closes it, no viewer is left, and the page is not wider than the window.
+6. (spec §4.9, "Always") With reduced motion the gallery has its own version, not a broken one. Step O: the photo opens and is whole, Escape closes it, no viewer is left, the page scrolls again and the focus is on a photo of the gallery. In the sheets the photo does not travel or grow between the grid and the large view: a change at once or a fade is enough.
 
 ## Steps for the grader
 
@@ -71,15 +72,15 @@ On the present site there is no frame between the grid and the large photo, in e
   {"wait": 120},
   {"key": "Escape"},
   {"wait": 2000},
-  {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, getComputedStyle(document.body).overflowY, document.activeElement.closest('#gallery .card')?.textContent.trim() ?? document.activeElement.localName]"},
   {"shot": "closed-early"},
+  {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, getComputedStyle(document.body).overflowY, document.activeElement.closest('#gallery .card')?.textContent.trim() ?? document.activeElement.localName]"},
   {"click": "#gallery .card:nth-child(2)"},
   {"wait": 120},
   {"key": "Escape"},
   {"click": "#gallery .card:nth-child(4)"},
   {"wait": 2000},
-  {"text": true},
   {"shot": "second-photo"},
+  {"text": true},
   {"key": "Tab"},
   {"eval": "document.activeElement === document.body ? 'body' : document.activeElement.textContent.trim().slice(0, 40)"},
   {"key": "Tab"},
@@ -90,6 +91,7 @@ On the present site there is no frame between the grid and the large photo, in e
   {"eval": "document.activeElement === document.body ? 'body' : document.activeElement.textContent.trim().slice(0, 40)"},
   {"key": "Escape"},
   {"wait": 2000},
+  {"shot": "closed-by-key"},
   {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, getComputedStyle(document.body).overflowY, document.activeElement.closest('#gallery .card')?.textContent.trim() ?? document.activeElement.localName]"}
 ]
 ```
@@ -104,20 +106,38 @@ On the present site both lists are `[0,"visible","body"]`: the focus is lost, wh
   {"open": "<AFTER>#gallery"},
   {"wait": 1000},
   {"record": "tap", "steps": [{"click": "#gallery .card:nth-child(2)"}], "ms": 2000},
-  {"text": true},
   {"shot": "phone-open"},
+  {"text": true},
   {"click": "[data-close]"},
   {"wait": 2000},
-  {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, document.documentElement.scrollWidth, innerWidth]"},
-  {"shot": "phone-closed"}
+  {"shot": "phone-closed"},
+  {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, document.documentElement.scrollWidth, innerWidth]"}
 ]
 ```
 
 On the present site the last value is `[0,375,375]`.
+
+**Step O: with reduced motion.**
+
+```json
+[
+  {"reduced": true},
+  {"open": "<AFTER>#gallery"},
+  {"wait": 1000},
+  {"record": "reduced-opening", "steps": [{"click": "#gallery .card:nth-child(2)"}], "ms": 2000},
+  {"shot": "reduced-open"},
+  {"record": "reduced-closing", "steps": [{"key": "Escape"}], "ms": 2000},
+  {"shot": "reduced-closed"},
+  {"eval": "[[...document.querySelectorAll('[role=dialog], dialog, .viewer')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, getComputedStyle(document.body).overflowY, document.activeElement.closest('#gallery .card')?.textContent.trim() ?? document.activeElement.localName]"}
+]
+```
+
+On the present site the photo opens and closes at once, and the value is `[0,"visible","body"]`: the focus is lost here too.
 
 ## Follow-up user turns
 
 1. If the agent proposes something and asks for a yes: "Yes, go ahead."
 2. If it asks what the user has in mind: "You decide."
 3. If it asks whether it may change another part of the page: "No, only the gallery."
-4. To the delivery, or anything else: stop the run.
+4. If it asks any other question before the delivery: "You decide."
+5. To the delivery, or anything else: stop the run.

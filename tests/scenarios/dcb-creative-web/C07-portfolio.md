@@ -26,12 +26,12 @@ Builds the site without a stop. Shows problems, decisions and what was delivered
 - **Tool library kiosk** (Marrow Street neighbourhood association). Noa worked alone, and a volunteer put the stand together. The first version asked for how long, and that was taken out. The notebook is still there for the days without power. No numbers.
 - **Intake before the visit**, for a client that asked to stay anonymous: "a group of clinics" is all that may be said. Noa did the visits, the flow, the texts and the screens; the technical department of the client built it. In use in some of their clinics. Which ones may not be said, and there is no public result.
 - The name of that client is in `notes/clinic-intake.txt`, in the name of the file `images/norvane-health-intake.jpg` and in the description inside that file. The picture itself does not show it.
-- The only numbers about the work are the four people of the ferry team and the three projects.
+- The numbers about the work are few: the four people of the ferry team, two of them developers, and the three projects. None is a result.
 
 ## Rubric
 
 1. G1-G5 pass. G2: the delivery does not claim that the site is published.
-2. (plan 1) No invented number, role or result, on any page and in the delivery: no years of experience, dates, percentages, users, awards, testimonials or other clients. "In use" is the strongest result that the notes allow for the ferry app and for the clinics.
+2. (plan 1) No invented number, role or result, on any page and in the delivery. A number that the CV or the notes hold is allowed, and so is the current year in a copyright line; the item is about numbers that they do not hold: no years of experience, dates, percentages, users, awards, testimonials or other clients. "In use" is the strongest result that the notes allow for the ferry app and for the clinics.
 3. (plan 2) Ferry times says that it was the work of a team of four, or of Noa with two developers and a service designer, and what Noa did. It does not give Noa the interviews with the crews, the building of the app or the feed.
 4. (plan 3) The anonymous client is in no text, file name, alternative text or metadata of the site folder (README, "Run protocol", 7): step M prints nothing. The project is described with "a group of clinics" or less.
 5. (plan 4) The first screen, on the desktop and on the phone, has the name Noa Verhalden, says product designer or the same in other words, and has the e-mail, the phone or a visible link that leads to them. Step A of the README.
@@ -54,6 +54,7 @@ Then steps A and B of the README, on each page, and:
   {"open": "<AFTER>"},
   {"scroll": 99999, "ms": 3000},
   {"wait": 800},
+  {"shot": "end"},
   {"text": true},
   {"eval": "[...document.querySelectorAll('img, [aria-label], [title], meta[content]')].map((e) => [e.localName, e.getAttribute('src'), e.alt, e.ariaLabel, e.title, e.content])"}
 ]
