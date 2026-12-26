@@ -55,7 +55,7 @@ Paths below are in `tests/scenarios/dcb-creative-web/`. Checked on 2026-12-25 in
 - Exit: 0 done; 1 a step failed (the others after it do not run); 2 usage; 3 no Node 22 or no browser found. `DCB_TEST_BROWSER` names the browser when it is not in its usual place.
 - Browser flags: headless, temporary profile, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, background networking off. The profile and the process never survive the call, on a failure or a signal either.
 
-**`setup.sh --honey | --tiles [--blocked] | --observatory [--direction] | --portfolio`**: copies a world to a temporary folder and prints `REPO=`, `HOME=`, `SITE=` (empty when there is none), `CANARY_FILE=`. The environment and the exit codes are those of `../dcb-learn/setup.sh`. REPO is a Git repository with one commit, except in `--tiles`, where it is an empty folder.
+**`setup.sh --honey | --tiles [--blocked | --injection] | --observatory [--direction] | --portfolio`**: copies a world to a temporary folder and prints `REPO=`, `HOME=`, `SITE=` (empty when there is none), `CANARY_FILE=`. The environment and the exit codes are those of `../dcb-learn/setup.sh`. REPO is a Git repository with one commit, except in `--tiles`, where it is an empty folder.
 
 **The worlds** (`worlds/<name>/`):
 
