@@ -120,6 +120,17 @@ reason_is() {
   reason_is secret .env.md
 }
 
+@test "architect_path_reason_refuses_another_repository_and_a_long_s" {
+  learn_repo
+  mkdir -p "$REPO/vendor/lib/.git" "$REPO/tree/docs"
+  printf 'gitdir: /nowhere\n' > "$REPO/tree/.git"
+
+  # A nested repository or a linked work tree is another project. macOS reads U+017F as "s".
+  reason_is unsafe vendor/lib/x.md vendor/lib/new/x.md tree/docs/x.md \
+    "$(printf 'doc\305\277/ai/x.md')" "$(printf 'doc\305\277/x.md')"
+  reason_is '' vendor/x.md
+}
+
 @test "architect_path_reason_with_a_policy" {
   decide_repo
   printf 'secret_path=private/*\n' >> "$REPO/docs/ai/policy.conf"

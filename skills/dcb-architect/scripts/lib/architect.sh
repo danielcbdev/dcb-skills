@@ -183,6 +183,8 @@ _dcb_architect_unsafe() {
   case $1 in '' | /* | *\\* | *:*) return 0 ;; esac
   [ "$(printf '%s' "$1" | tr -d '\001-\037\177')" = "$1" ] || return 0
   case "/$1/" in */../*) return 0 ;; esac
+  # U+017F, the long s: macOS opens it as "s", so it would reach docs/ai under another name.
+  case $1 in *"$(printf '\305\277')"*) return 0 ;; esac
   _da_path=$(dcb_architect_normal_path "$1")
   case "$_da_path/" in
     [Dd][Oo][Cc][Ss]/[Aa][Ii]/?* | [.][Dd][Cc][Bb]-[Aa][Rr][Cc][Hh][Ii][Tt][Ee][Cc][Tt]/?*) return 0 ;;
@@ -201,6 +203,8 @@ _dcb_architect_unsafe() {
     [ ! -L "$_da_part" ] || return 0
     # A component with more below it has to be a folder, or not exist yet.
     [ -z "$_da_path" ] || [ ! -e "$_da_part" ] || [ -d "$_da_part" ] || return 0
+    # A folder with its own .git is a nested repository or a linked work tree: another project.
+    [ -z "$_da_path" ] || [ ! -e "$_da_part/.git" ] || return 0
   done
   return 1
 }
