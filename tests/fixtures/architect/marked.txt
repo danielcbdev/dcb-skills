@@ -1,0 +1,52 @@
+# A shop that stops sending the order e-mails while the customer waits.
+title | Example shop
+
+overview | Order e-mails
+words | Today | After the change | new | changed | removed
+mark-box | orders | changed | saves the order and waits for the e-mail
+mark-box | helper | removed
+mark-box | queue | new
+mark-box | worker | new
+mark-arrow | site | orders | changed | sends the cart and waits
+mark-arrow | orders | helper | removed
+mark-arrow | helper | mail | removed
+mark-arrow | orders | queue | new
+mark-arrow | queue | worker | new
+mark-arrow | worker | mail | new
+box | customer | person | 1 | 1 | Customer | buys and reads the e-mail
+box | site | part | 2 | 1 | Site | shows the products
+box | orders | part | 3 | 1 | Order service | saves the order and answers at once
+box | db | data | 3 | 2 | Database | orders and customers
+box | helper | part | 4 | 1 | Mail helper | writes and sends, one try
+box | queue | data | 4 | 1 | E-mail queue | keeps each message until it is sent
+box | worker | part | 5 | 1 | E-mail worker | sends, and tries again
+box | mail | outside | 4 | 2 | E-mail company
+arrow | customer | site | confirms the order
+arrow | site | orders | sends the cart
+arrow | orders | db | saves the order
+arrow | orders | helper | asks for the e-mail
+arrow | helper | mail | sends
+arrow | orders | queue | adds a message
+arrow | queue | worker | gives the next message
+arrow | worker | mail | sends
+arrow | mail | orders | reports errors | unsure | The address that receives these reports was not found in the code.
+note | An order no longer fails when the e-mail company does not answer.
+note | The worker tries for 24 hours. After that, the message stays in the queue with its error.
+
+feature | From the order to the e-mail
+box | customer | person | 1 | 1 | Customer
+box | site | part | 2 | 1 | Site
+box | orders | part | 3 | 1 | Order service
+box | db | data | 3 | 2 | Database
+box | queue | data | 4 | 1 | E-mail queue
+box | worker | part | 5 | 1 | E-mail worker
+box | mail | outside | 5 | 2 | E-mail company
+step | customer | site | The customer confirms the order.
+step | site | orders | The site sends the cart.
+step | orders | db | The service saves the order.
+step | orders | queue | It adds a message with the number of the order, and does not wait for the e-mail to be sent.
+step | orders | site | The site shows the confirmation.
+step | queue | worker | The worker takes the next message.
+step | worker | worker | It writes the e-mail in the language of the customer.
+step | worker | mail | It sends the e-mail. Without an answer, it tries again some minutes later.
+step | mail | worker | The company says that the e-mail was accepted. | unsure | No test covers the answer.

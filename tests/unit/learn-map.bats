@@ -526,6 +526,29 @@ problem() {
   html | grep -q -F '<footer>Example shop · 2026-01-15</footer>'
 }
 
+@test "map_ignores_an_inherited_format" {
+  sample
+  map
+  html > "$BATS_TEST_TMPDIR/page.html"
+  # Only dcb-architect asks map.awk for another format: here it would print an empty page.
+  DCB_MAP_FORMAT=mermaid map
+  [ "$status" -eq 0 ]
+  need "pages=2"
+  html | cmp - "$BATS_TEST_TMPDIR/page.html"
+}
+
+@test "map_ends_only_its_own_browser" {
+  local pid alive=no
+  sample
+  sleep 60 3>&- &
+  pid=$!
+  DCB_LEARN_BROWSER_PID=$pid map
+  if kill -0 "$pid" 2> /dev/null; then alive=yes; fi
+  kill "$pid" 2> /dev/null || :
+  [ "$status" -eq 0 ]
+  [ "$alive" = yes ]
+}
+
 @test "map_a_full_page_is_accepted" {
   local r c
   {
