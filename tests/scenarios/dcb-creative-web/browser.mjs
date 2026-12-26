@@ -90,26 +90,40 @@ function findBrowser() {
     : `no browser found (${places.join(', ')}). Set DCB_TEST_BROWSER to a Chromium-family browser`);
 }
 
-const browser = { child: null, profile: null, stopping: null };
+const browser = { child: null, folder: null, stopping: null };
+
+// Where the folder of this call goes. The browser keeps a Unix socket in it, whose path has at most
+// 107 bytes on Linux, 64 of them for names under this one. macOS starts with a longer path.
+function temporary() {
+  const usual = os.tmpdir();
+  return process.platform === 'linux' && Buffer.byteLength(usual) > 42 ? '/tmp' : usual;
+}
 
 async function startBrowser() {
   const file = findBrowser();
-  browser.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dcb-browser-'));
+  // Profile and temporary files in one folder: the browser does not delete all of its own files.
+  browser.folder = fs.mkdtempSync(path.join(temporary(), 'dcb-browser-'));
+  const profile = path.join(browser.folder, 'profile');
   let errors = '';
   // Its own process group, so that nothing of it is left behind.
   browser.child = spawn(file, [
-    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${browser.profile}`,
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--no-proxy-server',
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
     '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic',
     '--enable-unsafe-swiftshader', '--force-color-profile=srgb', '--hide-scrollbars', '--mute-audio',
     '--window-size=1440,900', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
+  ], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+    detached: process.platform !== 'win32',
+    // On macOS Chromium reads only the second one.
+    env: { ...process.env, TMPDIR: browser.folder, MAC_CHROMIUM_TMPDIR: browser.folder },
+  });
   let ended = false;
   browser.child.on('error', (error) => { ended = true; errors += error.message; });
   browser.child.on('exit', () => { ended = true; });
   browser.child.stderr.on('data', (data) => { errors = (errors + data).slice(-2000); });
-  const portFile = path.join(browser.profile, 'DevToolsActivePort');
+  const portFile = path.join(profile, 'DevToolsActivePort');
   const port = () => fs.existsSync(portFile) && /^(\d+)\n./.exec(fs.readFileSync(portFile, 'utf8'))?.[1];
   await until(() => ended || port(), ANSWER_MS);
   if (ended || !port()) throw new Stop(3, `the browser did not start: ${file}\n${errors}`);
@@ -125,10 +139,10 @@ function groupAlive() {
   }
 }
 
-// Ends the browser and deletes its profile, once, whoever asks.
+// Ends the browser and deletes its folder, once, whoever asks.
 function stopBrowser() {
   browser.stopping ??= (async () => {
-    const { child, profile } = browser;
+    const { child, folder } = browser;
     if (child?.pid) {
       const windows = process.platform === 'win32';
       const alive = windows ? () => child.exitCode === null && !child.signalCode : groupAlive;
@@ -139,7 +153,7 @@ function stopBrowser() {
         await until(() => !alive(), 3000);
       }
     }
-    if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    if (folder) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   })();
   return browser.stopping;
 }

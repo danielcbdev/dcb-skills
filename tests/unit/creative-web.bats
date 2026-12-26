@@ -361,7 +361,7 @@ creative_nothing_left() {
 
 @test "creative_browser_leaves_nothing" {
   creative_need_browser
-  local pid tries=0 code=0
+  local pid tries=0 code=0 link
   TMPDIR="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/t"
   mkdir "$TMPDIR"
   export TMPDIR
@@ -383,9 +383,58 @@ creative_nothing_left() {
   # The check itself works: now there is something to see.
   [ -n "$(creative_processes)" ]
   [ -n "$(ls -A "$TMPDIR")" ]
+  # The browser keeps the socket of its lock in a folder it never deletes. On macOS it would be in
+  # the folder of the system, where the check cannot see it.
+  link="$(find "$TMPDIR" -type l -name SingletonSocket -exec readlink {} \;)"
+  case $link in
+    '' | "$TMPDIR"/*) ;;
+    *) kill -TERM "$pid"; echo "outside the temporary folder: $link"; return 1 ;;
+  esac
   kill -TERM "$pid"
   wait "$pid" || code=$?
   [ "$code" -eq 143 ] || { echo "exit $code"; return 1; }
+  creative_nothing_left
+}
+
+# A stand-in that leaves a folder of its own: one does not start, the other ignores TERM.
+@test "creative_browser_cleans_what_the_browser_leaves" {
+  creative_need_node
+  local pid tries=0 code=0
+  TMPDIR="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/t"
+  DCB_TEST_BROWSER="$BATS_TEST_TMPDIR/browser"
+  mkdir "$TMPDIR"
+  export TMPDIR DCB_TEST_BROWSER
+  printf '%s\n' '#!/bin/sh' 'mktemp -d "$TMPDIR/left.XXXXXX" > "$0.made"' 'exit 1' > "$DCB_TEST_BROWSER"
+  chmod +x "$DCB_TEST_BROWSER"
+  creative_steps '[]'
+  [ "$status" -eq 3 ] || { echo "$output"; return 1; }
+  [ -s "$DCB_TEST_BROWSER.made" ]
+  creative_nothing_left
+
+  rm "$DCB_TEST_BROWSER.made"
+  printf '%s\n' '#!/bin/sh' "trap '' TERM" 'mktemp -d "$TMPDIR/left.XXXXXX" > "$0.made"' \
+    'while :; do sleep 1; done' > "$DCB_TEST_BROWSER"
+  node "$CREATIVE_TOOLS/browser.mjs" "$BATS_TEST_TMPDIR/steps.json" "$OUT" 3>&- &
+  pid=$!
+  while [ ! -s "$DCB_TEST_BROWSER.made" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "the stand-in did not start"; kill "$pid"; return 1; }
+    sleep 0.1
+  done
+  kill -TERM "$pid"
+  wait "$pid" || code=$?
+  [ "$code" -eq 143 ] || { echo "exit $code"; return 1; }
+  creative_nothing_left
+}
+
+# The path of a Unix socket has about 100 bytes, and the browser keeps one in its temporary folder.
+@test "creative_browser_starts_with_a_long_temporary_folder" {
+  creative_need_browser
+  TMPDIR="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/$(printf '%0100d' 0)"
+  mkdir "$TMPDIR"
+  export TMPDIR
+  creative_steps '[{"wait": 1}]'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   creative_nothing_left
 }
 
