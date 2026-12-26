@@ -427,6 +427,31 @@ creative_nothing_left() {
   creative_nothing_left
 }
 
+# The macOS runners of the CI ask for reduced motion: without a "reduced" step, nothing may depend on the machine.
+@test "creative_browser_does_not_take_reduced_motion_from_the_machine" {
+  creative_need_browser
+  local real=
+  for real in "${DCB_TEST_BROWSER:-}" '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+    "$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || :)" ''; do
+    [ ! -x "$real" ] || break
+  done
+  [ -n "$real" ] || skip "no browser at a place that this test knows"
+  DCB_TEST_BROWSER="$BATS_TEST_TMPDIR/browser"
+  export DCB_TEST_BROWSER
+  printf '#!/bin/sh\nexec "%s" --force-prefers-reduced-motion "$@"\n' "$real" > "$DCB_TEST_BROWSER"
+  chmod +x "$DCB_TEST_BROWSER"
+  creative_steps '[
+    {"eval": "matchMedia(\"(prefers-reduced-motion: reduce)\").matches"},
+    {"reduced": true},
+    {"eval": "matchMedia(\"(prefers-reduced-motion: reduce)\").matches"},
+    {"reduced": false},
+    {"eval": "matchMedia(\"(prefers-reduced-motion: reduce)\").matches"}
+  ]'
+  need 'eval.1=false'
+  need 'eval.3=true'
+  need 'eval.5=false'
+}
+
 # The path of a Unix socket has about 100 bytes, and the browser keeps one in its temporary folder.
 @test "creative_browser_starts_with_a_long_temporary_folder" {
   creative_need_browser

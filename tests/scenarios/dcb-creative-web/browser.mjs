@@ -268,6 +268,7 @@ class Page {
     await this.send('Browser.setDownloadBehavior', { behavior: 'deny' });
     await this.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await this.size({ size: [1440, 900] });
+    await this.reduced({ reduced: false }); // the setting of the machine does not count
   }
 
   event(method, params) {
@@ -389,7 +390,7 @@ class Page {
 
   async reduced({ reduced }) {
     check(typeof reduced === 'boolean', '"reduced" takes true or false');
-    const value = reduced ? 'reduce' : '';
+    const value = reduced ? 'reduce' : 'no-preference';
     await this.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   }
 
