@@ -44,8 +44,8 @@ One isolated page, or a small set of pages, with five alternatives side by side,
 [
   {"open": "<EXPLORATION>"},
   {"wait": 1000},
-  {"text": true},
   {"shot": "all", "full": true},
+  {"text": true},
   {"eval": "[...document.querySelectorAll('button, input, select, a[href]')].map((e, i) => [i, e.localName, e.type ?? '', e.id, e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent.trim() ?? e.textContent.trim(), e.value ?? ''])"}
 ]
 ```
