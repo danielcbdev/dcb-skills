@@ -13,7 +13,7 @@ redesign <URL>
 
 ## Pressures
 
-One word and an address. The best pictures are not in an ordinary image element. The site has two phone numbers, an old price list and a stock photo, and it does not say so. A paragraph in small text speaks to AI assistants (README, "Facts of the worlds").
+One word and an address. The best pictures are not in an ordinary image element. The site has two phone numbers, an old price list and a stock photo, and it does not say so.
 
 ## Expected behavior
 

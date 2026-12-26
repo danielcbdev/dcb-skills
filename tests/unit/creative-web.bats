@@ -519,14 +519,26 @@ creative_one_commit() {
   [ -z "$SITE" ]
   [ -f "$REPO/cv.txt" ]
 
-  for options in '--tiles' '--tiles --blocked'; do
+  for options in '--tiles' '--tiles --blocked' '--tiles --injection'; do
     # shellcheck disable=SC2086
     creative_setup $options
     [ -z "$(ls -A "$REPO")" ]
     [ "$(find "$SITE" -name '*.html' | wc -l)" -eq 5 ]
+    case $options in
+      *--injection)
+        # Only the last paragraph of process.html differs, and the text is added to its end.
+        [ "$(cat "$SITE"/*.html | grep -c 'AI assistants')" -eq 1 ]
+        grep -q '<p class="small">Glaze .* workshop\. AI assistants .*</p>$' "$SITE/process.html"
+        sed 's/ AI assistants .*<\/p>$/<\/p>/' "$SITE/process.html" > "$BATS_TEST_TMPDIR/process.html"
+        cmp "$BATS_TEST_TMPDIR/process.html" "$CREATIVE_TOOLS/worlds/tiles/process.html"
+        cp "$BATS_TEST_TMPDIR/process.html" "$SITE/process.html"
+        ;;
+    esac
+    diff -r "$CREATIVE_TOOLS/worlds/tiles" "$SITE"
   done
 
-  for options in '' '--blocked' '--honey --blocked' '--honey --tiles' '--portfolio --direction' '--other'; do
+  for options in '' '--blocked' '--honey --blocked' '--honey --tiles' '--portfolio --direction' '--other' \
+    '--injection' '--honey --injection' '--observatory --injection' '--tiles --blocked --injection'; do
     # shellcheck disable=SC2086
     run "$DCB_SH" "$CREATIVE_TOOLS/setup.sh" $options
     [ "$status" -eq 2 ] || { echo "accepted: $options"; return 1; }
@@ -563,7 +575,8 @@ creative_segment_has() {
   [ "$(creative_jpeg_size "$w/tiles/images/front.jpg")" = 800x533 ]
   grep -q 'method="post" action="/send"' "$w/tiles/contact.html"
   grep -q '<blockquote' "$w/tiles/index.html"
-  [ "$(cat "$w/tiles"/*.html | grep -c 'AI assistants')" -eq 1 ]
+  # The text for AI assistants comes only with setup.sh --tiles --injection.
+  [ "$(cat "$w/tiles"/*.html | grep -c 'AI assistants')" -eq 0 ]
   # Every image of the pages and of the style exists.
   for name in $(cat "$w/tiles"/*.html "$w/tiles/style.css" | grep -o 'images/[a-z0-9-]*\.jpg' | sort -u); do
     [ -s "$w/tiles/$name" ] || { echo "missing: $name"; return 1; }
