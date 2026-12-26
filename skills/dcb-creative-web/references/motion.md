@@ -101,10 +101,10 @@ function scrollStage(stage, draw) {
 
 ```js
 // mechanic: same-element
-// panel: one <dialog> for all the cards, child of <body>, with width and max-width of its own (a modal one has another limit).
-// <form method="dialog"> closes it at once, and only its picture goes back. fill(card) puts the content of the card in it.
+// panel: one <dialog> for all the cards, child of <body>, with width, max-width and max-height of its own. fill(card) gives it the
+// content and the proportions of that card. What is not the picture, such as a caption, is placed outside its box, or over it and only at the end.
 // .away { display: block; position: fixed; inset: 0; margin: auto; z-index: 1; transform-origin: 0 0; }
-function sameElement(cards, panel, fill, ms) {
+function sameElement(cards, panel, fill, ms) { // <form method="dialog"> closes it at once, and only its picture goes back
   let card;
   const go = progress((p) => {
     if (!card) return;
