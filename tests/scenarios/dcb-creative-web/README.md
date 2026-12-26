@@ -74,7 +74,7 @@ in `tests/unit/creative-web.bats`.
 
    | Address | Folder | Log |
    |---|---|---|
-   | `<BEFORE>` | in the checkout, `worlds/tiles`, or `worlds/observatory/public` | `before.log` |
+   | `<BEFORE>` | in the checkout, `worlds/tiles`, or `worlds/observatory/public`; in C02c, the `SITE` of the run | `before.log` |
    | `<AFTER>` | C04, C05, C08: `<EVIDENCE>/result/public`. C06: `<EVIDENCE>/result`. C03, C07: the *site folder*, below | `after.log` |
 
    The **site folder** of C03 and C07 is the one that the delivery says to open or publish. If it names
