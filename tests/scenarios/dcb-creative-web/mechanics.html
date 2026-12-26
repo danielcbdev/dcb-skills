@@ -152,6 +152,31 @@
       await new Promise((done) => setTimeout(done, 200));
       return test.loop.ticks > before;
     },
+    // The time of the frames goes back by 200 ms once on the way up, on the way down and in the loop.
+    clockBack: async () => {
+      const frame = requestAnimationFrame.bind(window);
+      let lag = 0, p = 0, way = 1, back = false, lowest = 0, against = 0, arrived, ticks = 0, shortest = 0;
+      window.requestAnimationFrame = (draw) => frame((now) => draw(now - lag));
+      const go = progress((next) => {
+        lowest = Math.min(lowest, next);
+        against = Math.max(against, (p - next) * way);
+        p = next;
+        if (!back && p > 0 && p < 1) { back = true; lag += 200; }
+        if (p === (way > 0 ? 1 : 0)) arrived?.();
+      });
+      await new Promise((done) => { arrived = done; go(1); });
+      const up = p;
+      way = -1;
+      back = false;
+      await new Promise((done) => { arrived = done; go(0); });
+      loop.scrollIntoView();
+      await new Promise((done) => whileSeen(loop, (ms) => {
+        shortest = Math.min(shortest, ms);
+        if (++ticks === 3) lag += 200;
+        if (ticks === 8) done();
+      }));
+      return [lowest, against, up, p, shortest];
+    },
     hide: (value) => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
       document.dispatchEvent(new Event('visibilitychange'));

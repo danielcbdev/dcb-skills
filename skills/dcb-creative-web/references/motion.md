@@ -64,7 +64,7 @@ function progress(draw, ms = 600) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let p = 0, target = 0, last = 0, frame = 0;
   const step = (now) => {
-    const part = calm.matches ? 1 : Math.min(now - last, 50) / ms;
+    const part = calm.matches ? 1 : Math.max(0, Math.min(now - last, 50)) / ms;
     last = now;
     p = p < target ? Math.min(target, p + part) : Math.max(target, p - part);
     draw(p);
@@ -134,7 +134,7 @@ function whileSeen(box, tick) {
   let frame = 0, last = 0, seen = false;
   const step = (now) => {
     frame = requestAnimationFrame(step);
-    tick(last ? Math.min(now - last, 50) : 0);
+    tick(last ? Math.max(0, Math.min(now - last, 50)) : 0);
     last = now;
   };
   const decide = () => {

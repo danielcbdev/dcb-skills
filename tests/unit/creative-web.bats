@@ -757,6 +757,18 @@ creative_run() {
   lack_re '^console='
 }
 
+@test "creative_mechanics_clock_back" {
+  creative_need_browser
+  creative_mechanics_page
+  creative_serve "$SITE"
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"test.clockBack()\"}
+  ]"
+  # Never below 0, never against its direction, arrived at both ends, no negative time for tick.
+  need 'eval.2=[0,0,1,0,0]'
+}
+
 @test "creative_mechanics_behave" {
   creative_need_browser
   local place same
