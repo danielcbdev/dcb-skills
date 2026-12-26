@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Mechanics</title>
+<!-- Harness of the tests creative_mechanics_*. They put the code blocks of motion.md in the places
+     marked with @@, so that the code under test is the code of the skill. It has no copy of it. -->
+<style>
+  body { margin: 0; font: 20px/1.4 sans-serif; }
+  section { padding: 40px; }
+  #start { height: 700px; box-sizing: border-box; }
+  #bar { width: 100px; height: 20px; background: #444; transform-origin: 0 0; }
+  #card { width: 240px; height: 160px; margin: 60px 0 0 20vw; padding: 0; background: #7a9; border: 0; font: inherit; }
+  #panel { width: 600px; height: 400px; max-width: none; padding: 0; background: #7a9; border: 0; transform-origin: 0 0; }
+  /* As large as the panel, so that a click on the way cannot miss it. */
+  #close { position: absolute; inset: 0; width: 100%; background: none; border: 0; }
+  #stage { position: relative; }
+  #story p { margin: 0; }
+  .moving #stage { height: 300vh; }
+  .moving #scene { position: sticky; top: 0; height: 100vh; overflow: clip; box-sizing: border-box; padding: 40px; }
+  .moving #scene p { transform: translateX(calc(var(--p) * 300px)); }
+  .moving #two { opacity: var(--p); }
+  .moving #three { opacity: 0; }
+  .moving #middle { position: absolute; top: 100vh; }
+  #loop { height: 300px; background: #ddd; }
+  #broken.moving p { opacity: 0; }
+</style>
+
+<section id="start">
+  <button id="toggle">Toggle</button>
+  <div id="bar"></div>
+  <button id="card">Card</button>
+  <dialog id="panel"><button id="close">Close</button></dialog>
+</section>
+<section id="story">
+  <div id="stage">
+    <div id="scene">
+      <p id="one">Story one</p>
+      <p id="two">Story two</p>
+      <p id="three">Story three</p>
+    </div>
+    <span id="middle"></span>
+  </div>
+</section>
+<section id="broken"><p>Text of the section that breaks</p></section>
+<section style="height: 1200px">Room</section>
+<div id="loop"></div>
+<section>End</section>
+
+<script>
+@@one-progress@@
+@@scroll-stage@@
+@@same-element@@
+@@sleep@@
+@@reduced@@
+@@safe-start@@
+</script>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const [toggle, bar, card, panel, close, story, stage, scene, two, loop, broken] =
+    ['toggle', 'bar', 'card', 'panel', 'close', 'story', 'stage', 'scene', 'two', 'loop', 'broken'].map(byId);
+  const test = {
+    click: { p: 0, draws: 0, jump: 0, wanted: 0 },
+    stage: { p: null, atOnce: false },
+    loop: { ticks: 0, longest: 0 },
+    // How far the panel was from the card in the last frame in which it was open.
+    gap: null,
+    way: () => stage.offsetHeight - scene.offsetHeight,
+    top: () => stage.getBoundingClientRect().top + scrollY,
+    at: (part) => Math.round(test.top() + part * test.way()),
+    where: () => Math.min(1, Math.max(0, (scrollY - test.top()) / test.way())),
+    picture: () => ({
+      p: test.stage.p,
+      parts: [...scene.children].map((part) => {
+        const { left, top } = part.getBoundingClientRect();
+        return [left, top, getComputedStyle(part).opacity];
+      }),
+    }),
+    hidden: () => [...story.querySelectorAll('p')].filter((p) => getComputedStyle(p).opacity === '0').map((p) => p.id),
+    // Opening or closing: the panel is neither in the place of the card nor in its own.
+    between: () => {
+      const { width } = panel.getBoundingClientRect();
+      return panel.open && width > card.offsetWidth + 1 && width < panel.offsetWidth - 1;
+    },
+    closed: () => [panel.open, getComputedStyle(card).visibility, document.activeElement.id],
+    // Resolves when nothing has moved for 200 ms.
+    rest: async () => {
+      const now = () => `${test.click.draws} ${panel.open} ${panel.style.transform} ${test.stage.p}`;
+      for (let before = null, since = performance.now(); performance.now() - since < 200;) {
+        if (now() !== before) since = performance.now();
+        before = now();
+        await new Promise(requestAnimationFrame);
+      }
+    },
+    grows: async () => {
+      const before = test.loop.ticks;
+      await new Promise((done) => setTimeout(done, 200));
+      return test.loop.ticks > before;
+    },
+    hide: (value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return document.hidden;
+    },
+  };
+
+  const go = progress((p) => {
+    test.click.jump = Math.max(test.click.jump, Math.abs(p - test.click.p));
+    test.click.p = p;
+    test.click.draws += 1;
+    bar.style.transform = `scaleX(${1 + p * 8})`;
+  }, 1200);
+  toggle.addEventListener('click', () => {
+    test.click.wanted = 1 - test.click.wanted;
+    go(test.click.wanted);
+  });
+
+  sameElement(card, panel, close, 1200);
+  (function watch() {
+    requestAnimationFrame(watch);
+    if (!panel.open) return;
+    const a = card.getBoundingClientRect();
+    const b = panel.getBoundingClientRect();
+    test.gap = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(a[side] - b[side])));
+  })();
+
+  byMotionSetting(() => safeStart(story, () => scrollStage(stage, (p) => {
+    test.stage.p = p;
+    story.style.setProperty('--p', p);
+  })), () => {});
+  test.stage.atOnce = test.stage.p !== null;
+
+  byMotionSetting(() => whileSeen(loop, (ms) => {
+    test.loop.ticks += 1;
+    test.loop.longest = Math.max(test.loop.longest, ms);
+  }), () => {});
+
+  if (location.search === '?broken') {
+    console.error = (error) => { test.caught = error.message; };
+    safeStart(broken, () => { throw new Error('planted failure'); });
+  }
+</script>
+</html>

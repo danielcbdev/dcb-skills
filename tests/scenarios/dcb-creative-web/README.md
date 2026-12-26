@@ -26,6 +26,7 @@ judges it, on whole sites.
 
 `setup.sh`, `serve.mjs` and `browser.mjs` say in their headers what they take and print. The tests are
 in `tests/unit/creative-web.bats`.
+`mechanics.html` belongs to those tests: it gets the code blocks of `references/motion.md` and is no scenario.
 
 ## Run protocol: differences
 

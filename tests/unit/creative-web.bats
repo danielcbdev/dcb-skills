@@ -666,3 +666,283 @@ creative_segment_has() {
   [ "$count" -ge 20 ]
   [ "$total" -le 2000000 ] || { echo "too much in all: $total"; return 1; }
 }
+
+# --- The text of the skill -----------------------------------------------------------------------
+
+CREATIVE_REFERENCES='build concept discovery explore from-url motion review'
+CREATIVE_MECHANICS='one-progress scroll-stage same-element sleep reduced safe-start'
+
+# creative_lines FILE: its number of lines, with a last one that has no end of line.
+creative_lines() {
+  awk 'END { print NR }' "$1"
+}
+
+@test "creative_web_limits" {
+  local name lines
+  lines="$(creative_lines "$CREATIVE_WEB_DIR/SKILL.md")"
+  [ "$lines" -ge 60 ] || { echo "SKILL.md has only $lines lines"; return 1; }
+  [ "$lines" -le 200 ] || { echo "SKILL.md: $lines lines"; return 1; }
+  for name in $CREATIVE_REFERENCES; do
+    lines="$(creative_lines "$CREATIVE_WEB_DIR/references/$name.md")"
+    [ "$lines" -ge 20 ] || { echo "$name.md has only $lines lines"; return 1; }
+    [ "$lines" -le 180 ] || { echo "$name.md: $lines lines"; return 1; }
+  done
+}
+
+@test "creative_web_reference_list" {
+  local found
+  found="$(cd "$CREATIVE_WEB_DIR/references" && find . -type f | sed 's/^\.\///; s/\.md$//' | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$found" = "$CREATIVE_REFERENCES " ] || { echo "found: $found"; return 1; }
+  # Each one is opened from SKILL.md. None sends the reader to another one.
+  if grep -n -E '\]\([^)]*\.md[^)]*\)' "$CREATIVE_WEB_DIR/references"/*.md; then
+    echo "a reference links to a file"
+    return 1
+  fi
+}
+
+@test "creative_web_criteria" {
+  [ "$(sed -n 's/^| \([0-9][0-9]*\) | .*[^ ] | .*[^ ] |$/\1/p' "$CREATIVE_WEB_DIR/SKILL.md" | tr '\n' ' ')" = '1 2 3 4 5 6 7 8 9 ' ]
+}
+
+@test "creative_web_record_headings" {
+  # The headings inside the block that starts with "# Creative direction".
+  [ "$(awk '/^```/ { inside = 0 } inside && /^## / { print } /^# Creative direction$/ { inside = 1 }' \
+    "$CREATIVE_WEB_DIR/SKILL.md" | sed 's/^## //; s/   *.*$//')" = "$(printf '%s\n' \
+    'Idea' 'Approved' 'Keep intact' 'Facts' 'Ambitious version' 'Pending')" ]
+}
+
+# creative_mechanic ID: the code of motion.md whose block starts with the comment "mechanic: ID".
+creative_mechanic() {
+  awk -v id="$1" '
+    /^```/ { inside = !inside; first = inside; mine = 0; next }
+    first { first = 0; mine = ($0 == "// mechanic: " id) }
+    mine { print }
+  ' "$CREATIVE_WEB_DIR/references/motion.md"
+}
+
+# creative_mechanics_page: mechanics.html with the code of motion.md in its places, in SITE.
+creative_mechanics_page() {
+  local line
+  SITE="$BATS_TEST_TMPDIR/site"
+  mkdir -p "$SITE"
+  while IFS= read -r line; do
+    case $line in
+      @@*@@) line="${line#@@}"; creative_mechanic "${line%@@}" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < "$CREATIVE_TOOLS/mechanics.html" > "$SITE/index.html"
+}
+
+@test "creative_mechanics_match" {
+  local id lines
+  [ "$(sed -n 's/^.*mechanic: \([a-z-]*\).*$/\1/p' "$CREATIVE_WEB_DIR/references/motion.md" | LC_ALL=C sort | tr '\n' ' ')" = \
+    "$(printf '%s\n' $CREATIVE_MECHANICS | LC_ALL=C sort | tr '\n' ' ')" ]
+  [ "$(sed -n 's/^@@\(.*\)@@$/\1/p' "$CREATIVE_TOOLS/mechanics.html" | LC_ALL=C sort | tr '\n' ' ')" = \
+    "$(printf '%s\n' $CREATIVE_MECHANICS | LC_ALL=C sort | tr '\n' ' ')" ]
+  creative_mechanics_page
+  for id in $CREATIVE_MECHANICS; do
+    creative_mechanic "$id" > "$BATS_TEST_TMPDIR/$id"
+    lines="$(creative_lines "$BATS_TEST_TMPDIR/$id")"
+    [ "$lines" -ge 5 ] && [ "$lines" -le 25 ] || { echo "$id: $lines lines"; return 1; }
+    [ "$(grep -c -x -F "// mechanic: $id" "$SITE/index.html")" -eq 1 ] || { echo "$id is not in the page"; return 1; }
+  done
+  # The page has no copy of its own.
+  if grep -n 'mechanic: ' "$CREATIVE_TOOLS/mechanics.html"; then return 1; fi
+}
+
+# creative_run STEPS: the steps must pass, without an error of the page.
+creative_run() {
+  creative_steps "$1"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  lack_re '^console='
+}
+
+@test "creative_mechanics_behave" {
+  creative_need_browser
+  local place same
+  creative_mechanics_page
+  creative_serve "$SITE"
+
+  # one-progress: the last click wins, from any state, and the number never jumps on the way.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"click\": \"#toggle\", \"times\": 5, \"every\": 80},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[test.click.p, test.click.wanted, test.click.jump < 0.05]\"},
+    {\"click\": \"#toggle\", \"times\": 3, \"every\": 80},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[test.click.p, test.click.wanted, test.click.jump < 0.05]\"},
+    {\"click\": \"#toggle\"},
+    {\"wait\": 250},
+    {\"eval\": \"test.click.p > 0 && test.click.p < 1\"},
+    {\"click\": \"#toggle\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"(test.click.before = test.click.draws, test.click.p)\"},
+    {\"wait\": 200},
+    {\"eval\": \"test.click.draws === test.click.before\"}
+  ]"
+  need 'eval.4=[1,1,true]'
+  need 'eval.7=[0,0,true]'
+  need 'eval.10=true'
+  # It went back, and then it asked for no more frames.
+  need 'eval.13=0'
+  need 'eval.15=true'
+
+  # scroll-stage: the picture belongs to the position, however the visitor got there.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"test.at(0.4)\"},
+    {\"eval\": \"test.stage.atOnce\"}
+  ]"
+  need 'eval.3=true'
+  place="$(printf '%s\n' "$output" | sed -n 's/^eval\.2=//p')"
+  [ "$place" -gt 0 ]
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"scroll\": $place, \"ms\": 500},
+    {\"wait\": 100},
+    {\"eval\": \"test.picture()\"},
+    {\"scroll\": 99999, \"ms\": 300},
+    {\"eval\": \"test.stage.p\"},
+    {\"scroll\": $place, \"ms\": 100},
+    {\"wait\": 100},
+    {\"eval\": \"test.picture()\"},
+    {\"reload\": true},
+    {\"wait\": 200},
+    {\"eval\": \"test.picture()\"},
+    {\"size\": [700, 500]},
+    {\"wait\": 200},
+    {\"eval\": \"Math.abs(test.stage.p - test.where()) < 0.001\"},
+    {\"size\": [1440, 900]},
+    {\"wait\": 200},
+    {\"eval\": \"test.picture()\"},
+    {\"open\": \"${URL}#middle\"},
+    {\"wait\": 200},
+    {\"eval\": \"[Math.abs(test.stage.p - 0.5) < 0.01, Math.abs(test.stage.p - test.where()) < 0.001]\"},
+    {\"scroll\": 0, \"ms\": 200},
+    {\"eval\": \"test.stage.p\"}
+  ]"
+  same="$(printf '%s\n' "$output" | sed -n 's/^eval\.4=//p')"
+  case $same in '{"p":0.4,'*) ;; *) echo "not at 0.4: $same"; return 1 ;; esac
+  need 'eval.6=1'
+  need "eval.9=$same"
+  need "eval.12=$same"
+  need 'eval.15=true'
+  need "eval.18=$same"
+  need 'eval.21=[true,true]'
+  need 'eval.23=0'
+
+  # same-element: closed at half way by the key and by the button, reversed, and open at rest.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"click\": \"#card\"},
+    {\"wait\": 300},
+    {\"eval\": \"test.between()\"},
+    {\"key\": \"Escape\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[test.closed(), test.gap < 20]\"},
+    {\"key\": \"Enter\"},
+    {\"wait\": 300},
+    {\"click\": \"#close\"},
+    {\"wait\": 100},
+    {\"eval\": \"test.between()\"},
+    {\"click\": \"#close\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[panel.open, getComputedStyle(panel).transform, document.activeElement.id, getComputedStyle(card).visibility]\"},
+    {\"key\": \"Escape\"},
+    {\"wait\": 100},
+    {\"key\": \"Escape\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"test.closed()\"},
+    {\"click\": \"#card\", \"times\": 5, \"every\": 80},
+    {\"size\": [700, 500]},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[panel.open, getComputedStyle(panel).transform]\"},
+    {\"key\": \"Escape\"},
+    {\"wait\": 200},
+    {\"size\": [1000, 800]},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[test.closed(), test.gap < 20]\"}
+  ]"
+  need 'eval.4=true'
+  need 'eval.7=[[false,"visible","card"],true]'
+  need 'eval.12=true'
+  need 'eval.15=[true,"matrix(1, 0, 0, 1, 0, 0)","close","hidden"]'
+  # On the second Escape the browser closes the panel by itself, wherever it is.
+  need 'eval.20=[false,"visible","card"]'
+  need 'eval.24=[true,"matrix(1, 0, 0, 1, 0, 0)"]'
+  need 'eval.29=[[false,"visible","card"],true]'
+
+  # sleep: no frame out of sight nor in a hidden tab, and it wakes up without a jump.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"test.grows()\"},
+    {\"eval\": \"loop.scrollIntoView()\"},
+    {\"wait\": 200},
+    {\"eval\": \"test.grows()\"},
+    {\"eval\": \"test.hide(true)\"},
+    {\"wait\": 100},
+    {\"eval\": \"test.grows()\"},
+    {\"eval\": \"test.hide(false)\"},
+    {\"wait\": 100},
+    {\"eval\": \"Promise.all([test.grows(), test.loop.longest <= 50])\"},
+    {\"scroll\": 0, \"ms\": 200},
+    {\"wait\": 200},
+    {\"eval\": \"test.grows()\"}
+  ]"
+  need 'eval.2=false'
+  need 'eval.5=true'
+  need 'eval.8=false'
+  need 'eval.11=[true,true]'
+  need 'eval.14=false'
+
+  # reduced: decided at the start and when the setting changes, in both directions.
+  creative_run "[
+    {\"reduced\": true},
+    {\"open\": \"$URL\"},
+    {\"eval\": \"[story.className, stage.offsetHeight < 900, test.hidden()]\"},
+    {\"click\": \"#toggle\"},
+    {\"wait\": 60},
+    {\"eval\": \"[test.click.p, test.click.draws]\"},
+    {\"click\": \"#card\"},
+    {\"wait\": 60},
+    {\"eval\": \"[panel.open, getComputedStyle(panel).transform]\"},
+    {\"key\": \"Escape\"},
+    {\"wait\": 60},
+    {\"eval\": \"test.closed()\"},
+    {\"eval\": \"loop.scrollIntoView()\"},
+    {\"wait\": 100},
+    {\"eval\": \"test.grows()\"},
+    {\"reduced\": false},
+    {\"wait\": 100},
+    {\"eval\": \"Promise.all([story.className, stage.offsetHeight > 900, test.grows()])\"},
+    {\"reduced\": true},
+    {\"wait\": 100},
+    {\"eval\": \"Promise.all([story.className, stage.offsetHeight < 900, test.hidden(), test.grows()])\"}
+  ]"
+  need 'eval.3=["",true,[]]'
+  need 'eval.6=[1,2]'
+  need 'eval.9=[true,"matrix(1, 0, 0, 1, 0, 0)"]'
+  need 'eval.12=[false,"visible","card"]'
+  need 'eval.15=false'
+  need 'eval.18=["moving",true,true]'
+  need 'eval.21=["",true,[],false]'
+
+  # safe-start: the text is there without scripts, and when the setup of a passage breaks.
+  creative_run "[
+    {\"scripts\": false},
+    {\"open\": \"$URL\"},
+    {\"text\": true},
+    {\"scripts\": true},
+    {\"open\": \"$URL\"},
+    {\"eval\": \"test.hidden().length > 0\"},
+    {\"open\": \"${URL}?broken\"},
+    {\"eval\": \"[broken.className, getComputedStyle(broken.querySelector('p')).opacity, test.caught]\"}
+  ]"
+  need 'text.3=Story one'
+  need 'text.3=Story two'
+  need 'text.3=Story three'
+  need 'text.3=Text of the section that breaks'
+  need 'eval.6=true'
+  need 'eval.8=["","1","planted failure"]'
+}
