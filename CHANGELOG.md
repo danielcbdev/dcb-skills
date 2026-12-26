@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `dcb-decide` skill: during the work, records decisions and questions in `docs/ai/decisions/` and `docs/ai/questions/` with the next free number, the required fields and an index row. It writes only on a unit branch, never commits, and records a decision only when a person stated it in the chat.
 - The `dcb-ship` skill: verifies a finished unit, sets `awaiting-approval` with a short report, and after the owner's approval merges it into the integration branch with `--no-ff`, with `done` inside the merge commit. It never pushes.
 - The `dcb-learn` skill: helps the user understand a project until they can explain it to someone else. It explains, asks with multiple choice and corrects, from the architecture to the business rules, and ends with a rehearsal. On request it draws the system and its main features, as a PDF when a Chromium-based browser is installed. Everything stays in `.dcb-learn/`, a local folder that Git ignores, and the project is never changed.
+- The `dcb-architect` skill: helps the user design a system, or a change to one that already runs. It asks only what could change the design, the user makes every choice, and the result is a short document another agent can build from, with a diagram in Mermaid and, on request, as a PDF. It writes only that document and its ignored folder, and never commits. Known limit: in the builder test, an agent asked to plan the first stage from the document alone still assumed facts the document did not state.
 
 ### Fixed
 

@@ -144,7 +144,7 @@ Code that is not in production yet follows the existing use, without the migrati
 
 ### 4.5 The interview
 
-One question per message, with options when they can be named. The agent asks **only what could change the design**, and does not ask what the request, the code or a decision already answers.
+One question per message, with options when they can be named. The agent asks **only what could change the design**, and does not ask what the request, the code or a decision already answers. A question that changes only one choice may wait for that choice.
 
 | Topic | What it decides |
 |---|---|
@@ -311,7 +311,7 @@ As [dcb-resume.md](dcb-resume.md) §5: POSIX `sh`, no network in scripts, self-c
 - The drawing of `dcb-learn` is reused, not rewritten. The marks of §4.13 are added to the shared file, and the drawings of `dcb-learn` do not change.
 - Mermaid text is generated and never drawn by the scripts: no Mermaid library is added.
 - The document is bounded to 64 KiB when a script reads it.
-- Spec 07 changes: invariant 7 gains the exception of §4.11, and invariants 5 and 7 name this skill. Spec 02 allows `sleep` in `draw.sh` too, for the same reason as in `dcb-learn`.
+- Spec 07 changes: invariant 7 gains the exception of §4.11, and invariants 5 and 7 name this skill. Spec 02 allows `sleep` only in the `lib/learn.sh` that both skills share, which waits for the browser.
 
 ## 6. Layout
 

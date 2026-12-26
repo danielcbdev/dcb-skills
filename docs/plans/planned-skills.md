@@ -14,7 +14,7 @@ Agreed with the maintainer on 2026-12-23. The skills never call each other: they
 
 ## Windows CI
 
-The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. Implementing the last planned skill includes restoring the `windows-latest` entry in `.github/workflows/ci.yml`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
+The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. It stays paused until the maintainer asks for it. Restoring it means restoring the `windows-latest` entry in `.github/workflows/ci.yml`, adding a step that runs `tests/pdf-smoke.sh` for `dcb-learn` and `dcb-architect`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
 
 ## Protocol skills
 
@@ -37,6 +37,6 @@ See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb
 
 ## System design skill: `dcb-architect`
 
-Specified, not implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. It is the last planned skill, so its implementation includes the Windows CI job above.
+Implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. Before a release it still needs one real design made by the maintainer (spec §7). Known limit: the builder test (A15) has not passed.
 
-See the [specification](../specs/dcb-architect.md).
+See the [specification](../specs/dcb-architect.md) and [implementation plan](p17-dcb-architect.md).
