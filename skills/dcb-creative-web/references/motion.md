@@ -55,11 +55,11 @@ Says "I heard you". Born from the feel of the material: weight, click, spring.
 
 ## Mechanics
 
-What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(scene, () => scrollStage(stage, draw)), () => {})`. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant.
+What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(section, () => scrollStage(stage, draw)), () => {})`. `progress` and `sameElement` read the setting by themselves and stay outside: inside, a card would not open with reduced motion. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant.
 
 ```js
 // mechanic: one-progress
-// draw(p) paints the whole passage from p alone, 0 to 1. A click only changes the target: go(1), go(0).
+// draw(p) paints the whole passage from p alone, 0 to 1. A click only changes the target: go(1), go(0). go(1, 0) also starts over.
 function progress(draw, ms = 600) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let p = 0, target = 0, last = 0, frame = 0;
@@ -71,7 +71,8 @@ function progress(draw, ms = 600) {
     frame = p === target ? 0 : requestAnimationFrame(step);
   };
   draw(p);
-  return (to) => {
+  return (to, from = p) => {
+    p = from;
     target = to;
     frame ||= requestAnimationFrame((now) => { last = now; step(now); });
   };
@@ -81,6 +82,7 @@ function progress(draw, ms = 600) {
 ```js
 // mechanic: scroll-stage
 // stage: a tall block, such as 300vh, whose first child is sticky and as high as the window.
+// overflow-x: hidden on an ancestor stops the sticky child. To cut what is outside, use overflow: clip.
 function scrollStage(stage, draw) {
   let frame = 0;
   const read = () => {
@@ -99,28 +101,29 @@ function scrollStage(stage, draw) {
 
 ```js
 // mechanic: same-element
-// panel: a <dialog> with the proportions of the card and transform-origin 0 0. close: a button in it.
-function sameElement(card, panel, close, ms) {
-  let open = false, away = false;
+// panel: one <dialog> for all the cards, child of <body>, with width and max-width of its own (a modal one has another limit).
+// <form method="dialog"> closes it at once, and only its picture goes back. fill(card) puts the content of the card in it.
+// .away { display: block; position: fixed; inset: 0; margin: auto; z-index: 1; transform-origin: 0 0; }
+function sameElement(cards, panel, fill, ms) {
+  let card;
   const go = progress((p) => {
-    if (!away) return;
-    const k = 1 - p * p * (3 - 2 * p);
+    if (!card) return;
+    const k = 1 - p * p * (3 - 2 * p), away = panel.open || p > 0;
     panel.style.transform = 'none';
     const a = card.getBoundingClientRect(), b = panel.getBoundingClientRect(); // the page may change size
     panel.style.transform = `translate(${(a.left - b.left) * k}px, ${(a.top - b.top) * k}px) scale(${1 + (a.width / b.width - 1) * k})`;
-    away = panel.open && (open || p > 0);
-    card.style.visibility = away ? 'hidden' : '';
-    if (!away) { panel.close(); card.focus(); } // a hidden card would not take the focus
+    panel.classList.toggle('away', away);
+    card.style.opacity = away ? 0 : ''; // with visibility it could not have the focus
   }, ms);
-  const turn = (to) => {
-    open = to;
-    if (open && !panel.open) { panel.showModal(); away = true; }
-    go(open ? 1 : 0);
-  };
-  card.addEventListener('click', () => turn(true));
-  close.addEventListener('click', () => turn(!open));
-  panel.addEventListener('cancel', (event) => { event.preventDefault(); turn(false); });
-  panel.addEventListener('close', () => { if (!panel.open) turn(false); }); // closed by the browser
+  cards.forEach((next) => next.addEventListener('click', () => {
+    if (card) card.style.opacity = '';
+    panel.inert = false;
+    fill(next);
+    panel.showModal();
+    go(1, next === card ? undefined : 0); // another card starts from its own place
+    card = next;
+  }));
+  panel.addEventListener('close', () => { if (!panel.open) { panel.inert = true; card.focus(); go(0); } });
 }
 ```
 
@@ -164,6 +167,7 @@ function byMotionSetting(full, calm) {
 ```js
 // mechanic: safe-start
 // HTML and CSS alone show the finished page. What hides, stacks or stretches is written under .moving.
+// start() is not async: load first, with the page finished, and call safeStart when everything is there.
 function safeStart(root, start) {
   let stop;
   const end = () => { root.classList.remove('moving'); stop?.(); };

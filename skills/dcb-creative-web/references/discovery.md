@@ -13,6 +13,10 @@ As you read, keep a list: each fact with its source, that is, the page, the file
 
 **Without numbers,** show the problem that was solved, the decision and what was delivered, as the material tells them. Tell individual work from the work of a team.
 
+## What must be kept
+
+In a redesign, list it as you read: content, brand, addresses, titles and descriptions for search engines, content system, forms, integrations, statistics and accessibility, as far as the site has them. Where nothing says whether something must stay intact, the question goes to the stop.
+
 ## Images
 
 Open every image at its full size, one by one. A file name or a small preview is not enough.

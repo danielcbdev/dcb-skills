@@ -26,9 +26,9 @@ What is on the screen is often a reduced copy, and the best image may not be an 
 - links that open a larger version, and the image for sharing in the `<head>`;
 - the list of files that the page loaded, after you scrolled to the end.
 
-Measure the file, not its frame on the page. Until the user answers about rights, keep the files that you download to look at in a temporary folder outside the project.
+Measure the file, not its frame on the page. The files that you download to look at stay in a temporary folder outside the project.
 
-**Rights.** That an image is on the site does not mean that the company may use it again. Ask once, at the stop. Name the ones that look like stock photos: a watermark, a library name in the file, a scene that could be anywhere.
+**Rights.** That an image is on the site does not mean that the company may use it again. Ask once, at the stop, and bring them into the project after the answer. After "go straight", use them, and the delivery says that the rights must be confirmed before publishing. In both cases, name the ones that look like stock photos: a watermark, a library name in the file, a scene that could be anywhere.
 
 ## 4. Map the addresses
 

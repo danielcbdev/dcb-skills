@@ -3,7 +3,7 @@
 ## Before the first file
 
 - **Technology.** The one of the project, with its conventions. In an empty folder, what the user names, otherwise plain HTML, CSS and JavaScript. The simplest technique that gives the effect wins. A new dependency needs a reason and a compatible license.
-- **What must be kept,** in a redesign: content, brand, addresses, titles and descriptions for search engines, content system, forms, integrations, statistics and accessibility, as far as the project has them. Write the list. Ask what the user wants intact only if nothing says it. An address that changes goes to the redirect configuration of the project, or to Pending in the record when there is none.
+- **Addresses that change,** in a redesign, go to the redirect configuration of the project, or to Pending in the record when there is none.
 - **The state before.** Take captures of the present pages, on desktop and at phone size. They are the "before" of the delivery, and in `elevate` the proof that the rest did not change.
 
 ## Elevate

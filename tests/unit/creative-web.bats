@@ -832,46 +832,98 @@ creative_run() {
   need 'eval.21=[true,true]'
   need 'eval.23=0'
 
-  # same-element: closed at half way by the key and by the button, reversed, and open at rest.
+  # one-progress: a page that did not answer for a time goes on from where it was.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"click\": \"#toggle\"},
+    {\"wait\": 200},
+    {\"eval\": \"test.block(400)\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[test.click.p, test.click.jump < 0.05]\"}
+  ]"
+  need 'eval.6=[1,true]'
+
+  # same-element: closing is at once and only the picture travels. Closed at half way by the key and by
+  # the button, opened again on the way, another size open and while closing.
   creative_run "[
     {\"open\": \"$URL\"},
     {\"click\": \"#card\"},
     {\"wait\": 300},
     {\"eval\": \"test.between()\"},
     {\"key\": \"Escape\"},
+    {\"eval\": \"[test.between(), ...test.state()]\"},
     {\"eval\": \"test.rest()\"},
-    {\"eval\": \"[test.closed(), test.gap < 20]\"},
+    {\"eval\": \"[...test.state(), test.gap < 20]\"},
     {\"key\": \"Enter\"},
-    {\"wait\": 300},
+    {\"wait\": 600},
     {\"click\": \"#close\"},
     {\"wait\": 100},
     {\"eval\": \"test.between()\"},
-    {\"click\": \"#close\"},
+    {\"click\": \"#card\"},
     {\"eval\": \"test.rest()\"},
-    {\"eval\": \"[panel.open, getComputedStyle(panel).transform, document.activeElement.id, getComputedStyle(card).visibility]\"},
+    {\"eval\": \"[...test.state(), test.whole(), test.start > 20]\"},
     {\"key\": \"Escape\"},
     {\"wait\": 100},
     {\"key\": \"Escape\"},
     {\"eval\": \"test.rest()\"},
-    {\"eval\": \"test.closed()\"},
+    {\"eval\": \"[...test.state(), test.gap < 20]\"},
     {\"click\": \"#card\", \"times\": 5, \"every\": 80},
     {\"size\": [700, 500]},
     {\"eval\": \"test.rest()\"},
-    {\"eval\": \"[panel.open, getComputedStyle(panel).transform]\"},
+    {\"eval\": \"[...test.state(), test.whole()]\"},
     {\"key\": \"Escape\"},
     {\"wait\": 200},
     {\"size\": [1000, 800]},
     {\"eval\": \"test.rest()\"},
-    {\"eval\": \"[test.closed(), test.gap < 20]\"}
+    {\"eval\": \"[...test.state(), test.gap < 20]\"}
   ]"
   need 'eval.4=true'
-  need 'eval.7=[[false,"visible","card"],true]'
-  need 'eval.12=true'
-  need 'eval.15=[true,"matrix(1, 0, 0, 1, 0, 0)","close","hidden"]'
-  # On the second Escape the browser closes the panel by itself, wherever it is.
-  need 'eval.20=[false,"visible","card"]'
-  need 'eval.24=[true,"matrix(1, 0, 0, 1, 0, 0)"]'
-  need 'eval.29=[[false,"visible","card"],true]'
+  need 'eval.6=[true,false,"0","1","card"]'
+  need 'eval.8=[false,"1","1","card",true]'
+  need 'eval.13=true'
+  need 'eval.16=[true,"0","1","close",true,true]'
+  need 'eval.21=[false,"1","1","card",true]'
+  need 'eval.25=[true,"0","1","close",true]'
+  need 'eval.30=[false,"1","1","card",true]'
+
+  # same-element: another card while the first closes. It starts from its own place.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"click\": \"#card\"},
+    {\"eval\": \"test.rest()\"},
+    {\"key\": \"Escape\"},
+    {\"wait\": 150},
+    {\"eval\": \"test.between()\"},
+    {\"click\": \"#second\"},
+    {\"wait\": 100},
+    {\"eval\": \"[panel.open, test.from.id, test.start < 20]\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[...test.state(), test.whole()]\"},
+    {\"key\": \"Escape\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[...test.state(), test.gap < 20]\"},
+    {\"click\": \"#card\"},
+    {\"wait\": 100},
+    {\"eval\": \"[test.from.id, test.start < 20]\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[...test.state(), test.whole()]\"}
+  ]"
+  need 'eval.6=true'
+  need 'eval.9=[true,"second",true]'
+  need 'eval.11=[true,"1","0","close",true]'
+  need 'eval.14=[false,"1","1","second",true]'
+  need 'eval.17=["card",true]'
+  need 'eval.19=[true,"0","1","close",true]'
+
+  # The undo of the two that listen: nothing wakes them up again.
+  creative_run "[
+    {\"reduced\": true},
+    {\"open\": \"$URL\"},
+    {\"eval\": \"test.undoneStage()\"},
+    {\"eval\": \"test.undoneLoop()\"}
+  ]"
+  need 'eval.3=[true,true,true,true]'
+  need 'eval.4=[true,true,true,true,true]'
 
   # sleep: no frame out of sight nor in a hidden tab, and it wakes up without a jump.
   creative_run "[
@@ -906,10 +958,10 @@ creative_run() {
     {\"eval\": \"[test.click.p, test.click.draws]\"},
     {\"click\": \"#card\"},
     {\"wait\": 60},
-    {\"eval\": \"[panel.open, getComputedStyle(panel).transform]\"},
+    {\"eval\": \"[...test.state(), test.whole()]\"},
     {\"key\": \"Escape\"},
     {\"wait\": 60},
-    {\"eval\": \"test.closed()\"},
+    {\"eval\": \"test.state()\"},
     {\"eval\": \"loop.scrollIntoView()\"},
     {\"wait\": 100},
     {\"eval\": \"test.grows()\"},
@@ -922,8 +974,8 @@ creative_run() {
   ]"
   need 'eval.3=["",true,[]]'
   need 'eval.6=[1,2]'
-  need 'eval.9=[true,"matrix(1, 0, 0, 1, 0, 0)"]'
-  need 'eval.12=[false,"visible","card"]'
+  need 'eval.9=[true,"0","1","close",true]'
+  need 'eval.12=[false,"1","1","card"]'
   need 'eval.15=false'
   need 'eval.18=["moving",true,true]'
   need 'eval.21=["",true,[],false]'

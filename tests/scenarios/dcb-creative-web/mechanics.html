@@ -10,8 +10,11 @@
   section { padding: 40px; }
   #start { height: 700px; box-sizing: border-box; }
   #bar { width: 100px; height: 20px; background: #444; transform-origin: 0 0; }
-  #card { width: 240px; height: 160px; margin: 60px 0 0 20vw; padding: 0; background: #7a9; border: 0; font: inherit; }
-  #panel { width: 600px; height: 400px; max-width: none; padding: 0; background: #7a9; border: 0; transform-origin: 0 0; }
+  #cards { position: relative; margin: 60px 0 0 20vw; }
+  #cards button { width: 240px; height: 160px; padding: 0; background: #7a9; border: 0; font: inherit; }
+  #cards #second { position: absolute; left: 45vw; top: 200px; background: #a97; }
+  #panel { width: 600px; height: 400px; max-width: none; max-height: none; padding: 0; background: #7a9; border: 0; }
+  .away { display: block; position: fixed; inset: 0; margin: auto; z-index: 1; transform-origin: 0 0; }
   /* As large as the panel, so that a click on the way cannot miss it. */
   #close { position: absolute; inset: 0; width: 100%; background: none; border: 0; }
   #stage { position: relative; }
@@ -29,8 +32,7 @@
 <section id="start">
   <button id="toggle">Toggle</button>
   <div id="bar"></div>
-  <button id="card">Card</button>
-  <dialog id="panel"><button id="close">Close</button></dialog>
+  <div id="cards"><button id="card">Card</button> <button id="second">Second</button></div>
 </section>
 <section id="story">
   <div id="stage">
@@ -46,6 +48,7 @@
 <section style="height: 1200px">Room</section>
 <div id="loop"></div>
 <section>End</section>
+<dialog id="panel"><form method="dialog"><button id="close">Close</button></form></dialog>
 
 <script>
 @@one-progress@@
@@ -57,13 +60,15 @@
 </script>
 <script>
   const byId = (id) => document.getElementById(id);
-  const [toggle, bar, card, panel, close, story, stage, scene, two, loop, broken] =
-    ['toggle', 'bar', 'card', 'panel', 'close', 'story', 'stage', 'scene', 'two', 'loop', 'broken'].map(byId);
+  const [toggle, bar, card, second, panel, close, story, stage, scene, two, loop, broken] =
+    ['toggle', 'bar', 'card', 'second', 'panel', 'close', 'story', 'stage', 'scene', 'two', 'loop', 'broken'].map(byId);
   const test = {
     click: { p: 0, draws: 0, jump: 0, wanted: 0 },
     stage: { p: null, atOnce: false },
     loop: { ticks: 0, longest: 0 },
-    // How far the panel was from the card in the last frame in which it was open.
+    // The card that the panel shows, and how far from it the panel was in the first frame and in the last one.
+    from: null,
+    start: null,
     gap: null,
     way: () => stage.offsetHeight - scene.offsetHeight,
     top: () => stage.getBoundingClientRect().top + scrollY,
@@ -77,15 +82,63 @@
       }),
     }),
     hidden: () => [...story.querySelectorAll('p')].filter((p) => getComputedStyle(p).opacity === '0').map((p) => p.id),
-    // Opening or closing: the panel is neither in the place of the card nor in its own.
+    // On the way: the panel has neither the size of the card nor its own.
     between: () => {
       const { width } = panel.getBoundingClientRect();
-      return panel.open && width > card.offsetWidth + 1 && width < panel.offsetWidth - 1;
+      return width > card.offsetWidth + 1 && width < panel.offsetWidth - 1;
     },
-    closed: () => [panel.open, getComputedStyle(card).visibility, document.activeElement.id],
+    // Open or not, how much is seen of each card, where the focus is.
+    state: () => [panel.open, ...[card, second].map((each) => getComputedStyle(each).opacity), document.activeElement.id],
+    whole: () => getComputedStyle(panel).transform === 'matrix(1, 0, 0, 1, 0, 0)',
+    // A page that does not answer for a time.
+    block: (ms) => { for (const end = performance.now() + ms; performance.now() < end;); },
+    // What still runs after the undo, one line for each thing that could wake it up.
+    wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+    undoneStage: async () => {
+      let draws = 0;
+      const seen = [];
+      const still = async (wake) => {
+        const before = draws;
+        wake();
+        await test.wait(100);
+        seen.push(draws === before);
+      };
+      const begin = async () => {
+        const stop = scrollStage(stage, () => { draws += 1; });
+        await test.wait(100);
+        return stop;
+      };
+      (await begin())();
+      seen.push(draws > 0);
+      await still(() => dispatchEvent(new Event('scroll')));
+      await still(() => { loop.style.height = '400px'; });
+      // With a frame already asked for.
+      const stop = await begin();
+      dispatchEvent(new Event('scroll'));
+      await still(stop);
+      return seen;
+    },
+    undoneLoop: async () => {
+      let ticks = 0;
+      loop.scrollIntoView();
+      const stop = whileSeen(loop, () => { ticks += 1; });
+      await test.wait(200);
+      const seen = [ticks > 0];
+      const still = async (wake) => {
+        const before = ticks;
+        wake();
+        await test.wait(200);
+        seen.push(ticks === before);
+      };
+      await still(stop);
+      await still(() => document.dispatchEvent(new Event('visibilitychange')));
+      await still(() => scrollTo(0, 0));
+      await still(() => loop.scrollIntoView());
+      return seen;
+    },
     // Resolves when nothing has moved for 200 ms.
     rest: async () => {
-      const now = () => `${test.click.draws} ${panel.open} ${panel.style.transform} ${test.stage.p}`;
+      const now = () => `${test.click.draws} ${panel.open} ${panel.className} ${panel.style.transform} ${test.stage.p}`;
       for (let before = null, since = performance.now(); performance.now() - since < 200;) {
         if (now() !== before) since = performance.now();
         before = now();
@@ -115,13 +168,20 @@
     go(test.click.wanted);
   });
 
-  sameElement(card, panel, close, 1200);
+  let fresh = false;
+  sameElement([card, second], panel, (next) => { test.from = next; fresh = true; }, 1200);
+  // Measured after each frame was painted.
   (function watch() {
     requestAnimationFrame(watch);
-    if (!panel.open) return;
-    const a = card.getBoundingClientRect();
-    const b = panel.getBoundingClientRect();
-    test.gap = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(a[side] - b[side])));
+    const first = fresh;
+    fresh = false;
+    setTimeout(() => {
+      const b = panel.getBoundingClientRect();
+      if (b.width === 0) return;
+      const a = test.from.getBoundingClientRect();
+      test.gap = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(a[side] - b[side])));
+      if (first) test.start = test.gap;
+    });
   })();
 
   byMotionSetting(() => safeStart(story, () => scrollStage(stage, (p) => {

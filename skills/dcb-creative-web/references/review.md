@@ -1,6 +1,6 @@
 # Review
 
-A build that passes and a still image do not prove a passage. Open the real page, use it, correct, and look again. Captures go to a temporary folder, outside the project, unless they are part of the delivery.
+A build that passes and a still image do not prove a passage. Open the real page, use it, correct, and look again.
 
 ## In the browser
 
@@ -28,7 +28,7 @@ Put captures of all the sections side by side. They are one world, or one of the
 
 Correct and look again. After the last edit, repeat the checks that it could have changed, and open every page once more. The review ends when each criterion that applies has its evidence, or when you say which one has not and why.
 
-In `redesign`, go through the list of what must be kept. In `elevate`, compare the rest of the page with the captures from before.
+In `redesign`, go through the list of what must be kept, made while reading. In `elevate`, compare the rest of the page with the captures from before.
 
 ## Without a browser
 
@@ -58,4 +58,4 @@ One numbering runs through the three, from the most to the least urgent in each 
 
 Then the nine criteria, in one line each: met, not met or not checked. If notes from 0 to 10 are asked for, call them an opinion and give the reason of each one.
 
-When the user asks for some of the findings, correct those and no others. If one of them needs a wider change, say so before you make it.
+When the user asks for some of the findings, that is `elevate`: those findings are the named part, and its steps apply. If one of them needs a wider change, ask before you make it.

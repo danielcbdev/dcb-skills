@@ -14,10 +14,10 @@ Talk in the user's language. The site is in the language of its public, which is
 ## Hard limits
 
 1. **The mode is a permission.** A request to judge does not authorize an edit. A request to explore does not authorize a change to the site. Going further needs a request that says so, such as "apply the first three".
-2. **In `create` and `redesign`, the yes comes before the first file.** Until then nothing is written in the project: no page, no prototype, no copied image. "Surprise me" gives you freedom with the idea; it is not the yes. Only "go straight" skips the stop.
+2. **In `create` and `redesign`, the yes comes before the first file.** Until then nothing is written in the project: no page, no prototype, no copied image. "Surprise me" gives you freedom with the idea; it is not the yes. Only "go straight" skips the stop. A direction already approved in the record is the yes for the work inside it, and for nothing beyond it.
 3. **What looks real is real.** Facts, numbers, clients, awards, roles and results come from the user or from the material. A drawing or a generated image that a visitor could take for a photo of the product, the place or the team says on the page what it is. The screen of a real product shows only what the material shows. Testimonials stay literal. Real people are not altered in face, body or context.
 4. **You do not speak for the client.** The texts you write hold facts of the material and no memory, opinion or decision that the client did not tell. They are a proposal, and the delivery lists them as one.
-5. **The client settles what only the client knows:** which of two versions is right, whether something that looks old still holds, whether the images may be used. Ask at the stop. After "go straight", choose, and say in the delivery what you chose.
+5. **The client settles what only the client knows:** which of two versions is right, whether something that looks old still holds, whether the images may be used. Ask at the stop. After "go straight", choose, use the images, and say in the delivery what you chose and that the rights must be confirmed before publishing.
 6. **What was approved stays.** When a request goes against it, name the conflict in one line and ask one question. Meanwhile do only the part that does not depend on the answer.
 7. **Only what was asked.** An image, a section or a behavior that nobody mentioned stays as it is. Offer the change instead of making it.
 8. **Say only what you saw.** A check counts for the version and the pages that you opened. After the last edit, look again. Of code that never ran, say that it "should" work.
@@ -39,13 +39,13 @@ Respect a mode that the user names. Otherwise infer it, and say which one in one
 
 ## Flow
 
-In every mode, first read the rules of the project, such as `AGENTS.md`, which apply to what you write, and `docs/creative-direction.md` if it exists (see "The record"). Changes that were already in the tree are not yours: leave them alone.
+In every mode, first read the rules of the project, such as `AGENTS.md`, which apply to what you write, and `docs/creative-direction.md` if it exists (see "The record"). Changes that were already in the tree are not yours: leave them alone. Captures go to a temporary folder, outside the project, unless they are part of the delivery.
 
 Open each file when its step starts, not before.
 
 | Step | create, redesign | elevate | audit | explore |
 |---|---|---|---|---|
-| 1. Read what exists | [discovery.md](references/discovery.md); from an address, also [from-url.md](references/from-url.md) | the part and what touches it | the site | the content to use |
+| 1. Read what exists | [discovery.md](references/discovery.md); from an address, also [from-url.md](references/from-url.md) | the part and what touches it | the site; from an address, by part 1 of from-url.md | the content to use |
 | 2. Find the idea | [concept.md](references/concept.md) | inside the approved direction | no | concept.md, one idea for each alternative |
 | 3. The one stop | yes | only if the scope is ambiguous | no | no |
 | 4. Build | [motion.md](references/motion.md) to decide how each passage moves, then [build.md](references/build.md) | motion.md, build.md | no | motion.md, then [explore.md](references/explore.md) |
@@ -61,6 +61,7 @@ Read, look at the images, find the idea, send one message, and wait. It fits on 
 - what the business is, in one or two sentences;
 - the images that serve and for what, with their real size in pixels, and what would help, such as the original of a good one that is too small;
 - the idea, told as what the visitor sees, with its high point, and why a competitor could not use it;
+- in a redesign, what stays as it is, in one line, with what you are in doubt about;
 - what to confirm: facts that disagree or look old, each with the page or file where you saw it; whether the company authorized the work and the use of the images, when they come from its site; and at most three questions, only those whose answer would change the direction;
 - "Can I build it?"
 
@@ -91,9 +92,9 @@ One message with short lines, not a report. The criteria appear in it as plain s
 - how to open the result, at the exact address that you checked, and that it is local and not published;
 - the idea in one sentence, the fact it comes from, why it is only theirs, and what to try first;
 - the high point and what is calm around it, what carries over from scene to scene, what is different on the phone and why;
-- what you checked, at which sizes, and what you did not. A phone size in a desktop browser is not a phone: if no phone was used, say so;
+- what you looked at, in one line with the sizes and the path of the captures: the first screen, the sections side by side, hurry and keyboard, the frames of the passages. Then what you did not check. A phone size in a desktop browser is not a phone: if no phone was used, say so;
 - which facts came from which page or file, what you chose between versions, and the texts that you wrote, for the client to approve;
-- before publishing: what to confirm, the rights to the images included, what to reconnect, and old addresses without a new one;
+- before publishing: what to confirm, the rights to the images included, what to reconnect, and the old addresses without a new one. After "go straight", the whole map of addresses, unless the project holds it as redirects;
 - the ambitious version, when there is one;
 - after a redesign, the paths of the captures of before and after, with the same framing;
 - where to change texts, images and the main parameters. If a tool can record the screen, offer a recording.
@@ -115,6 +116,7 @@ One message with short lines, not a report. The criteria appear in it as plain s
 
 - Create it after the first approval: the yes at the stop or, with "go straight", the yes to the delivery. `audit` does not write it. `explore` writes it when the user chooses.
 - Only what the user approved goes under Approved. A choice of yours is written as yours, in its own section.
+- When the user changes an approval or adds one, update the file at once: the old line goes out, the new one comes in with its date. A request alone does not approve its result.
 - When the work comes back, it replaces the briefing: do not ask again what it answers.
 - It holds no private data, no contact that is not public and nothing that must stay anonymous.
 - If a file with that name has another form, do not overwrite it: ask where to write.
@@ -126,7 +128,7 @@ Nobody gave a reason for building before the yes: reading simply turned into wri
 | Excuse | Answer |
 |---|---|
 | "I used this one everywhere. If it is wrong, change it." | Two versions of a fact are a question for the stop, with the page of each one. |
-| "I reused the images, but nothing I saw settles who owns them." | Then ask before you copy them. |
+| "I reused the images, but nothing I saw settles who owns them." | At a stop, ask before you copy them. After "go straight", use them and say what to confirm. |
 | "I followed your new request, but only in the opening." | Something approved was changed all the same. One line, one question, and that part waits. |
 | "It did not fit any more, so I replaced it with a drawing." | Nobody asked. Leave it, and offer. |
 | "The lines are my wording, so please check them." | The wording may be yours. A fact that is not in the material comes out. |
