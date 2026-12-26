@@ -30,7 +30,7 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | [P15](p15-dcb-ship.md) | `feat/dcb-ship` | The `dcb-ship` skill verifies a finished unit and, after approval, merges it into the integration branch ([spec](../specs/dcb-ship.md)). Ships in 1.2.0 | P14 |
 | [P16](p16-dcb-learn.md) | `feat/dcb-learn` | The `dcb-learn` skill helps the user understand a project until they can explain it, and draws it ([spec](../specs/dcb-learn.md)). Ships in 1.2.0 | v1.1.0 |
 | [P17](p17-dcb-architect.md) | `feat/dcb-architect` | The `dcb-architect` skill helps the user design a system, or a change to one, and leaves a document to build from ([spec](../specs/dcb-architect.md)). Ships in 1.2.0 | P16 |
-| [P18](p18-dcb-creative-web.md) | `feat/dcb-creative-web` | The `dcb-creative-web` skill designs and builds websites whose motion comes from the client's own subject ([spec](../specs/dcb-creative-web.md)). Independent of P17, `dcb-architect` | v1.1.0 |
+| [P18](p18-dcb-creative-web.md) | `feat/dcb-creative-web` | The `dcb-creative-web` skill designs and builds websites whose motion comes from the client's own subject ([spec](../specs/dcb-creative-web.md)). Implemented; ships in 1.2.0. Independent of P17, `dcb-architect` | v1.1.0 |
 
 Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 

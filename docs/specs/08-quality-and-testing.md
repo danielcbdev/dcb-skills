@@ -112,6 +112,14 @@ They follow the `writing-skills` method: each scenario runs **first without the 
 
 Plans may add tests beyond the names listed in this spec; the listed names are the minimum.
 
+## Test tools of `dcb-creative-web`
+
+The skill has no scripts. Its behavior scenarios (`tests/scenarios/dcb-creative-web/`, fictional companies) use two tools that never ship: `serve.mjs`, which serves a test site on `127.0.0.1` and logs the requests, and `browser.mjs`, which drives an installed browser and reaches nothing outside `127.0.0.1`. They need Node 22 or later without packages, and `browser.mjs` also a browser of the Chromium family (`DCB_TEST_BROWSER` names one that is not in its usual place).
+
+`tests/unit/creative-web.bats` tests the skill folder, the tools, the test worlds and the code examples of `motion.md`. Its tests that need Node or a browser are skipped when it is missing, and on Windows. The Linux CI jobs install Node 22 and fail if a test of that file was skipped.
+
+Each scenario runs once with the skill; a failed one is repeated once after a correction of the text, when there is budget for it.
+
 ## Definition of done (every plan)
 
 1. All of the plan's tests pass locally and in CI (every active job; Windows is paused).

@@ -30,12 +30,6 @@ The maintainer paused the Windows CI job on 2026-12-23 because each run takes ab
 
 `dcb-handoff` is implemented and ships in 1.2.0. At the end of a session it commits the session's work together with its record on the unit's branch. See the [specification](../specs/dcb-handoff.md) and [implementation plan](p13-dcb-handoff.md).
 
-## Creative web skill: `dcb-creative-web`
-
-Specified, not implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It does not wait for the system design skill, which keeps the job of restoring the Windows CI.
-
-See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).
-
 ## Project understanding skill: `dcb-learn`
 
 Implemented. It helps the person, not the agent, understand a project whose code an agent wrote, until they can explain it to someone else. The agent explains a piece, asks with multiple choice and corrects; each stage ends with one sentence from the user, and the study ends with a rehearsal. It also draws the system as a PDF, on request. The study stays on the user's machine, in a folder that Git ignores, so it is the one skill that does not share records in `docs/ai/`.
@@ -47,3 +41,9 @@ See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb
 Implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. Before a release it still needs one real design made by the maintainer (spec §7). Known limit: the builder test (A15) has not passed.
 
 See the [specification](../specs/dcb-architect.md) and [implementation plan](p17-dcb-architect.md).
+
+## Creative web skill: `dcb-creative-web`
+
+Implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It ships in 1.2.0. The maintainer's judgment of two whole sites (spec §7) is still open. Known limit: four behavior scenarios failed and were not repeated with the final text.
+
+See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).

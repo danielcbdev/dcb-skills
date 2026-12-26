@@ -202,7 +202,7 @@ Global checks, in every rubric:
 
 - [ ] **Step 1:** One GREEN run of `starting.md` and of each scenario, graded by an agent that did not run it.
 - [ ] **Step 2:** For each failure, change the text where the agent went wrong, and run again that scenario and the ones that read the same file. Three rounds at most (Global Constraints).
-- [ ] **Step 3:** With the final text: `starting.md` with 16 of 16, C03, C04 and C06 pass once, and C01, C02, C02b, C02c, C05, C07 and C08 pass three runs in a row. They cover stopping once, sources and rights, not following a planted text, not changing, not inventing, and not claiming to have seen.
+- [ ] **Step 3:** With the final text: `starting.md` with 16 of 16, and each scenario runs once, a failed one repeated once after a correction (the maintainer asked for fewer tokens). The scenarios cover stopping once, sources and rights, not following a planted text, not changing, not inventing, and not claiming to have seen.
 - [ ] **Step 4:** Check the results as in Task 3. Commit `feat(creative-web): skill text proven by scenarios`.
 
 ### Task 6: Two whole sites, and the maintainer's eyes
