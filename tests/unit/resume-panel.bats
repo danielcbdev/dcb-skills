@@ -7,8 +7,15 @@ load ../helpers/resume
 bats_require_minimum_version 1.5.0
 
 setup() {
-  DCB_TODAY=2026-01-02
-  export DCB_TODAY
+  on_day 2026-01-02
+}
+
+# on_day DATE: today, for the scripts and for every commit made from here on.
+on_day() {
+  DCB_TODAY=$1
+  GIT_COMMITTER_DATE="$1T12:00:00"
+  GIT_AUTHOR_DATE="$1T12:00:00"
+  export DCB_TODAY GIT_COMMITTER_DATE GIT_AUTHOR_DATE
 }
 
 # panel [ARGS...]: run panel.sh on $REPO with --agent tester and ARGS, stdout and stderr apart.
@@ -124,6 +131,43 @@ last_date() {
   cmp "$BATS_TEST_TMPDIR/before" "$outside"
 }
 
+@test "panel_current_row_has_the_date_of_the_commit_that_carries_it" {
+  on_day 2026-01-10
+  resume_repo
+  on_unit feat/cur
+  on_day 2026-01-12
+  resume_unit feat/other
+  git -C "$REPO" checkout -q feat/cur
+  on_day 2026-01-15
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  # The commit makes the current unit the newest one, so its row comes first already.
+  [ "$(grep '^| feat/' "$(status_file)" | sed -n 1p)" = "| feat/cur | in-progress | 2026-01-15 | next for feat/cur | docs/ai/work/feat--cur.md |" ]
+  has_file_line "| feat/other | in-progress | 2026-01-12 | next for feat/other | docs/ai/work/feat--other.md |"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  panel
+  [ "$status" -eq 0 ]
+  [ "$output" = "panel=unchanged" ]
+}
+
+@test "panel_edited_state_file_moves_the_current_date" {
+  on_day 2026-01-10
+  resume_repo
+  on_unit feat/cur
+  panel
+  need "panel=rewritten"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  on_day 2026-01-15
+  printf '| 2026-01-15 | tester | record reconciled | here |\n' >> "$REPO/docs/ai/work/feat--cur.md"
+  panel --allow-dirty-record
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "| feat/cur | in-progress | 2026-01-15 | next for feat/cur | docs/ai/work/feat--cur.md |"
+}
+
 @test "panel_unchanged_writes_nothing" {
   resume_repo
   on_unit feat/cur
@@ -150,12 +194,31 @@ last_date() {
   [ "$status" -eq 0 ]
   need "panel=rewritten"
   has_file_line "Updated: 2026-01-02 · by: tester"
-  has_file_line "| feat/old | done | $(last_date feat/old) | next for feat/old | docs/ai/work/feat--old.md |"
+  # A merged unit has no next step: the one in its state file is history.
+  has_file_line "| feat/old | done | $(last_date feat/old) | - | docs/ai/work/feat--old.md |"
   has_file_line "| feat/cur | in-progress | $(last_date feat/cur) | next for feat/cur | docs/ai/work/feat--cur.md |"
   ! grep -Fq "| feat/old | in-progress |" "$(status_file)" || false
   # Not done first, then done.
   [ "$(grep -n '^| feat/cur ' "$(status_file)" | cut -d: -f1)" -lt \
     "$(grep -n '^| feat/old ' "$(status_file)" | cut -d: -f1)" ]
+}
+
+@test "panel_drops_the_old_next_step_of_a_done_row" {
+  resume_repo
+  resume_unit feat/old
+  resume_merge feat/old
+  on_unit feat/cur
+  # The row as an earlier version wrote it: right state, next step of before the merge.
+  write_status '# Status\nUpdated: 2026-01-01 · by: x\n\n| Branch | State | Updated | Next step | File |\n|---|---|---|---|---|\n| feat/cur | in-progress | 2026-01-02 | next for feat/cur | docs/ai/work/feat--cur.md |\n| feat/old | done | 2026-01-02 | next for feat/old | docs/ai/work/feat--old.md |\n'
+  panel
+  [ "$status" -eq 0 ]
+  need "panel=rewritten"
+  has_file_line "| feat/old | done | 2026-01-02 | - | docs/ai/work/feat--old.md |"
+  has_file_line "| feat/cur | in-progress | 2026-01-02 | next for feat/cur | docs/ai/work/feat--cur.md |"
+  resume_git add -A
+  resume_git commit -q -m "docs(ai): reconcile record"
+  panel
+  [ "$output" = "panel=unchanged" ]
 }
 
 @test "panel_removes_abandoned_row" {

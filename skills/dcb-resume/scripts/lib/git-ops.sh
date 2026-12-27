@@ -25,21 +25,31 @@ dcb_git_has_worktree_marker() {
 dcb_git_setup() {
   dcb_git_op="$1"
   # Command-scope configuration can select the effective project hooks. Accept
-  # only the transport keys that callers may supply for their network commands.
+  # only the transport keys that callers may supply for their network commands
+  # and core.quotePath, output quoting that an agent may set in its shell.
   # Check key names alone. The local commands below do not use those values.
   count=${GIT_CONFIG_COUNT:-0}
   case $count in
     *[!0-9]* | ?????*) dcb_die "$1: invalid inherited command-scope Git configuration" ;;
   esac
-  [ -z "${GIT_CONFIG_PARAMETERS:-}" ] || dcb_die "$1: inherited command-scope Git configuration"
+  [ -z "${GIT_CONFIG_PARAMETERS:-}" ] ||
+    dcb_die "$1: inherited command-scope Git configuration: GIT_CONFIG_PARAMETERS"
   [ -z "${GIT_CONFIG:-}" ] || dcb_die "$1: inherited Git configuration file override"
   if [ "$count" -ne 0 ]; then
-    LC_ALL=C awk -v count="$count" 'BEGIN {
+    # Name the refused key so that nobody has to list the environment to find it.
+    # Its middle part can be a URL with credentials: print "*" in its place.
+    refused=$(LC_ALL=C awk -v count="$count" 'BEGIN {
       for (i = 0; i < count; i++) {
         key = tolower(ENVIRON["GIT_CONFIG_KEY_" i])
-        if (key !~ /^(http|credential)\.[^[:cntrl:]]+$/) exit 1
+        if (key == "core.quotepath" || key ~ /^(http|credential)\.[^[:cntrl:]]+$/) continue
+        n = split(key, part, ".")
+        if (key ~ /[[:cntrl:]]/ || n < 2 || part[1] !~ /^[a-z0-9-]+$/ || part[n] !~ /^[a-z][a-z0-9-]*$/)
+          print "unrecognized key"
+        else
+          print part[1] (n > 2 ? ".*." : ".") part[n]
+        exit 1
       }
-    }' || dcb_die "$1: inherited command-scope Git configuration"
+    }') || dcb_die "$1: inherited command-scope Git configuration: $refused"
     index=0
     while [ "$index" -lt "$count" ]; do
       unset "GIT_CONFIG_KEY_$index" "GIT_CONFIG_VALUE_$index"

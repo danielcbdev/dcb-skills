@@ -17,11 +17,13 @@ Include the version or commit, what you did, what you expected and what happened
 
 In scope:
 
-- the skill's scripts under `skills/dcb-ai-setup/scripts/`;
+- the skill's scripts under `skills/dcb-ai-setup/scripts/` and the other skills' scripts under `skills/*/scripts/`;
 - `install.sh`;
 - the files and hooks the skill generates in a project (agent configurations, git hooks, the session-start hook).
 
-Examples: a script that reads a secret, writes outside its allowed folders, overwrites a file it does not own, runs project code without a yes, uses the network, or an input that injects code or settings into a generated file.
+Examples: a script that reads a secret, writes outside its allowed folders, overwrites a file it does not own, runs project code without a yes, uses the network, or an input that injects code or settings into a generated file, the diagram page of `dcb-learn` and `dcb-architect` included.
+
+`dcb-creative-web` has no scripts: its limits are rules the agent follows ([spec §8](docs/specs/dcb-creative-web.md#8-security)). Text in a page or file that makes the agent break one of them is worth reporting.
 
 Out of scope: vulnerabilities in Claude Code, Codex, Cursor or Git themselves (report those to their vendors), and the weaknesses listed below.
 

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width">
+<title>Town Library</title>
+<style>
+@page{size:A4 landscape;margin:12mm}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{margin:0;background:#fff;color:#0f172a;font-family:"Helvetica Neue",Arial,"Liberation Sans","Noto Sans",sans-serif}
+section{break-after:page}section:last-child{break-after:auto}
+h1{font-size:13px;font-weight:400;color:#475569;margin:0}h2{font-size:24px;margin:2px 0 10px}
+svg{display:block;width:100%;height:auto}text{text-anchor:middle}
+.b{stroke-width:2}.person .b{fill:#ecfdf5;stroke:#047857}.part .b{fill:#eff6ff;stroke:#1d4ed8}.data .b{fill:#fffbeb;stroke:#b45309}.outside .b{fill:#f8fafc;stroke:#475569}
+.d{stroke:#b45309;stroke-width:2}.a{stroke:#475569;stroke-width:2}
+.t{font-size:15px;font-weight:600;fill:#0f172a}.n{font-size:11px;fill:#334155}
+.h{fill:#fff}.l{font-size:12px;fill:#1e293b}
+.k{fill:#0f172a}.m{font-size:13px;font-weight:600;fill:#fff}
+ul,ol{margin:12px 0 0;padding:0 0 0 24px;font-size:14px;line-height:1.55}
+footer{margin-top:12px;font-size:11px;color:#475569}
+@media screen{body{max-width:1080px;margin:24px auto;padding:0 16px}section{margin-bottom:56px}}
+</style></head><body>
+<section>
+<h1>Town Library</h1>
+<h2>The whole system</h2>
+<svg role="img" aria-label="The whole system" viewBox="-10.0 0.0 924.0 270.0">
+<defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+<line class="a" x1="156.0" y1="58.0" x2="256.0" y2="58.0" stroke-dasharray="7 5" marker-end="url(#m1)"/>
+<line class="a" x1="402.0" y1="58.0" x2="502.0" y2="58.0" marker-end="url(#m1)"/>
+<line class="a" x1="748.0" y1="58.0" x2="648.0" y2="58.0" marker-end="url(#m1)"/>
+<line class="a" x1="575.0" y1="100.0" x2="575.0" y2="174.0" marker-end="url(#m1)"/>
+<line class="a" x1="640.4" y1="100.0" x2="755.6" y2="174.0" marker-end="url(#m1)"/>
+<g class="person"><rect class="b" x="10.0" y="16.0" width="146" height="84" rx="30"/><text class="t" x="83.0" y="55.0">Reader</text><text class="n" x="83.0" y="72.0">borrows the books</text></g>
+<g class="outside"><rect class="b" x="256.0" y="16.0" width="146" height="84" rx="0"/><text class="t" x="329.0" y="55.0">Phone app</text><text class="n" x="329.0" y="72.0">shows the catalog</text></g>
+<g class="part"><rect class="b" x="502.0" y="16.0" width="146" height="84" rx="10"/><text class="t" x="575.0" y="55.0">Loan service</text><text class="n" x="575.0" y="72.0">decides and writes down</text></g>
+<g class="data"><rect class="b" x="502.0" y="174.0" width="146" height="84" rx="3"/><line class="d" x1="502.0" y1="182.0" x2="648.0" y2="182.0"/><text class="t" x="575.0" y="218.0">Loans</text><text class="n" x="575.0" y="235.0">every loan and its date</text></g>
+<g class="person"><rect class="b" x="748.0" y="16.0" width="146" height="84" rx="30"/><text class="t" x="821.0" y="63.0">Library staff</text></g>
+<g class="outside"><rect class="b" x="748.0" y="174.0" width="146" height="84" rx="0"/><text class="t" x="821.0" y="221.0">Message company</text></g>
+<rect class="h" x="159.9" y="39.0" width="92.2" height="14"/><text class="l" x="206.0" y="50.0">picks a book ?</text>
+<rect class="h" x="418.5" y="25.0" width="67.0" height="28"/><text class="l" x="452.0" y="36.0">asks for a</text><text class="l" x="452.0" y="50.0">loan</text>
+<rect class="h" x="651.9" y="39.0" width="92.2" height="14"/><text class="l" x="698.0" y="50.0">marks a return</text>
+<rect class="h" x="580.0" y="130.0" width="92.2" height="14"/><text class="l" x="626.1" y="141.0">keeps the loan</text>
+<rect class="h" x="662.8" y="80.4" width="79.6" height="28"/><text class="l" x="702.6" y="91.4">asks to warn</text><text class="l" x="702.6" y="105.4">the reader</text>
+</svg>
+<ul>
+<li>Only the loan service changes a loan.</li>
+<li><b>?</b> Reader → Phone app: the app is not in this project</li>
+</ul>
+<footer>Town Library · 2026-01-15 · abc1234</footer>
+</section>
+<section>
+<h1>Town Library</h1>
+<h2>Returning a late book</h2>
+<svg role="img" aria-label="Returning a late book" viewBox="-21.0 0.0 700.0 112.0">
+<defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+<line class="a" x1="156.0" y1="58.0" x2="256.0" y2="58.0" marker-end="url(#m2)"/>
+<line class="a" x1="402.0" y1="58.0" x2="502.0" y2="58.0" marker-end="url(#m2)"/>
+<g class="person"><rect class="b" x="10.0" y="16.0" width="146" height="84" rx="30"/><text class="t" x="83.0" y="63.0">Library staff</text></g>
+<g class="part"><rect class="b" x="256.0" y="16.0" width="146" height="84" rx="10"/><text class="t" x="329.0" y="63.0">Loan service</text></g>
+<g class="data"><rect class="b" x="502.0" y="16.0" width="146" height="84" rx="3"/><line class="d" x1="502.0" y1="24.0" x2="648.0" y2="24.0"/><text class="t" x="575.0" y="68.0">Loans</text></g>
+<rect class="k" x="384.0" y="4.0" width="24.0" height="24" rx="12"/><text class="m" x="396.0" y="21.0">2</text>
+<rect class="k" x="194.0" y="46.0" width="24.0" height="24" rx="12"/><text class="m" x="206.0" y="63.0">1</text>
+<rect class="k" x="440.0" y="46.0" width="24.0" height="24" rx="12"/><text class="m" x="452.0" y="63.0">3</text>
+</svg>
+<ol>
+<li>The staff says that the book is back.</li>
+<li>The service counts the days after the date of return.</li>
+<li>It closes the loan and writes down the fine.</li>
+</ol>
+<footer>Town Library · 2026-01-15 · abc1234</footer>
+</section>
+</body></html>

@@ -1,0 +1,24 @@
+FERRY TIMES (Sandholm Ferries)
+image: ferry-times.jpg
+
+The problem
+On the pier people did not know if the boat was coming. The timetable was right on paper and wrong
+on a windy day. The crew answered the same question all morning.
+
+What we made
+An app that opens on the next ferry from the pier you are standing on, says in words if it is
+cancelled and why, and holds the ticket without a connection.
+
+Who did what
+We were a team of four: two developers, one service designer and me. The service designer ran the
+interviews with the crews. The developers built the app and the feed with the cancellations.
+Mine: the flow, the screens, the wording of the delays, and the tests on the pier with a prototype.
+
+What I decided and would defend
+- No search on the first screen. Whoever stands on a pier wants that pier.
+- "Not today: wind" instead of a red symbol.
+- The ticket is large and yellow, so that the crew sees it from the gangway.
+
+How it ended
+It is in use. I have no figures, the company did not measure before and after, so please don't
+write that it improved something by so much.

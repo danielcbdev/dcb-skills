@@ -141,7 +141,14 @@ check_file() {
   report network "${GIT}submodule([[:space:]]+-[^[:space:]]+)*[[:space:]]+(update|add)([^A-Za-z0-9_-]|\$)" "$f"
   report network '/dev/(tcp|udp)/' "$f"
   report eval '(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)' "$f"
-  report git_ops "${GIT}(stash|reset|rebase|merge|clean|filter-branch)([^A-Za-z0-9_-]|\$)" "$f"
+  report git_ops "${GIT}(stash|reset|rebase|clean|filter-branch)([^A-Za-z0-9_-]|\$)" "$f"
+  # dcb-ship is the only skill that merges: update.sh brings the integration branch
+  # into the unit, merge.sh merges the approved unit into the integration branch.
+  case $f in
+    */skills/dcb-ship/scripts/update.sh | */skills/dcb-ship/scripts/merge.sh | \
+      skills/dcb-ship/scripts/update.sh | skills/dcb-ship/scripts/merge.sh) ;;
+    *) report git_ops "${GIT}merge([^A-Za-z0-9_-]|\$)" "$f" ;;
+  esac
   report git_ops '--no-verify' "$f"
   # -n is --no-verify for commit (also bundled: -nm, -an); --amend rewrites history.
   report git_ops "${GIT}commit([[:space:]]+[^;|&]*)?[[:space:]](-[A-Za-z]*n[A-Za-z]*|--amend)([[:space:]=]|\$)" "$f"

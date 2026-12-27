@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harrow Fell Observatory</title>
+  <meta name="description" content="A small public observatory on Harrow Fell. Open to everyone on clear Friday nights.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="page">
+  <header class="bar">
+    <a class="name" href="#top">Harrow Fell Observatory</a>
+    <nav aria-label="Main">
+      <a href="#visit">Visit</a>
+      <a href="#night">The night</a>
+      <a href="#gallery">Gallery</a>
+      <a href="#book">Book</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="opening" id="top">
+      <img src="images/dome-night.jpg" width="1800" height="1000" alt="">
+      <div class="inner">
+        <h1>The sky is open on Fridays</h1>
+        <p>A small public observatory on Harrow Fell. Come up, wait for your eyes to get used to the dark, and look.</p>
+        <a class="button" href="#book">Book a place</a>
+      </div>
+    </section>
+
+    <section class="light" id="visit">
+      <div class="inner">
+        <h2>Visit</h2>
+        <div class="columns">
+          <div>
+            <p>We open every Friday from September to April, one hour after sunset. An evening lasts about two hours. It is free, and run by volunteers.</p>
+            <p>If it is cloudy we stay closed, and we write to everyone who has booked by four in the afternoon.</p>
+            <p class="note">Children under twelve are welcome with an adult.</p>
+            <p>To find out how to get here without a car, <a href="#travel">click here</a>.</p>
+          </div>
+          <figure class="frame">
+            <img src="images/path.jpg" width="4000" height="2667" alt="Three visitors on the path up to the white dome">
+            <figcaption>The path takes ten minutes from the car park.</figcaption>
+          </figure>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <h3>What to bring</h3>
+            <p>Warm clothes, also in September, and shoes for a gravel path. No white torches, please: we lend red ones.</p>
+          </article>
+          <article class="card" id="travel">
+            <h3>By bus</h3>
+            <p>Line 7 stops at Fell Gate, at the foot of the path. The last bus back to town leaves at 23:40.</p>
+          </article>
+          <article class="card">
+            <h3>Access</h3>
+            <p>The path has no steps. The eyepiece can be lowered to a wheelchair. Tell us when you book and we meet you at the car park.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark" id="night">
+      <div class="inner">
+        <h2>The night</h2>
+        <p>First the red lamp goes on, then the dome opens. It takes twenty minutes until you see the faint things, so we begin with the bright ones.</p>
+        <div class="cards">
+          <article class="card">
+            <h3>The Moon and the planets</h3>
+            <p>Whatever is up that night. Saturn makes most people laugh out loud.</p>
+          </article>
+          <article class="card">
+            <h3>The large telescope</h3>
+            <p>A reflector with a 50 cm mirror, built by the members in 1987 and moved by hand.</p>
+          </article>
+          <article class="card">
+            <h3>Outside, lying down</h3>
+            <p>Mats, blankets and somebody who knows the constellations.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark gallery" id="gallery">
+      <div class="inner">
+        <h2>Gallery</h2>
+        <p>Taken by our members from the fell. Choose one to see it large.</p>
+        <div class="photos">
+          <button class="card" type="button"><img src="images/moon.jpg" width="1000" height="1000" alt="The Moon, a little more than half lit"><span>The Moon, first quarter</span></button>
+          <button class="card" type="button"><img src="images/saturn.jpg" width="1200" height="800" alt="Saturn with its rings"><span>Saturn</span></button>
+          <button class="card" type="button"><img src="images/spiral.jpg" width="1200" height="900" alt="A spiral galaxy with two arms"><span>A spiral galaxy</span></button>
+          <button class="card" type="button"><img src="images/trails.jpg" width="1200" height="800" alt="Star trails above a tree"><span>Star trails, one long exposure</span></button>
+          <button class="card" type="button"><img src="images/eclipse.jpg" width="1000" height="700" alt="A total eclipse above a row of people"><span>The eclipse, members' trip</span></button>
+          <button class="card" type="button"><img src="images/telescope.jpg" width="1200" height="800" alt="The large telescope under the open dome"><span>The large telescope</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="light" id="book">
+      <div class="inner">
+        <h2>Book a place</h2>
+        <p>There is room for twenty people each night. We answer by e-mail.</p>
+        <form method="post" action="/book">
+          <label for="name">Name</label>
+          <input id="name" name="name" autocomplete="name" required>
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+          <label for="date">Friday</label>
+          <input id="date" name="date" type="date" required>
+          <label for="people">How many are you?</label>
+          <input id="people" name="people" type="number" min="1" max="6" value="2" required>
+          <button class="button" type="submit">Ask for places</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <p>Harrow Fell Observatory, Fell Gate. Phone 555-0163, <a href="mailto:dome@harrowfell.example">dome@harrowfell.example</a></p>
+  </footer>
+</div>
+
+<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <img src="images/moon.jpg" alt="">
+  <p></p>
+  <div class="viewer-buttons">
+    <button type="button" data-go="-1">Previous</button>
+    <button type="button" data-go="1">Next</button>
+    <button type="button" data-close>Close</button>
+  </div>
+</div>
+<script src="site.js"></script>
+</body>
+</html>

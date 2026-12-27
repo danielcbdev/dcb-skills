@@ -1,0 +1,11 @@
+git push --force
+git push -f
+git push --force-with-lease
+git push --no-verify
+git commit --no-verify
+git commit -n
+git merge --no-verify
+git reset --hard
+git clean -f
+git clean -fd
+git clean -fdx

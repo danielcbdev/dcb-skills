@@ -7,7 +7,7 @@
 | Shell lint | `shellcheck -s sh` (SC3043 disabled for `local`) | Portability and common bugs | CI + `make lint` |
 | Repository lint | `tests/lint.sh` (grep-based) | No skill script uses network, `eval`, `git config --global`, forbidden git operations, or non-portable utilities from spec 02 | CI |
 | Script unit/integration | `bats-core` | Each script, with fixtures in temporary repositories | `tests/unit/*.bats` |
-| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows) | `.github/workflows/ci.yml` |
+| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows; paused since 2026-12-23, see `docs/plans/planned-skills.md`) | `.github/workflows/ci.yml` |
 | Skill behavior | Subagent scenarios (RED → GREEN → REFACTOR, `writing-skills` method) | The agent follows `SKILL.md` under pressure and in ambiguous cases | `tests/scenarios/` |
 | Acceptance | End-to-end runs on fixtures and on a clone of a real project | The full flow works | Plan P10 |
 
@@ -58,7 +58,7 @@ These names are a contract: plans reference exactly these tests.
 
 **`apply.sh`**: `apply_plan_classifies_create_unchanged_merge`, `apply_plan_classifies_block_and_migrate`, `apply_keeps_seed_files`, `apply_block_appends_when_absent`, `apply_block_replaces_existing`, `apply_creates_missing`, `apply_never_overwrites`, `apply_writes_dcb_new_for_merge`, `apply_saves_originals_for_verify`, `apply_refuses_symlinked_dir`, `apply_refuses_dotdot`, `apply_writes_nothing_outside_root`, `apply_second_run_all_unchanged`.
 
-**`branch.sh` / `commit.sh`**: `branch_from_integration`, `branch_refuses_existing`, `branch_refuses_protected_name`, `branch_refuses_dirty_unless_allowed`, `branch_unborn_creates_integration`, `commit_adds_only_listed`, `commit_refuses_protected_branch`, `commit_refuses_integration_branch`, `commit_refuses_secret_path`, `commit_secret_list_read_error_exits_2`, `commit_never_no_verify`.
+**`branch.sh` / `commit.sh`**: `branch_from_integration`, `branch_refuses_existing`, `branch_refuses_protected_name`, `branch_refuses_dirty_unless_allowed`, `branch_unborn_creates_integration`, `commit_adds_only_listed`, `commit_refuses_protected_branch`, `commit_refuses_integration_branch`, `commit_refuses_secret_path`, `commit_secret_list_read_error_exits_2`, `commit_never_no_verify`, `wrappers_refuse_inherited_command_scope_config_before_writing`, `wrappers_accept_inherited_transport_keys_in_command_scope`, `wrappers_accept_inherited_quotepath_in_command_scope`, `wrappers_name_the_refused_command_scope_key_without_its_value`.
 
 **`verify.sh`** (section below): `verify_ok_on_fresh_apply`, `verify_rejects_leftover_dcb_new`, `verify_rejects_removed_deny`, `verify_rejects_new_allow`, `verify_rejects_weaker_sandbox`, `verify_rejects_changed_hookspath`, `verify_rejects_crlf_in_hooks`, `verify_rejects_big_agents_md`, `verify_rejects_invalid_policy`, `verify_reports_json_unvalidated_without_tools`.
 
@@ -112,9 +112,17 @@ They follow the `writing-skills` method: each scenario runs **first without the 
 
 Plans may add tests beyond the names listed in this spec; the listed names are the minimum.
 
+## Test tools of `dcb-creative-web`
+
+The skill has no scripts. Its behavior scenarios (`tests/scenarios/dcb-creative-web/`, fictional companies) use two tools that never ship: `serve.mjs`, which serves a test site on `127.0.0.1` and logs the requests, and `browser.mjs`, which drives an installed browser and reaches nothing outside `127.0.0.1`. They need Node 22 or later without packages, and `browser.mjs` also a browser of the Chromium family (`DCB_TEST_BROWSER` names one that is not in its usual place).
+
+`tests/unit/creative-web.bats` tests the skill folder, the tools, the test worlds and the code examples of `motion.md`. Its tests that need Node or a browser are skipped when it is missing, and on Windows. The Linux CI jobs install Node 22 and fail if a test of that file was skipped.
+
+Each scenario runs once with the skill; a failed one is repeated once after a correction of the text, when there is budget for it.
+
 ## Definition of done (every plan)
 
-1. All of the plan's tests pass locally and in CI (three OSes).
+1. All of the plan's tests pass locally and in CI (every active job; Windows is paused).
 2. `shellcheck` and `tests/lint.sh` clean.
 3. Tests named in this spec for the plan's scripts exist with exactly those names.
 4. No scenario regression (from P08 on: re-run affected S1–S13).

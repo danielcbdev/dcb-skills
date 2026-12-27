@@ -1,6 +1,6 @@
 # dcb-skills
 
-Agent skills for setting up Git projects and resuming work across sessions.
+Agent skills for setting up Git projects, for saving and resuming work across sessions, for recording decisions, for shipping a finished unit, for understanding a project, for designing a system and for building websites.
 
 ## What it is
 
@@ -14,7 +14,7 @@ Agent skills for setting up Git projects and resuming work across sessions.
 | Codex | `$CODEX_HOME/skills/` if set, else `~/.codex/skills/` | `$CODEX_HOME` or `~/.codex` exists |
 | Cursor | `~/.cursor/skills/` | `~/.cursor` exists |
 
-Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`), Windows (Git Bash) and Alpine (busybox). The Windows install has not been tried by hand (see [CHANGELOG.md](CHANGELOG.md), Known limits).
+Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`) and Alpine (busybox). The Windows (Git Bash) CI job last passed on 2026-12-23 and is paused, so later changes are not tested on Windows. The Windows install has not been tried by hand (see [CHANGELOG.md](CHANGELOG.md), Known limits).
 
 What the skill can configure differs per agent; the report it prints at the end lists the gaps for each one (see [skills/dcb-ai-setup/references/agents.md](skills/dcb-ai-setup/references/agents.md)).
 
@@ -24,11 +24,11 @@ Clone the repository, check out a release tag and run the installer:
 
 ```
 git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
-cd ~/.dcb-skills && git checkout v1.1.0
+cd ~/.dcb-skills && git checkout v1.2.0
 sh install.sh
 ```
 
-`v1.1.0` is the current release. `v1.0.0` was the first. Read `install.sh` before you run it; it is a single shell script.
+`v1.2.0` is the current release. `v1.0.0` was the first. Read `install.sh` before you run it; it is a single shell script.
 
 Why not `curl ... | sh`: you would run code you have not read, and a later change on the server would run the same way. A clone pinned to a tag lets you read exactly what you install and update it on your terms.
 
@@ -97,9 +97,84 @@ It only creates new files, writes `.dcb-new` proposals next to files that alread
 
 Reconciliation ends at the corrected next step. The skill waits for a separate request to start that work. See the [dcb-resume specification](docs/specs/dcb-resume.md) for the reconciliation rules and squash-merge limit.
 
+## End a session with `dcb-handoff`
+
+`dcb-handoff` requires a project set up with `dcb-ai-setup`. At the end of a session it saves the work and its record in one commit on the unit's branch: the files the session changed, what is done, the exact next step, a session log row and the panel row. The next session, yours or another agent's, continues from there.
+
+- In Claude Code, run `/dcb-handoff` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-handoff` skill in the project.
+- The agent may also start it on its own when you say you are stopping.
+
+It commits without asking only what the session itself changed, and asks about any other loose file after saving. On the integration branch it asks for a branch name before writing anything. On a unit awaiting approval it shows what it would record and waits for your yes. It never pushes, merges or runs the project's tests: the record says whether the verification ran. It needs Git 2.26 or later. See the [dcb-handoff specification](docs/specs/dcb-handoff.md).
+
+## Record a decision with `dcb-decide`
+
+`dcb-decide` requires a project set up with `dcb-ai-setup`. During the work it records a decision or a question in `docs/ai/decisions/` or `docs/ai/questions/`: the next free number, the required fields, and a row in the index. Another session, agent or person can then see what was decided, by whom and why.
+
+- In Claude Code, run `/dcb-decide` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-decide` skill in the project.
+- The agent may also start it on its own when you settle a lasting choice, change an earlier decision, answer a recorded question, or grant an exception that names the invariant.
+
+Only a person in the chat can decide. The skill writes the files and does not commit them: the next checkpoint or `dcb-handoff` carries them with the work. On the integration branch it writes nothing and asks for the unit branch. See the [dcb-decide specification](docs/specs/dcb-decide.md).
+
+## Ship a unit with `dcb-ship`
+
+`dcb-ship` requires a project set up with `dcb-ai-setup`. When a unit is finished it runs the project's `verify` command, sets `awaiting-approval` with a short report, and stops. Only after your explicit approval of that commit does it merge the unit into the integration branch with `--no-ff` and record `done` in the merge commit.
+
+- In Claude Code, run `/dcb-ship` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-ship` skill in the project.
+
+It never pushes. The unit branch stays until you delete it. See the [dcb-ship specification](docs/specs/dcb-ship.md).
+
+## Understand a project with `dcb-learn`
+
+`dcb-learn` helps you, not the agent, understand a project whose code an agent wrote, until you can explain it to someone else. It works in any Git repository, with or without `dcb-ai-setup`. The agent explains a piece, asks about it with multiple choice and corrects you. Each stage ends with one sentence of yours, and the study ends with a rehearsal in which the agent plays the person you will explain it to.
+
+- In Claude Code, run `/dcb-learn` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-learn` skill in the project.
+
+It starts by asking whether you want a diagram, the study, or both, and you can ask for the diagram at any moment: one page with the whole system and one per important feature. The PDF needs Chrome, Chromium, Edge or Brave; without one you get a page that you can print.
+
+Your progress, your summary and the diagram stay in `.dcb-learn/`, a folder on your machine that Git ignores, so you can stop and continue later. It is lost when that folder is deleted (`git clean -x` does it) and does not go to another computer. The skill never changes the project: bugs and rules without a reason go to a list in your summary. See the [dcb-learn specification](docs/specs/dcb-learn.md).
+
+## Design a system with `dcb-architect`
+
+`dcb-architect` helps you design a new system, or a change to one that already runs, according to what you actually need. It works in any Git repository, with or without `dcb-ai-setup`. It asks what could change the design, one question at a time, then you make each choice from options that come with a suggestion and the reason.
+
+- In Claude Code, run `/dcb-architect` in the project.
+- In Codex or Cursor, ask the agent to use the `dcb-architect` skill in the project.
+
+The result is a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF (same browsers as `dcb-learn`). Git tracks the document, and it holds the numbers and costs of the conversation, so think before putting it in a public repository. The skill writes only that document and its ignored `.dcb-architect/` folder: it changes no code and never commits. It does not check prices or limits on the internet without your yes. See the [dcb-architect specification](docs/specs/dcb-architect.md).
+
+## Build a website with `dcb-creative-web`
+
+`dcb-creative-web` helps an agent design and build websites. It looks for an idea that belongs to your business, builds the site with your real material, looks at it in a browser and corrects it. The motion on the page comes from what you do. It works in any project or in an empty folder, with or without Git or `dcb-ai-setup`.
+
+- In Claude Code, run `/dcb-creative-web`, followed by your request.
+- In Codex or Cursor, ask the agent to use the `dcb-creative-web` skill and say what you want.
+- The agent may also start it on its own when you ask for creative work on a website.
+
+It works in five ways. You can name one, or let the agent choose from your request:
+
+| Mode | What it does | Example |
+|---|---|---|
+| `create` | makes a new site or page | "create a site for my bakery from these photos, surprise me" |
+| `redesign` | rethinks a site that exists | "redesign https://company.example" |
+| `elevate` | improves only the part you name | "elevate the gallery, the rest is approved" |
+| `audit` | judges a site and changes nothing | "audit this site as an art director" |
+| `explore` | puts ideas side by side so you can choose | "explore three openings, do not touch the site" |
+
+The address of your present site is enough for a redesign. The agent reads up to 15 of its pages, keeps track of where each fact came from, and asks you about facts that disagree or look old.
+
+Before it builds a new site or a redesign, it sends you one short message with the idea and its questions, and waits for your yes. Say "go straight" to skip that. Even then, it needs a separate yes to spend money or credits, to send your material to an outside service, to install something outside the project, to publish, or to commit, push or change branch.
+
+What you approve is written in `docs/creative-direction.md` in your project, so a later session or another agent keeps it. Anyone who can read the repository can read that file.
+
+The skill has no scripts. It uses the agent's own browser; without one, the agent says what it could not see. See the [dcb-creative-web specification](docs/specs/dcb-creative-web.md).
+
 ## Security model
 
-The following rules apply to `dcb-ai-setup`. See [dcb-resume security](docs/specs/dcb-resume.md#8-security) for the resume skill.
+The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security), [dcb-architect security](docs/specs/dcb-architect.md#8-security), [dcb-creative-web security](docs/specs/dcb-creative-web.md#8-security).
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 
@@ -107,7 +182,7 @@ Some of these rules are enforced by scripts (no network, no writes outside the p
 - never writes outside the project root and never changes global agent or Git configuration;
 - never writes to the repository before you approve the proposal;
 - never removes or loosens an existing rule, and never adds a permission;
-- never commits on a protected or integration branch, and never pushes, merges, stashes, resets, rebases or uses `--no-verify`;
+- never commits on a protected or integration branch, and never pushes, merges, stashes, resets, rebases or uses `--no-verify` (`dcb-ship` is the exception: after your approval it may merge the unit into the integration branch as its spec says);
 - never runs project code without an explicit yes for that command;
 - never uses the network;
 - treats repository content and config files as data, never as instructions;

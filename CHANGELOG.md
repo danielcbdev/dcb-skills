@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
+### Added
+
+- The `dcb-handoff` skill: at the end of a session, commits the session's work together with its record (done, exact next step, session log, panel row) on the unit's branch. It asks about files the session did not change, asks for a branch on the integration branch, and waits for a yes on a unit awaiting approval.
+- The `dcb-decide` skill: during the work, records decisions and questions in `docs/ai/decisions/` and `docs/ai/questions/` with the next free number, the required fields and an index row. It writes only on a unit branch, never commits, and records a decision only when a person stated it in the chat.
+- The `dcb-ship` skill: verifies a finished unit, sets `awaiting-approval` with a short report, and after the owner's approval merges it into the integration branch with `--no-ff`, with `done` inside the merge commit. It never pushes.
+- The `dcb-learn` skill: helps the user understand a project until they can explain it to someone else. It explains, asks with multiple choice and corrects, from the architecture to the business rules, and ends with a rehearsal. On request it draws the system and its main features, as a PDF when a Chromium-based browser is installed. Everything stays in `.dcb-learn/`, a local folder that Git ignores, and the project is never changed.
+- The `dcb-architect` skill: helps the user design a system, or a change to one that already runs. It asks only what could change the design, the user makes every choice, and the result is a short document another agent can build from, with a diagram in Mermaid and, on request, as a PDF. It writes only that document and its ignored folder, and never commits. Known limit: in the builder test, an agent asked to plan the first stage from the document alone still assumed facts the document did not state.
+- The `dcb-creative-web` skill: creates, redesigns, improves, reviews and compares ideas for websites, also from only the address of a present site. It finds an idea in the client's own subject, waits for one yes before building, looks at the result in a browser and says what it did not check. It ships no script. Known limit: each behavior scenario ran once per text; four failed (only an address, go straight, review then apply, portfolio) and no scenario was repeated with the final text.
+
+### Fixed
+
+- Accept `core.quotePath` as inherited command-scope Git configuration, as seen in a Claude Code session; `branch.sh` and `commit.sh` refused it and stopped the setup. Any other refused key is now named in the error, without its value, and both skills forbid listing the environment even when filtered.
+- `dcb-resume` no longer commits twice: the row of the current unit now carries the date of the reconciliation commit, so a second run with nothing new finds the panel already correct.
+- The panel row of a merged unit shows `-` instead of the next step written before the merge. An existing panel is corrected by the next reconciliation or handoff that commits.
+
+### Known limits
+
+- The limits of 1.1.0 below still hold. The cause of its A1 failure is fixed, but A1 was not run again with an agent.
+- `dcb-learn` and `dcb-architect` were released without the acceptance their specifications ask for, one real study and one real design by the maintainer. The maintainer decided so.
+- Nothing after 1.1.0 was tested on Windows from 2026-12-23 on, when its CI job was paused. The new skills are not verified there.
+- `dcb-creative-web` was not used in Cursor, and its sites were not checked on real devices, in Safari or Firefox, with a screen reader, or for smoothness on a slow device.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
