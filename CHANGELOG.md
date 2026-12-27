@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CONTRIBUTING.md`.
+
+### Changed
+
+- The tests run on Windows (Git Bash) again, on six machines at once. They cover every skill, and the PDF of `dcb-learn` and `dcb-architect`. A skipped signal test is now an error.
+- `dcb-creative-web` gives, in the delivery, one line for each page or file with the facts taken from it.
+
+### Fixed
+
+- `dcb-ai-setup` in Codex: the sandbox of Codex refuses to write in `.codex`, and the setup stopped with part of the files written. `apply.sh` now tries every destination folder first and changes nothing when one refuses, and the skill tells Codex to ask for approval.
+
+### Verified
+
+- Acceptance A2, a whole setup in Codex, passed, and the eight skills start in Codex ([record](tests/acceptance/2026-12-27-codex-start.md)).
+
 ## [1.2.1] - 2026-12-27
 
 Documentation only. The skills work as in 1.2.0; only their version number changed.

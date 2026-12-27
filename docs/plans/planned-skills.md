@@ -15,7 +15,7 @@ Agreed with the maintainer on 2026-12-23. The skills never call each other: they
 
 ## Windows CI
 
-The maintainer paused the Windows CI job on 2026-12-23 because each run takes about 47 minutes. It stays paused until the maintainer asks for it. Restoring it means restoring the `windows-latest` entry in `.github/workflows/ci.yml`, adding a step that runs `tests/pdf-smoke.sh` for `dcb-learn` and `dcb-architect`, fixing whatever fails there, and undoing the "paused" notes in the README, spec 08 and the roadmap.
+Paused on 2026-12-23, because each run took about 47 minutes on one machine, and back since 2026-12-27. The test files are now divided among six machines, and `tests/run-files.sh` fails when a test does not run or a signal test is skipped. The first part also draws a PDF with `dcb-learn` and `dcb-architect` (`tests/pdf-smoke.sh`).
 
 ## Protocol skills
 

@@ -7,7 +7,7 @@
 | Shell lint | `shellcheck -s sh` (SC3043 disabled for `local`) | Portability and common bugs | CI + `make lint` |
 | Repository lint | `tests/lint.sh` (grep-based) | No skill script uses network, `eval`, `git config --global`, forbidden git operations, or non-portable utilities from spec 02 | CI |
 | Script unit/integration | `bats-core` | Each script, with fixtures in temporary repositories | `tests/unit/*.bats` |
-| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows; paused since 2026-12-23, see `docs/plans/planned-skills.md`) | `.github/workflows/ci.yml` |
+| Portability | CI matrix | `dash` (ubuntu), `bash 3.2` (macos `/bin/sh`), Git Bash (windows, in six parts) | `.github/workflows/ci.yml` |
 | Skill behavior | Subagent scenarios (RED → GREEN → REFACTOR, `writing-skills` method) | The agent follows `SKILL.md` under pressure and in ambiguous cases | `tests/scenarios/` |
 | Acceptance | End-to-end runs on fixtures and on a clone of a real project | The full flow works | Plan P10 |
 
@@ -56,7 +56,7 @@ These names are a contract: plans reference exactly these tests.
 
 **`stage.sh`**: `stage_creates_full_tree_in_tmp`, `stage_respects_agent_list`, `stage_build_mode_adds_specs_plans`, `stage_touches_nothing_in_repo`.
 
-**`apply.sh`**: `apply_plan_classifies_create_unchanged_merge`, `apply_plan_classifies_block_and_migrate`, `apply_keeps_seed_files`, `apply_block_appends_when_absent`, `apply_block_replaces_existing`, `apply_creates_missing`, `apply_never_overwrites`, `apply_writes_dcb_new_for_merge`, `apply_saves_originals_for_verify`, `apply_refuses_symlinked_dir`, `apply_refuses_dotdot`, `apply_writes_nothing_outside_root`, `apply_second_run_all_unchanged`.
+**`apply.sh`**: `apply_plan_classifies_create_unchanged_merge`, `apply_plan_classifies_block_and_migrate`, `apply_keeps_seed_files`, `apply_block_appends_when_absent`, `apply_block_replaces_existing`, `apply_creates_missing`, `apply_never_overwrites`, `apply_writes_dcb_new_for_merge`, `apply_saves_originals_for_verify`, `apply_refuses_symlinked_dir`, `apply_refuses_dotdot`, `apply_writes_nothing_outside_root`, `apply_second_run_all_unchanged`, `apply_writes_nothing_when_one_folder_cannot_be_written`, `apply_can_run_again_after_a_folder_was_refused`.
 
 **`branch.sh` / `commit.sh`**: `branch_from_integration`, `branch_refuses_existing`, `branch_refuses_protected_name`, `branch_refuses_dirty_unless_allowed`, `branch_unborn_creates_integration`, `commit_adds_only_listed`, `commit_refuses_protected_branch`, `commit_refuses_integration_branch`, `commit_refuses_secret_path`, `commit_secret_list_read_error_exits_2`, `commit_never_no_verify`, `wrappers_refuse_inherited_command_scope_config_before_writing`, `wrappers_accept_inherited_transport_keys_in_command_scope`, `wrappers_accept_inherited_quotepath_in_command_scope`, `wrappers_name_the_refused_command_scope_key_without_its_value`.
 
@@ -122,7 +122,7 @@ Each scenario runs once with the skill; a failed one is repeated once after a co
 
 ## Definition of done (every plan)
 
-1. All of the plan's tests pass locally and in CI (every active job; Windows is paused).
+1. All of the plan's tests pass locally and in CI (every job).
 2. `shellcheck` and `tests/lint.sh` clean.
 3. Tests named in this spec for the plan's scripts exist with exactly those names.
 4. No scenario regression (from P08 on: re-run affected S1–S13).
