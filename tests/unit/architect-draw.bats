@@ -259,6 +259,35 @@ pdf_dir() {
   ' "$BATS_TEST_TMPDIR/drawn" | cmp - "$REPO/x.md"
 }
 
+# The awk of Git Bash drops the CR of a line before the program sees it.
+@test "draw_keeps_crlf_when_awk_drops_it" {
+  local lf="$BATS_TEST_TMPDIR/lf" real
+  real="$(command -v awk)"
+  design x.md
+  cat "$REPO/x.md" > "$lf"
+  with_drawing "$lf" "$ARCH_FIXTURES/plain.txt" | awk '{ printf "%s\r\n", $0 }' > "$BATS_TEST_TMPDIR/drawn"
+  awk '{ printf "%s\r\n", $0 }' "$lf" > "$REPO/x.md"
+  rm "$LEARN_TOOLS/awk"
+  cat > "$LEARN_TOOLS/awk" << EOF
+#!/bin/sh
+# Only a call whose last argument is the copy of the document reads it without its CR.
+for last; do :; done
+case \$last in
+  */old)
+    tr -d '\\r' < "\$last" > "\$last.read"
+    n=\$#
+    while [ "\$n" -gt 1 ]; do set -- "\$@" "\$1"; shift; n=\$((n - 1)); done
+    shift
+    exec "$real" "\$@" "\$last.read" ;;
+esac
+exec "$real" "\$@"
+EOF
+  chmod +x "$LEARN_TOOLS/awk"
+  draw x.md
+  done_with pages=2 mermaid=updated
+  cmp "$BATS_TEST_TMPDIR/drawn" "$REPO/x.md"
+}
+
 @test "draw_refuses_damaged_marks" {
   local good="$BATS_TEST_TMPDIR/good" mark
   design x.md
@@ -540,7 +569,9 @@ pdf_dir() {
   # being made.
   race() {
     rm -f "$LEARN_TOOLS/tail"
-    printf '#!/bin/sh\n"%s" "$@"\nPATH=/usr/bin:/bin\ncd "%s"\n%s\n' "$real" "$REPO" "$1" > "$LEARN_TOOLS/tail"
+    # shellcheck disable=SC2016 # expanded by the fake
+    printf '#!/bin/sh\n"%s" "$@"\n[ -e "${3%%old}new" ] || exit 0\nPATH=/usr/bin:/bin\ncd "%s"\n%s\n' \
+      "$real" "$REPO" "$1" > "$LEARN_TOOLS/tail"
     chmod +x "$LEARN_TOOLS/tail"
     draw docs/x.md
     [ "$status" -eq 1 ] && [ -z "$output" ] || show
@@ -609,7 +640,11 @@ writes() {
   done_with pages=2 mermaid=updated
   cmp "$REPO/x.md" "$BATS_TEST_TMPDIR/expected"
   cmp "$link" "$BATS_TEST_TMPDIR/expected"
-  [ "$(ls -l "$REPO/x.md" | cut -c1-10)" = -rw-r----- ]
+  # Git Bash shows the permissions of Windows, not those of chmod.
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) ;;
+    *) [ "$(ls -l "$REPO/x.md" | cut -c1-10)" = -rw-r----- ] ;;
+  esac
 }
 
 @test "draw_undoes_a_failed_write" {

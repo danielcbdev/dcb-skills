@@ -97,19 +97,19 @@ fields=$(tr -d '\r\000' < "$tmp/old" | dcb_architect_head) || dcb_die 'draw: can
 [ "$fields" != invalid ] || refuse not-a-design
 [ "$(tr -d '\000' < "$tmp/old" | wc -c)" -eq "$size" ] || refuse damaged
 
-# The line of each mark, and 1 when the start mark ends in CRLF. A mark counts only when it is alone
-# on its line, wherever that is. The description ends at the first "-->" after its mark; any other
-# comment may end like that too. The open mark leaves the document at the approval.
+# The line of each mark. A mark counts only when it is alone on its line, wherever that is. The
+# description ends at the first "-->" after its mark; any other comment may end like that too. The
+# open mark leaves the document at the approval.
 lines=$(awk '
   function mark(name) {
     at[name] = NR
     times[name]++
   }
-  { cr = sub(/\r$/, "") }
+  { sub(/\r$/, "") }
   $0 == "<!-- dcb-architect:design -->" { mark("design") }
   $0 == "<!-- dcb-architect:map" { mark("map") }
   $0 == "-->" && times["map"] && !times["stop"] { mark("stop") }
-  $0 == "<!-- dcb-architect:diagram:start -->" { mark("start"); crlf = cr }
+  $0 == "<!-- dcb-architect:diagram:start -->" { mark("start") }
   $0 == "<!-- dcb-architect:diagram:end -->" { mark("end") }
   $0 == "<!-- dcb-architect:open -->" { mark("open") }
   END {
@@ -118,13 +118,16 @@ lines=$(awk '
       if (times[name[i]] != 1 || (i > 1 && at[name[i]] < at[name[i - 1]])) damaged = 1
     if (times["open"] > 1 || (times["open"] && at["open"] < at["end"])) damaged = 1
     if (damaged) print "damaged"
-    else print at["map"], at["stop"], at["start"], at["end"], crlf
+    else print at["map"], at["stop"], at["start"], at["end"]
   }
 ' "$tmp/old") || dcb_die 'draw: cannot read the document'
 [ "$lines" != damaged ] || refuse damaged
-read -r map stop start end crlf << EOF_LINES
+read -r map stop start end << EOF_LINES
 $lines
 EOF_LINES
+# 1 when the start mark ends in CRLF. Not asked to awk: the one of Git Bash drops the CR of a line
+# before the program sees it.
+crlf=$(tail -n "+$start" "$tmp/old" | head -n 1 | tr -dc '\r' | wc -c)
 
 # --- the drawing ----------------------------------------------------------------------------------
 awk -v after="$map" -v before="$stop" 'NR > after && NR < before' "$tmp/old" > "$tmp/description" ||

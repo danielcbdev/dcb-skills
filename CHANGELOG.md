@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `dcb-ai-setup` in Codex: the sandbox of Codex refuses to write in `.codex`, and the setup stopped with part of the files written. `apply.sh` now tries every destination folder first and changes nothing when one refuses, and the skill tells Codex to ask for approval.
+- `dcb-architect` on Windows: the drawing kept in a document with CRLF line endings was written with LF.
 
 ### Verified
 
