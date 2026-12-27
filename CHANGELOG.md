@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README is shorter, has animated images and a Portuguese translation (`README.pt-BR.md`). The details of each skill, the installer and the security model moved to `docs/guide.md`.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

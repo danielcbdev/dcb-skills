@@ -4,7 +4,7 @@
 
 ```
 dcb-skills/
-├── README.md                  what it is, install, usage, security, limits
+├── README.md                  what it is, install, limits (README.pt-BR.md: translation)
 ├── LICENSE                    MIT
 ├── SECURITY.md                how to report vulnerabilities; guarantees and non-guarantees
 ├── CHANGELOG.md               Keep a Changelog + SemVer
