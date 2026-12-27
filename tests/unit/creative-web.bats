@@ -794,6 +794,23 @@ creative_run() {
   need 'eval.2=[0,0,1,0,0]'
 }
 
+@test "creative_mechanics_rest_after_slow_frame" {
+  creative_need_browser
+  creative_mechanics_page
+  creative_serve "$SITE"
+  # A frame longer than the rest wait must not make rest() return while the panel is still closing.
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"click\": \"#second\"},
+    {\"eval\": \"test.rest()\"},
+    {\"key\": \"Escape\"},
+    {\"eval\": \"(() => { const frame = requestAnimationFrame.bind(window); window.requestAnimationFrame = (draw) => frame((now) => setTimeout(() => draw(now), 250)); return true; })()\"},
+    {\"eval\": \"test.rest()\"},
+    {\"eval\": \"[...test.state(), test.gap < 20]\"}
+  ]"
+  need 'eval.7=[false,"1","1","second",true]'
+}
+
 @test "creative_mechanics_behave" {
   creative_need_browser
   local place same

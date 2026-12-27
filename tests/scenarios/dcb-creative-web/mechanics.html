@@ -138,12 +138,21 @@
       await still(() => loop.scrollIntoView());
       return seen;
     },
-    // Resolves when nothing has moved for 200 ms.
+    // Resolves when nothing has moved for 200 ms and for several frames in a row.
+    // A frame longer than 200 ms must still be followed by another sample.
     rest: async () => {
       const now = () => `${test.click.draws} ${panel.open} ${panel.className} ${panel.style.transform} ${test.stage.p}`;
-      for (let before = null, since = performance.now(); performance.now() - since < 200;) {
-        if (now() !== before) since = performance.now();
-        before = now();
+      let before = null, since = performance.now(), still = 0;
+      for (;;) {
+        const current = now();
+        if (current !== before) {
+          since = performance.now();
+          still = 0;
+        } else {
+          still += 1;
+        }
+        before = current;
+        if (still >= 3 && performance.now() - since >= 200) return;
         await new Promise(requestAnimationFrame);
       }
     },
