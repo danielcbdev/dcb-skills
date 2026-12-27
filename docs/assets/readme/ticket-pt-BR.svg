@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 304" width="1000" height="304" role="img" aria-labelledby="t d" font-family="'Helvetica Neue',Helvetica,Arial,'Liberation Sans',sans-serif">
+<title id="t">Uma proposta de setup que só é gravada depois que você responde aplicar</title>
+<desc id="d">A proposta lista os arquivos. A palavra aplicar é carimbada nela, e só então cada arquivo é marcado como gravado, em uma branch própria.</desc>
+<style>
+.run{animation:11s linear infinite both}
+.before{opacity:0;animation-name:before}
+@keyframes before{0%,37.27%{opacity:1}39.09%,100%{opacity:0}}
+.after{animation-name:after}
+@keyframes after{0%,39.09%{opacity:0}41.82%,100%{opacity:1}}
+.stamp{animation-name:stamp;transform-origin:848px 154px}
+@keyframes stamp{0%,32.73%{opacity:0;transform:scale(2.4)}34.09%{opacity:1;transform:scale(1.8);animation-timing-function:cubic-bezier(.7,0,1,1)}36.36%{opacity:1;transform:scale(.94)}38.18%,100%{opacity:1;transform:none}}
+.stub{animation-name:stub;transform-origin:720px 280px;transform:translateX(16px) rotate(2.5deg)}
+@keyframes stub{0%,36.36%{transform:none}37.09%{transform:translateY(4px)}39.09%{transform:none;animation-timing-function:cubic-bezier(.3,0,.2,1)}45.45%,100%{transform:translateX(16px) rotate(2.5deg)}}
+.all{animation-name:all}
+@keyframes all{0%{opacity:0;transform:translateY(16px);animation-timing-function:cubic-bezier(.2,.8,.2,1)}5.45%,96.36%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+.l0{animation-name:l0}@keyframes l0{0%,7.27%{clip-path:inset(0 100% 0 0)}10.45%,100%{clip-path:inset(0 0 0 0)}}
+.t0{animation-name:t0}@keyframes t0{0%,45.45%{stroke-dashoffset:1;opacity:0}45.64%{opacity:1}47.73%,100%{stroke-dashoffset:0;opacity:1}}
+.l1{animation-name:l1}@keyframes l1{0%,10.91%{clip-path:inset(0 100% 0 0)}14.09%,100%{clip-path:inset(0 0 0 0)}}
+.t1{animation-name:t1}@keyframes t1{0%,48.00%{stroke-dashoffset:1;opacity:0}48.18%{opacity:1}50.27%,100%{stroke-dashoffset:0;opacity:1}}
+.l2{animation-name:l2}@keyframes l2{0%,14.55%{clip-path:inset(0 100% 0 0)}17.73%,100%{clip-path:inset(0 0 0 0)}}
+.t2{animation-name:t2}@keyframes t2{0%,50.55%{stroke-dashoffset:1;opacity:0}50.73%{opacity:1}52.82%,100%{stroke-dashoffset:0;opacity:1}}
+.l3{animation-name:l3}@keyframes l3{0%,18.18%{clip-path:inset(0 100% 0 0)}21.36%,100%{clip-path:inset(0 0 0 0)}}
+.t3{animation-name:t3}@keyframes t3{0%,53.09%{stroke-dashoffset:1;opacity:0}53.27%{opacity:1}55.36%,100%{stroke-dashoffset:0;opacity:1}}
+.l4{animation-name:l4}@keyframes l4{0%,21.82%{clip-path:inset(0 100% 0 0)}25.00%,100%{clip-path:inset(0 0 0 0)}}
+.t4{animation-name:t4}@keyframes t4{0%,55.64%{stroke-dashoffset:1;opacity:0}55.82%{opacity:1}57.91%,100%{stroke-dashoffset:0;opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.moving{display:none}}
+</style>
+<g class="run all">
+<path d="M44 20 H720 V280 H44 A14 14 0 0 1 30 266 V176 A26 26 0 0 0 30 124 V34 A14 14 0 0 1 44 20Z" fill="#ffc93f"/>
+<text x="84" y="66" font-size="30" fill="#17130a" font-weight="700">Proposta</text>
+<text x="690" y="65" font-size="20" fill="#6b5310" text-anchor="end" class="run before">Nada gravado ainda</text>
+<text x="690" y="65" font-size="20" fill="#17130a" text-anchor="end" font-weight="700" class="run after">Gravado em branch própria</text>
+<path d="M84 84 H690" stroke="#17130a" stroke-width="2"/>
+<text x="122" y="120" font-size="21" fill="#17130a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" class="run l0">AGENTS.md</text>
+<rect x="85" y="104" width="20" height="20" rx="4" fill="none" stroke="#17130a" stroke-width="2"/>
+<path class="run t0" pathLength="1" stroke-dasharray="1" d="M89 113 l5 6 l13 -16" fill="none" stroke="#17130a" stroke-width="4"/>
+<text x="122" y="154" font-size="21" fill="#17130a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" class="run l1">docs/ai/policy.conf</text>
+<rect x="85" y="138" width="20" height="20" rx="4" fill="none" stroke="#17130a" stroke-width="2"/>
+<path class="run t1" pathLength="1" stroke-dasharray="1" d="M89 147 l5 6 l13 -16" fill="none" stroke="#17130a" stroke-width="4"/>
+<text x="122" y="188" font-size="21" fill="#17130a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" class="run l2">docs/ai/STATUS.md</text>
+<rect x="85" y="172" width="20" height="20" rx="4" fill="none" stroke="#17130a" stroke-width="2"/>
+<path class="run t2" pathLength="1" stroke-dasharray="1" d="M89 181 l5 6 l13 -16" fill="none" stroke="#17130a" stroke-width="4"/>
+<text x="122" y="222" font-size="21" fill="#17130a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" class="run l3">.claude/settings.json</text>
+<rect x="85" y="206" width="20" height="20" rx="4" fill="none" stroke="#17130a" stroke-width="2"/>
+<path class="run t3" pathLength="1" stroke-dasharray="1" d="M89 215 l5 6 l13 -16" fill="none" stroke="#17130a" stroke-width="4"/>
+<text x="122" y="256" font-size="21" fill="#17130a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" class="run l4">.githooks/pre-commit</text>
+<rect x="85" y="240" width="20" height="20" rx="4" fill="none" stroke="#17130a" stroke-width="2"/>
+<path class="run t4" pathLength="1" stroke-dasharray="1" d="M89 249 l5 6 l13 -16" fill="none" stroke="#17130a" stroke-width="4"/>
+<g class="run stub">
+<path d="M720 20 H956 A14 14 0 0 1 970 34 V124 A26 26 0 0 0 970 176 V266 A14 14 0 0 1 956 280 H720Z" fill="#ffc93f"/>
+<path d="M720 28 V276" stroke="#17130a" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+<text x="838" y="62" font-size="20" fill="#6b5310" text-anchor="middle">Sua resposta</text>
+<g transform="rotate(-9 838 154)"><g class="run stamp"><rect x="748" y="116" width="180" height="76" rx="10" fill="none" stroke="#b81f14" stroke-width="6"/><text x="838" y="168" font-size="42" fill="#b81f14" font-weight="700" text-anchor="middle">aplicar</text></g></g>
+</g></g>
+</svg>
