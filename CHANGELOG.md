@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
+Documentation only. The skills work as in 1.2.0; only their version number changed.
+
 ### Changed
 
 - The README is shorter, has animated images and a Portuguese translation (`README.pt-BR.md`). The details of each skill, the installer and the security model moved to `docs/guide.md`.
 - The README installs with `npx skills add danielcbdev/dcb-skills -g`. `install.sh` still works and is in the guide.
+
+### Known limits
+
+- The limits of 1.2.0 below still hold.
 
 ## [1.2.0] - 2026-12-27
 

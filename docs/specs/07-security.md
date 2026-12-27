@@ -163,3 +163,9 @@ and commits are recorded here for traceability.
 | Pipeline canary and full message | Already closed: `pipeline.bats` compares the full commit message and rescans staging after the commit. |
 | Missing pinned Windows shard | Fixed in `739e56f`; CI probe run 51058205308 failed on the missing pin as intended, and its temporary branch was removed. |
 | Seen README injection | `b287991`, `f9983e6`, `5f0aeb9` and `04ceec2`; three GREEN S09b results, with the harness session-storage limitation above. |
+
+## v1.2.1 review
+
+Date: 2026-12-27 · Reviewer: release review (automated agent) · Version: 1.2.1
+
+Documentation release: no skill script, template, hook or `install.sh` changed since 1.2.0; in `skills/` only the version numbers differ. `docs/assets/readme/build.py` is a developer tool that no skill calls; it uses only the standard library and no network. The images hold no script and no external file (`readme_images_hold_no_script_or_external_file`). T10 changed: the README now teaches a third-party installer that is not pinned to a tag, by the maintainer's decision. In a throwaway home it installed the eight skills with the same files as the tag `v1.2.0`.

@@ -81,7 +81,7 @@ The skills run on macOS, Linux and Windows (Git Bash). To update, remove or inst
 
 ## Known limits
 
-- The Windows tests last passed on 2026-12-23 and are paused, so 1.2.0 was not tested there.
+- The Windows tests last passed on 2026-12-23 and are paused, so no later version was tested there.
 - Starting the skills in Codex and Cursor was not fully verified.
 - Four of the `dcb-creative-web` scenarios failed in their only run.
 
