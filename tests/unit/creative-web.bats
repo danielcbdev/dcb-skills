@@ -232,7 +232,7 @@ PAGE
     {\"eval\": \"[seen.clicks, seen.pointer]\"},
     {\"key\": \"Tab\"},
     {\"eval\": \"document.activeElement.id\"},
-    {\"scroll\": 900, \"ms\": 300},
+    {\"scroll\": 900, \"ms\": 1500},
     {\"eval\": \"[Math.round(scrollY), seen.wheels > 3, seen.trusted]\"},
     {\"key\": \"Enter\"},
     {\"text\": true},
