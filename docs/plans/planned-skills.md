@@ -44,6 +44,6 @@ See the [specification](../specs/dcb-architect.md) and [implementation plan](p17
 
 ## Creative web skill: `dcb-creative-web`
 
-Implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It ships in 1.2.0. The maintainer's judgment of two whole sites (spec §7) is still open. Known limit: four behavior scenarios failed and were not repeated with the final text.
+Implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It ships in 1.2.0. The maintainer judged two whole sites at the level ([results](../../tests/scenarios/results/2026-12-26-creative-web-builds.md)). Known limit: four behavior scenarios failed and were not repeated with the final text.
 
 See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).
