@@ -81,7 +81,7 @@ As skills funcionam no macOS, no Linux e no Windows (Git Bash). Para atualizar, 
 
 ## Limites conhecidos
 
-- Os testes no Windows passaram pela última vez em 23/12/2026 e estão pausados, então a 1.2.0 não foi testada nele.
+- Os testes no Windows passaram pela última vez em 23/12/2026 e estão pausados, então nenhuma versão posterior foi testada nele.
 - Iniciar as skills no Codex e no Cursor não foi totalmente verificado.
 - Quatro cenários da `dcb-creative-web` falharam na única execução que tiveram.
 
