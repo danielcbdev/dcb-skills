@@ -55,7 +55,7 @@ Says "I heard you". Born from the feel of the material: weight, click, spring.
 
 ## Mechanics
 
-What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(section, () => scrollStage(stage, draw)), () => {})`. `progress` and `sameElement` read the setting by themselves and stay outside: inside, a card would not open with reduced motion. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant. When a passage makes the page taller, `root` is `<html>`, and a line of script in `<head>`, not deferred, adds `moving` at once, except with reduced motion; the script tag of the page takes it off with `onerror`. If the height comes later, the browser has already put a reloaded page back in its place, and the visitor lands in another part.
+What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(section, () => scrollStage(stage, draw)), () => {})`. `progress` and `sameElement` read the setting by themselves and stay outside: inside, a card would not open with reduced motion. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant. When a passage makes the page taller, `root` is `<html>`, and a line of script in `<head>`, not deferred, adds `moving` at once, except with reduced motion, and takes it off on `load` unless `safeStart` has run; the script tag of the page also takes it off with `onerror`. If the height comes later, the browser has already put a reloaded page back in its place, and the visitor lands in another part.
 
 ```js
 // mechanic: one-progress
@@ -173,7 +173,7 @@ function byMotionSetting(full, calm) {
 function safeStart(root, start) {
   let stop;
   const end = () => { root.classList.remove('moving'); stop?.(); };
-  root.classList.add('moving');
+  root.started = true; root.classList.add('moving');
   try { stop = start(); } catch (error) { end(); console.error(error); }
   return end;
 }

@@ -12,7 +12,7 @@ A build that passes and a still image do not prove a passage. Open the real page
 6. **Keyboard only:** Tab through all of it. The focus is visible, enters what opens, and comes back when it closes.
 7. **Sizes:** 320, 375, 768, 1440 and 1920 pixels wide.
 8. **Reduced motion:** all the content, in its own version.
-9. **Without scripts, and with the script file missing:** all the content is there.
+9. **Without scripts, with the script file missing, and with an error on its first line:** all the content is there.
 10. **Console and network:** no error, no missing file, every internal link opens.
 11. **Forms:** on the local copy only.
 

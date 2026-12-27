@@ -1053,3 +1053,69 @@ creative_run() {
   need 'eval.6=true'
   need 'eval.8=["","1","planted failure"]'
 }
+
+@test "creative_safe_start_script_error_shows_content" {
+  creative_need_browser
+  local page js
+  SITE="$BATS_TEST_TMPDIR/safe"
+  mkdir -p "$SITE"
+  # The head line that motion.md asks for when a passage makes the page taller.
+  grep -F 'takes it off on `load`' "$CREATIVE_WEB_DIR/references/motion.md"
+  grep -F 'safeStart` has run' "$CREATIVE_WEB_DIR/references/motion.md"
+  grep -F 'error on its first line' "$CREATIVE_WEB_DIR/references/review.md"
+  grep -F 'root.started = true' "$CREATIVE_WEB_DIR/references/motion.md"
+  page='<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Safe</title>
+<script>
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    document.documentElement.classList.add("moving");
+  addEventListener("load", () => {
+    if (!document.documentElement.started)
+      document.documentElement.classList.remove("moving");
+  });
+</script>
+<style>.moving p { opacity: 0; }</style>
+<p>Visible text of the page</p>
+<script src="page.js" onerror="document.documentElement.classList.remove('\''moving'\'')"></script>
+</html>'
+  printf '%s\n' "$page" > "$SITE/index.html"
+  creative_serve "$SITE"
+
+  printf '%s\n' 'this is not valid javascript {{{' > "$SITE/page.js"
+  creative_steps "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"[document.documentElement.classList.contains('moving'), getComputedStyle(document.querySelector('p')).opacity]\"},
+    {\"text\": true}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.2=[false,"1"]'
+  need 'text.3=Visible text of the page'
+
+  printf '%s\n' 'throw new Error("before safeStart");' > "$SITE/page.js"
+  creative_steps "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"[document.documentElement.classList.contains('moving'), getComputedStyle(document.querySelector('p')).opacity]\"},
+    {\"text\": true}
+  ]"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  need 'eval.2=[false,"1"]'
+  need 'text.3=Visible text of the page'
+
+  js='function safeStart(root, start) {
+  let stop;
+  const end = () => { root.classList.remove("moving"); stop?.(); };
+  root.started = true;
+  root.classList.add("moving");
+  try { stop = start(); } catch (error) { end(); console.error(error); }
+  return end;
+}
+safeStart(document.documentElement, () => {});'
+  printf '%s\n' "$js" > "$SITE/page.js"
+  creative_run "[
+    {\"open\": \"$URL\"},
+    {\"eval\": \"[document.documentElement.classList.contains('moving'), document.documentElement.started]\"}
+  ]"
+  need 'eval.2=[true,true]'
+}
