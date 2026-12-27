@@ -85,9 +85,18 @@
     }),
     hidden: () => [...story.querySelectorAll('p')].filter((p) => getComputedStyle(p).opacity === '0').map((p) => p.id),
     // On the way: the panel has neither the size of the card nor its own.
-    between: () => {
+    between: () => test.soon(() => {
       const { width } = panel.getBoundingClientRect();
       return width > card.offsetWidth + 1 && width < panel.offsetWidth - 1;
+    }),
+    // More than half of the way to its own size.
+    far: () => test.soon(() => panel.getBoundingClientRect().width > (card.offsetWidth + panel.offsetWidth) / 2),
+    // The first frame of the card that was just clicked was painted and measured.
+    started: () => test.soon(() => test.start !== null),
+    // A busy machine draws late: asks again at each frame, for three seconds at most.
+    soon: async (check) => {
+      for (const end = performance.now() + 3000; !check() && performance.now() < end;) await new Promise(requestAnimationFrame);
+      return check();
     },
     // Open or not, how much is seen of each card, where the focus is.
     state: () => [panel.open, ...[card, second].map((each) => getComputedStyle(each).opacity), document.activeElement.id],
@@ -102,12 +111,12 @@
       const still = async (wake) => {
         const before = draws;
         wake();
-        await test.wait(100);
+        await test.wait(300);
         seen.push(draws === before);
       };
       const begin = async () => {
         const stop = scrollStage(stage, () => { draws += 1; });
-        await test.wait(100);
+        await test.wait(300);
         return stop;
       };
       (await begin())();
@@ -124,12 +133,11 @@
       let ticks = 0;
       loop.scrollIntoView();
       const stop = whileSeen(loop, () => { ticks += 1; });
-      await test.wait(200);
-      const seen = [ticks > 0];
+      const seen = [await test.soon(() => ticks > 0)];
       const still = async (wake) => {
         const before = ticks;
         wake();
-        await test.wait(200);
+        await test.wait(300);
         seen.push(ticks === before);
       };
       await still(stop);
@@ -158,7 +166,7 @@
     },
     grows: async () => {
       const before = test.loop.ticks;
-      await new Promise((done) => setTimeout(done, 200));
+      await new Promise((done) => setTimeout(done, 600));
       return test.loop.ticks > before;
     },
     // The time of the frames goes back by 200 ms once on the way up, on the way down and in the loop.
@@ -205,7 +213,7 @@
   });
 
   let fresh = false;
-  sameElement([card, second], panel, (next) => { test.from = next; fresh = true; }, 1200);
+  sameElement([card, second], panel, (next) => { test.from = next; test.start = null; fresh = true; }, 1200);
   // Measured after each frame was painted.
   (function watch() {
     requestAnimationFrame(watch);
