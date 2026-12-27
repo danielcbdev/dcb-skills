@@ -38,7 +38,7 @@ See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb
 
 ## System design skill: `dcb-architect`
 
-Implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. Before a release it still needs one real design made by the maintainer (spec §7). Known limit: the builder test (A15) has not passed.
+Implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. It ships in 1.2.0 without the real design by the maintainer that spec §7 asks for, by the maintainer's decision. Known limit: the builder test (A15) has not passed.
 
 See the [specification](../specs/dcb-architect.md) and [implementation plan](p17-dcb-architect.md).
 

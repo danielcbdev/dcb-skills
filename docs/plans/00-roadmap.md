@@ -27,10 +27,10 @@ P02, P03 and P04 can run in parallel (disjoint files). P09 can start after P01; 
 | [P12](p12-dcb-resume.md) | `feat/dcb-resume` | Done: the `dcb-resume` skill reconciles work records with local Git history ([spec](../specs/dcb-resume.md)). Ships in 1.1.0 | v1.0.0 |
 | [P13](p13-dcb-handoff.md) | `feat/dcb-handoff` | Done: the `dcb-handoff` skill commits a session's work together with its record ([spec](../specs/dcb-handoff.md)). Ships in 1.2.0 | P12 |
 | [P14](p14-dcb-decide.md) | `feat/dcb-decide` | Done: the `dcb-decide` skill records decisions and questions during the work ([spec](../specs/dcb-decide.md)). Ships in 1.2.0 | P13 |
-| [P15](p15-dcb-ship.md) | `feat/dcb-ship` | The `dcb-ship` skill verifies a finished unit and, after approval, merges it into the integration branch ([spec](../specs/dcb-ship.md)). Ships in 1.2.0 | P14 |
-| [P16](p16-dcb-learn.md) | `feat/dcb-learn` | The `dcb-learn` skill helps the user understand a project until they can explain it, and draws it ([spec](../specs/dcb-learn.md)). Ships in 1.2.0 | v1.1.0 |
-| [P17](p17-dcb-architect.md) | `feat/dcb-architect` | The `dcb-architect` skill helps the user design a system, or a change to one, and leaves a document to build from ([spec](../specs/dcb-architect.md)). Ships in 1.2.0 | P16 |
-| [P18](p18-dcb-creative-web.md) | `feat/dcb-creative-web` | The `dcb-creative-web` skill designs and builds websites whose motion comes from the client's own subject ([spec](../specs/dcb-creative-web.md)). Implemented; ships in 1.2.0. Independent of P17, `dcb-architect` | v1.1.0 |
+| [P15](p15-dcb-ship.md) | `feat/dcb-ship` | Done: the `dcb-ship` skill verifies a finished unit and, after approval, merges it into the integration branch ([spec](../specs/dcb-ship.md)). Ships in 1.2.0 | P14 |
+| [P16](p16-dcb-learn.md) | `feat/dcb-learn` | Done: the `dcb-learn` skill helps the user understand a project until they can explain it, and draws it ([spec](../specs/dcb-learn.md)). Ships in 1.2.0 | v1.1.0 |
+| [P17](p17-dcb-architect.md) | `feat/dcb-architect` | Done: the `dcb-architect` skill helps the user design a system, or a change to one, and leaves a document to build from ([spec](../specs/dcb-architect.md)). Ships in 1.2.0 | P16 |
+| [P18](p18-dcb-creative-web.md) | `feat/dcb-creative-web` | Done: the `dcb-creative-web` skill designs and builds websites whose motion comes from the client's own subject ([spec](../specs/dcb-creative-web.md)). Ships in 1.2.0. Independent of P17, `dcb-architect` | v1.1.0 |
 
 Implementation status and further skill proposals: [planned-skills.md](planned-skills.md).
 
