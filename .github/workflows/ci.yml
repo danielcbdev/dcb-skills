@@ -129,8 +129,42 @@ jobs:
           bats --version
 
       - name: Run bats
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: bats tests/unit
+
+      # macOS starts processes slowly (about 27 minutes one file at a time), so three files run at
+      # once. xargs stays in the foreground: a background job would ignore SIGINT and the signal
+      # tests would skip. The count shows that no test was left out.
+      - name: Run bats, three files at once (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          logs="$RUNNER_TEMP/bats-logs"
+          mkdir "$logs"
+          export logs
+          status=0
+          printf '%s\n' tests/unit/*.bats | xargs -P 3 -n 1 bash -c '
+            log="$logs/${1##*/}.tap"
+            start=$SECONDS
+            result=passed
+            bats --tap "$1" > "$log" 2>&1 || result=FAILED
+            printf "%s: %s in %ss\n" "$1" "$result" "$((SECONDS - start))"
+            [ "$result" = passed ]
+          ' _ || status=1
+          cat "$logs"/*.tap
+          printf '\nFailed tests:\n'
+          grep -h '^not ok ' "$logs"/*.tap || printf 'none\n'
+          expected=$(bats --count tests/unit)
+          ran=$(cat "$logs"/*.tap | grep -cE '^(not )?ok [0-9]')
+          printf 'Tests: %s of %s\n' "$ran" "$expected"
+          if [ "$ran" -ne "$expected" ]; then
+            printf 'Some tests did not run.\n' >&2
+            status=1
+          fi
+          if grep -h 'SIGINT is ignored' "$logs"/*.tap; then
+            printf 'The signal tests were skipped.\n' >&2
+            status=1
+          fi
+          exit "$status"
 
       # Without Node or a browser these tests skip. Here both are present, so a skip is an error.
       - name: Run the browser tests without skips (Linux)
