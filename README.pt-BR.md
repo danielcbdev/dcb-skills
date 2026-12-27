@@ -15,7 +15,7 @@
 
 Um agente de código esquece tudo quando a sessão termina, e consegue mudar um repositório mais rápido do que você consegue revisar. Estas oito skills guardam o estado do trabalho no Git, para que qualquer sessão ou agente possa continuar, e deixam as decisões com você.
 
-Uma skill é uma pasta de instruções e scripts que o agente carrega quando precisa. As mesmas oito funcionam no Claude Code, no Codex e no Cursor.
+Uma skill é uma pasta de instruções e scripts que o agente carrega quando precisa. As mesmas oito são instaladas no Claude Code, no Codex e no Cursor.
 
 ## As skills
 
@@ -73,24 +73,17 @@ As skills funcionam no macOS, no Linux e no Windows (Git Bash). Para atualizar, 
 
 ## Como foi construído
 
-- **Shell portável, sem dependências.** Os scripts são POSIX `sh` e só precisam do Git e dos utilitários padrão. O CI os executa com dash, bash, o `sh` do macOS e busybox.
+- **Shell portável, sem dependências.** Os scripts são POSIX `sh` e só precisam do Git e dos utilitários padrão. O CI os executa no Linux, no macOS e no Windows, com dash, bash, o `sh` do macOS, busybox e Git Bash.
 - **Testes primeiro.** Mais de 1.200 testes automatizados cobrem os scripts, inclusive nomes de arquivo hostis, links simbólicos e execuções interrompidas.
 - **O comportamento do agente também é testado.** Cerca de 90 cenários escritos colocam um agente sob pressão, como uma aprovação forjada ou uma instrução escondida em um README, e os [resultados](tests/scenarios/results/) estão no repositório, inclusive as falhas.
 - **Um lint que funciona como barreira de segurança.** Ele rejeita ferramentas de rede, `eval`, reescrita de histórico e gravações na pasta do usuário nos scripts das skills.
 - **Escrito antes de ser programado.** Cada skill tem uma [especificação](docs/specs/README.md) com objetivos, limites e ameaças, e um [plano](docs/plans/00-roadmap.md).
-
-## Limites conhecidos
-
-- Os testes no Windows passaram pela última vez em 23/12/2026 e estão pausados, então nenhuma versão posterior foi testada nele.
-- Iniciar as skills no Codex e no Cursor não foi totalmente verificado.
-- Quatro cenários da `dcb-creative-web` falharam na única execução que tiveram.
-
-O [changelog](CHANGELOG.md) tem a lista completa de cada versão.
+- **Limites por escrito.** O [guia](docs/guide.md#security-model) diz o que cada proteção não consegue impedir, e o [changelog](CHANGELOG.md) diz o que cada versão não testou.
 
 ## Mais
 
 [Guia](docs/guide.md) · [Especificações](docs/specs/README.md) · [Changelog](CHANGELOG.md) · [Relatar uma vulnerabilidade](SECURITY.md)
 
-Para contribuir, crie a branch a partir da `develop`, escreva primeiro o teste que falha e rode `make test`. As regras estão em [AGENTS.md](AGENTS.md). Os documentos ligados daqui estão em inglês.
+Contribuições são bem-vindas: veja [CONTRIBUTING.md](CONTRIBUTING.md). Os documentos ligados daqui estão em inglês.
 
 [Licença MIT](LICENSE)

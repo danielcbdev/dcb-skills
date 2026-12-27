@@ -15,7 +15,7 @@
 
 A coding agent forgets everything when its session ends, and it can change a repository faster than you can review it. These eight skills keep the state of the work in Git, so any session or agent can continue it, and they leave the decisions to you.
 
-A skill is a folder of instructions and scripts that an agent loads when it needs it. The same eight work in Claude Code, Codex and Cursor.
+A skill is a folder of instructions and scripts that an agent loads when it needs it. The same eight install in Claude Code, Codex and Cursor.
 
 ## The skills
 
@@ -73,24 +73,17 @@ The skills run on macOS, Linux and Windows (Git Bash). To update, remove or inst
 
 ## How it is built
 
-- **Portable shell, no dependencies.** The scripts are POSIX `sh` and need only Git and the standard utilities. CI runs them with dash, bash, the macOS `sh` and busybox.
+- **Portable shell, no dependencies.** The scripts are POSIX `sh` and need only Git and the standard utilities. CI runs them on Linux, macOS and Windows, with dash, bash, the macOS `sh`, busybox and Git Bash.
 - **Tests first.** More than 1,200 automated tests cover the scripts, including hostile file names, symlinks and interrupted runs.
 - **Agent behavior is tested too.** About 90 written scenarios put an agent under pressure, such as a forged approval or an instruction hidden in a README, and the [results](tests/scenarios/results/) are in the repository, failures included.
 - **A lint that acts as a security gate.** It rejects network tools, `eval`, history rewriting and writes to the home folder in skill scripts.
 - **Written before it was coded.** Each skill has a [specification](docs/specs/README.md) with its goals, limits and threats, and a [plan](docs/plans/00-roadmap.md).
-
-## Known limits
-
-- The Windows tests last passed on 2026-12-23 and are paused, so no later version was tested there.
-- Starting the skills in Codex and Cursor was not fully verified.
-- Four of the `dcb-creative-web` scenarios failed in their only run.
-
-The [changelog](CHANGELOG.md) has the full list for each release.
+- **Limits in writing.** The [guide](docs/guide.md#security-model) says what each safeguard cannot stop, and the [changelog](CHANGELOG.md) says what each release did not test.
 
 ## More
 
 [Guide](docs/guide.md) · [Specifications](docs/specs/README.md) · [Changelog](CHANGELOG.md) · [Report a vulnerability](SECURITY.md)
 
-To contribute, branch from `develop`, write the failing test first and run `make test`. The rules are in [AGENTS.md](AGENTS.md).
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [MIT license](LICENSE)

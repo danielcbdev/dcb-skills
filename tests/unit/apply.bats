@@ -404,7 +404,7 @@ stage_block() {
   artifact managed nested/file generated
   tool_dir="$BATS_TEST_TMPDIR/no link bin"
   mkdir "$tool_dir"
-  for cmd in awk cat cmp cp git grep mkdir mktemp rm sh sort tr; do
+  for cmd in awk cat cmp cp git grep mkdir mktemp rm rmdir sh sort tr; do
     ln -s "$(command -v "$cmd")" "$tool_dir/$cmd"
   done
   case $DCB_SH in
@@ -838,4 +838,39 @@ SH
   [[ "$output" == *'command configuration overrides local Git hooks'* ]]
   [ ! -e "$STAGE/.orig/.hooks-enabled" ]
   ! git -C "$REPO" config --local --get core.hooksPath || false
+}
+
+# A sandbox may hold one folder read-only: Codex does it with .codex. The stub refuses to make it.
+refuse_codex_folder() {
+  real_mkdir="$(command -v mkdir)"
+  mkdir "$BATS_TEST_TMPDIR/sandbox bin"
+  {
+    printf '%s\n' '#!/bin/sh' 'for last do :; done'
+    printf '%s\n' 'case $last in .codex | */.codex) echo "Operation not permitted" >&2; exit 1 ;; esac'
+    printf 'exec "%s" "$@"\n' "$real_mkdir"
+  } > "$BATS_TEST_TMPDIR/sandbox bin/mkdir"
+  chmod +x "$BATS_TEST_TMPDIR/sandbox bin/mkdir"
+}
+
+@test "apply_writes_nothing_when_one_folder_cannot_be_written" {
+  artifact managed .claude/settings.json claude
+  artifact managed .codex/config.toml codex
+  refuse_codex_folder
+  PATH="$BATS_TEST_TMPDIR/sandbox bin:$PATH" apply
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot write in .codex; nothing was changed'* ]] || { echo "$output"; return 1; }
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+  [ ! -e "$REPO/.claude" ]
+  [ ! -e "$STAGE/.orig" ]
+}
+
+@test "apply_can_run_again_after_a_folder_was_refused" {
+  artifact managed .codex/config.toml codex
+  refuse_codex_folder
+  PATH="$BATS_TEST_TMPDIR/sandbox bin:$PATH" apply
+  [ "$status" -eq 1 ]
+  apply
+  [ "$status" -eq 0 ]
+  need 'created .codex/config.toml'
+  [ -z "$(find "$REPO" -name '.dcb-apply.*')" ]
 }

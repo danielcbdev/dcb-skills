@@ -437,6 +437,33 @@ if [ "$enable_hooks" = yes ]; then
   fi
 fi
 
+# A sandbox may hold one folder read-only, as Codex does with .codex. Try every folder before the
+# first write, so that a refusal leaves the repository as it was and the same staging can be used again.
+can_write_in() (
+  cd -- "$root" || return 1
+  remaining=$1
+  while [ -n "$remaining" ]; do
+    component=${remaining%%/*}
+    [ ! -L "./$component" ] || return 1
+    if [ ! -d "./$component" ]; then
+      mkdir "./$component" 2> /dev/null && rmdir "./$component"
+      return
+    fi
+    cd -- "./$component" || return 1
+    case $remaining in */*) remaining=${remaining#*/} ;; *) remaining= ;; esac
+  done
+  probe=$(mktemp -d './.dcb-apply.XXXXXX' 2> /dev/null) && rmdir "$probe"
+)
+
+while read -r class rel; do
+  case $class in create | block | merge | migrate) ;; *) continue ;; esac
+  case $rel in */*) printf '%s\n' "${rel%/*}" ;; *) printf '\n' ;; esac
+done < "$work/plan" | sort -u > "$work/folders" || dcb_die 'apply: cannot list the folders to write'
+while IFS= read -r folder; do
+  can_write_in "$folder" ||
+    dcb_die "apply: cannot write in ${folder:-the repository root}; nothing was changed. In a sandbox, ask the user to let this command run outside it"
+done < "$work/folders"
+
 mkdir "$orig" || dcb_die 'apply: cannot create originals directory'
 dcb_is_artifact_file "$stage" .orig/.hookspath || unsafe .orig/.hookspath
 cp "$work/hookspath" "$orig/.hookspath" || dcb_die 'apply: cannot save core.hooksPath'
