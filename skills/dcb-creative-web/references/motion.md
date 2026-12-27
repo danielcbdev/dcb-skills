@@ -4,7 +4,7 @@ Start from the passage that the idea asks for and then find its family here, nev
 
 In every passage:
 
-- The picture depends on the position or on the state asked for, never on the path. Scroll up and it goes back.
+- The picture depends on the position or on the state asked for, never on the path. Scroll up and it goes back. A reload and a turn of the phone leave the visitor at the same point of it.
 - The states between two scenes are scenes too. Decide what is seen and read at a quarter, at half and at three quarters.
 - The action comes at once. The animation follows it and never holds it.
 - Reduced motion has no travel, growth or parallax: a change at once or a short fade, to a complete end state.
@@ -39,7 +39,7 @@ Shows how it is made and what it holds. Born from layers, parts, a recipe, a pla
 The visitor drives the time. Born from a route, a day, a process with an order.
 - **Fits** an order that matters. **Avoid** it before what the visitor came for, and when it is many screens long.
 - **Techniques:** CSS scroll-driven animation, with the finished state where it does not exist; a sticky stage; a sequence of images on a canvas.
-- **Phone:** a shorter stage, in `svh`, which the bar of the browser does not change. **Reduced motion:** the steps one below the other. **Cost:** one read and one write in each frame. **Check:** the same position reached from above, from below, by reload and by link.
+- **Phone:** a shorter stage, in `svh`, which the bar of the browser does not change. **Reduced motion:** the steps one below the other. **Cost:** one read and one write in each frame. **Check:** the same position reached from above, from below, by reload at every size and by link; the phone turned in the middle.
 
 ### Text
 The voice of the place. Born from how it is written, stamped, sewn or printed there.
@@ -55,7 +55,7 @@ Says "I heard you". Born from the feel of the material: weight, click, spring.
 
 ## Mechanics
 
-What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(section, () => scrollStage(stage, draw)), () => {})`. `progress` and `sameElement` read the setting by themselves and stay outside: inside, a card would not open with reduced motion. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant.
+What is easy to get wrong, without a look. Adapt the names to the project. They fit together: `byMotionSetting(() => safeStart(section, () => scrollStage(stage, draw)), () => {})`. `progress` and `sameElement` read the setting by themselves and stay outside: inside, a card would not open with reduced motion. A `draw` that only writes a custom property, such as `--p`, leaves the look in the CSS. Run `safeStart` before the first paint, or only on what is still below the window, or the finished page is seen for an instant. When a passage makes the page taller, `root` is `<html>`, and a line of script in `<head>`, not deferred, adds `moving` at once, except with reduced motion; the script tag of the page takes it off with `onerror`. If the height comes later, the browser has already put a reloaded page back in its place, and the visitor lands in another part.
 
 ```js
 // mechanic: one-progress
@@ -84,11 +84,13 @@ function progress(draw, ms = 600) {
 // stage: a tall block, such as 300vh, whose first child is sticky and as high as the window.
 // overflow-x: hidden on an ancestor stops the sticky child. To cut what is outside, use overflow: clip.
 function scrollStage(stage, draw) {
-  let frame = 0;
+  let frame = 0, p = 0, way = 0;
   const read = () => {
+    const before = way, top = () => stage.getBoundingClientRect().top;
     frame = 0;
-    const way = Math.max(1, stage.offsetHeight - stage.firstElementChild.offsetHeight);
-    draw(Math.min(1, Math.max(0, -stage.getBoundingClientRect().top / way)));
+    way = Math.max(1, stage.offsetHeight - stage.firstElementChild.offsetHeight);
+    if (way !== before && p > 0 && p < 1) scrollBy({ top: top() + p * way, behavior: 'instant' }); // turned: same point of the new height
+    draw(p = Math.min(1, Math.max(0, -top() / way)));
   };
   const ask = () => { frame ||= requestAnimationFrame(read); };
   const sizes = new ResizeObserver(ask); // also an image that arrives late, above the stage

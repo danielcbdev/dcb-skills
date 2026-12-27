@@ -849,7 +849,7 @@ creative_run() {
     {\"eval\": \"test.picture()\"},
     {\"size\": [700, 500]},
     {\"wait\": 200},
-    {\"eval\": \"Math.abs(test.stage.p - test.where()) < 0.001\"},
+    {\"eval\": \"[Math.abs(test.stage.p - test.where()) < 0.001, Math.abs(test.stage.p - 0.4) < 0.002]\"},
     {\"size\": [1440, 900]},
     {\"wait\": 200},
     {\"eval\": \"test.picture()\"},
@@ -864,7 +864,8 @@ creative_run() {
   need 'eval.6=1'
   need "eval.9=$same"
   need "eval.12=$same"
-  need 'eval.15=true'
+  # Another size, and back: the visitor is at the same point of the passage, not at the same pixel.
+  need 'eval.15=[true,true]'
   need "eval.18=$same"
   need 'eval.21=[true,true]'
   need 'eval.23=0'

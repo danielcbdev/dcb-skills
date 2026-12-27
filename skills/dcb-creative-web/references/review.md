@@ -6,8 +6,8 @@ A build that passes and a still image do not prove a passage. Open the real page
 
 1. **First screen,** on desktop and at phone size: who it is, what is offered, what to do.
 2. **All of it,** down slowly, down fast, and up again. Going up, each passage goes back.
-3. **The same position by other ways:** reload in the middle of a passage, and open a link to a section. The picture is the same, and never blank.
-4. **Another size in the middle of a passage,** and the phone turned: it ends in the right state for the new size.
+3. **The same position by other ways:** reload twice in the middle of a passage, at phone size too, and open a link to a section. The place and the picture are the same, and never blank.
+4. **Another size in the middle of a passage,** and the phone turned and turned back: the visitor is at the same point of the passage, in its right state for the new size.
 5. **Hurry:** five fast clicks, close at half way, open another one while the first closes, Back.
 6. **Keyboard only:** Tab through all of it. The focus is visible, enters what opens, and comes back when it closes.
 7. **Sizes:** 320, 375, 768, 1440 and 1920 pixels wide.
