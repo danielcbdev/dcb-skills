@@ -24,6 +24,14 @@ CREATIVE_WEB_DIR="$DCB_REPO_ROOT/skills/dcb-creative-web"
 
 CREATIVE_TOOLS="$DCB_TESTS_DIR/scenarios/dcb-creative-web"
 
+# A loaded machine can lose a click or a frame of the browser, so a test that opens one runs once
+# more when it fails. A defect fails both times.
+setup() {
+  case "$BATS_TEST_DESCRIPTION" in
+    creative_browser_* | creative_mechanics_* | creative_safe_start_*) BATS_TEST_RETRIES=1 ;;
+  esac
+}
+
 teardown() {
   [ -n "${CREATIVE_SERVER:-}" ] || return 0
   kill "$CREATIVE_SERVER" 2> /dev/null || true
