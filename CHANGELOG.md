@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Verified
 
 - Acceptance A2, a whole setup in Codex, passed, and the eight skills start in Codex ([record](tests/acceptance/2026-12-27-codex-start.md)).
+- The four `dcb-creative-web` scenarios that failed in their only run (only an address, go straight, review then apply, portfolio) were repeated and passed. The second one passed in its second repetition, after a correction of the text ([results](tests/scenarios/results/)).
 
 ## [1.2.1] - 2026-12-27
 
