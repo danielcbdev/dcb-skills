@@ -2,7 +2,7 @@
 name: dcb-learn
 description: Use when the user names dcb-learn, or asks to continue a study that it started, in a Git repository. Helps a person understand a project whose code an agent wrote, from the architecture to the business rules, until they can explain it to someone else, and draws the system as a PDF. The user starts it by name; the agent may suggest it, never start it.
 metadata:
-  version: 1.2.0-dev
+  version: 1.3.0-dev
 ---
 
 # dcb-learn

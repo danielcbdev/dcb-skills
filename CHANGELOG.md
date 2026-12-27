@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
 ### Added
 
 - The `dcb-handoff` skill: at the end of a session, commits the session's work together with its record (done, exact next step, session log, panel row) on the unit's branch. It asks about files the session did not change, asks for a branch on the integration branch, and waits for a yes on a unit awaiting approval.
@@ -21,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Accept `core.quotePath` as inherited command-scope Git configuration, as seen in a Claude Code session; `branch.sh` and `commit.sh` refused it and stopped the setup. Any other refused key is now named in the error, without its value, and both skills forbid listing the environment even when filtered.
 - `dcb-resume` no longer commits twice: the row of the current unit now carries the date of the reconciliation commit, so a second run with nothing new finds the panel already correct.
 - The panel row of a merged unit shows `-` instead of the next step written before the merge. An existing panel is corrected by the next reconciliation or handoff that commits.
+
+### Known limits
+
+- The limits of 1.1.0 below still hold. The cause of its A1 failure is fixed, but A1 was not run again with an agent.
+- `dcb-learn` and `dcb-architect` were released without the acceptance their specifications ask for, one real study and one real design by the maintainer. The maintainer decided so.
+- Nothing after 1.1.0 was tested on Windows from 2026-12-23 on, when its CI job was paused. The new skills are not verified there.
+- `dcb-creative-web` was not used in Cursor, and its sites were not checked on real devices, in Safari or Firefox, with a screen reader, or for smoothness on a slow device.
 
 ## [1.1.0] - 2026-12-22
 
