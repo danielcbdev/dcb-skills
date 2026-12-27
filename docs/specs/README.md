@@ -42,7 +42,7 @@ Specs 01–08 cover `dcb-ai-setup` and the repository. Each later skill has its 
 | DD-11 | Session resumption does not depend on invoking a skill: a rule in `AGENTS.md` + a native session-start hook. |
 | DD-12 | New request while another unit of work is open: **always ask**. Divergence between git and the record: git wins, fixed automatically and reported. |
 | DD-13 | When a JSON/TOML config already exists, the script writes a proposal `<file>.dcb-new` and the agent merges it, showing the diff. |
-| DD-14 | **Everything in this repository is in English** (skills, specs, plans, README, script messages). At runtime the agent talks to the user in the user's language; generated project files follow the language chosen in the interview. |
+| DD-14 | **Everything in this repository is in English** (skills, specs, plans, README, script messages). At runtime the agent talks to the user in the user's language; generated project files follow the language chosen in the interview. Exception decided on 2026-12-27: `README.pt-BR.md` and its images translate the README. |
 | DD-15 | Public repository, MIT license. |
 | DD-16 | Git flow of this repository: branches from `develop`, merged into `develop`; `main` only receives the first released version. |
 

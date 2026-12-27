@@ -9,7 +9,7 @@ Rules for agents working on this repository. It holds agent skills; the first is
 - Skill scripts never use the network.
 - Never read secrets (`.env`, credential files).
 - TDD: write the failing test first, then the code.
-- English only in versioned files. No personal data, e-mail addresses or local machine paths.
+- English only in versioned files, except `README.pt-BR.md`, the Portuguese texts of its images in `docs/assets/readme/` and `templates/pt-BR/`. A change to `README.md` changes `README.pt-BR.md` too. No personal data, e-mail addresses or local machine paths.
 
 ## Precedence
 

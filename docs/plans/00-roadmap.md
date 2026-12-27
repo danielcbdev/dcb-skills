@@ -48,7 +48,7 @@ Implementation status and further skill proposals: [planned-skills.md](planned-s
 - Scripts are always invoked as `sh <script>`, tests included.
 - No skill script uses the network, `git config --global`, `push`, `fetch`, `pull`, `stash`, `reset`, `rebase`, `--no-verify`.
 - LF everywhere; `.gitattributes` enforces it.
-- Everything in this repository is in English (DD-14). Only `templates/pt-BR/` contains Portuguese prose.
+- Everything in this repository is in English (DD-14). Only `templates/pt-BR/`, `README.pt-BR.md` and its images in `docs/assets/readme/` contain Portuguese prose.
 - Test names: exactly the ones in spec 08.
 - No personal data, tokens or paths from the maintainer's machine in versioned files (public repository, DD-15). Fixtures use fictitious names.
 - Developer tools: `bats-core` ≥ 1.10 and `shellcheck` ≥ 0.9 (only for development; install steps in P01).
