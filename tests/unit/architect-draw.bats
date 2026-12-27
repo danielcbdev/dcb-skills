@@ -249,7 +249,8 @@ pdf_dir() {
     { printf "%s%s\n", $0, (on ? "\r" : "") }
   ' "$BATS_TEST_TMPDIR/drawn" | cmp - "$REPO/x.md"
 
-  crlf "$lf" | sed "s/^$START$cr\$/$START/" > "$REPO/x.md"
+  # Not with sed from a CRLF text: that of Git Bash drops the CR too.
+  awk -v start="$START" '{ printf "%s%s\n", $0, ($0 == start ? "" : "\r") }' "$lf" > "$REPO/x.md"
   draw x.md
   done_with pages=2 mermaid=updated
   awk -v start="$START" -v end="$END" '
