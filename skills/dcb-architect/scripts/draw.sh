@@ -127,7 +127,7 @@ $lines
 EOF_LINES
 # 1 when the start mark ends in CRLF. Not asked to awk: the one of Git Bash drops the CR of a line
 # before the program sees it.
-crlf=$(tail -n "+$start" "$tmp/old" | head -n 1 | tr -dc '\r' | wc -c)
+crlf=$(head -n "$start" "$tmp/old" | tail -n 1 | tr -dc '\r' | wc -c)
 
 # --- the drawing ----------------------------------------------------------------------------------
 awk -v after="$map" -v before="$stop" 'NR > after && NR < before' "$tmp/old" > "$tmp/description" ||
