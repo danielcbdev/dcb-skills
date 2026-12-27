@@ -115,6 +115,14 @@ jobs:
           fi
           echo "$RUNNER_TEMP/bats/bin" >> "$GITHUB_PATH"
 
+      # Only the browser tests of creative-web.bats use Node; the skills do not need it.
+      - name: Install Node 22 (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
       - name: Tool versions
         run: |
           "$DCB_SH" --version 2>/dev/null || true
@@ -123,6 +131,18 @@ jobs:
       - name: Run bats
         if: runner.os != 'Windows'
         run: bats tests/unit
+
+      # Without Node or a browser these tests skip. Here both are present, so a skip is an error.
+      - name: Run the browser tests without skips (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/creative-web.tap"
+          bats --tap tests/unit/creative-web.bats | tee "$log"
+          if grep -q '^ok .*# skip' "$log"; then
+            printf 'A test of creative-web.bats was skipped.\n' >&2
+            exit 1
+          fi
 
       - name: Run Windows Bats shards
         if: runner.os == 'Windows'

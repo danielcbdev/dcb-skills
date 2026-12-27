@@ -23,6 +23,7 @@ Specs 01–08 cover `dcb-ai-setup` and the repository. Each later skill has its 
 | `dcb-ship` | [dcb-ship.md](dcb-ship.md) | Verify a finished unit, wait for approval, merge into the integration branch |
 | `dcb-learn` | [dcb-learn.md](dcb-learn.md) | Help the user understand a project until they can explain it, and draw it |
 | `dcb-architect` | [dcb-architect.md](dcb-architect.md) | Help the user design a system, or a change to one, and leave a document to build from |
+| `dcb-creative-web` | [dcb-creative-web.md](dcb-creative-web.md) | Design and build websites whose motion comes from the client's own subject |
 
 ## Design decisions (agreed with the maintainer on 2026-12-12)
 

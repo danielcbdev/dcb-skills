@@ -4,11 +4,12 @@ Skills considered for `dcb-skills` after `dcb-ai-setup`. Unspecified entries are
 
 ## How the skills work together
 
-Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads (`dcb-learn` is the exception: it keeps its own local folder). Each skill's spec settles the details.
+Agreed with the maintainer on 2026-12-23. The skills never call each other: they share the records in `docs/ai/`, where one writes what another reads (`dcb-learn` and `dcb-creative-web` are the exceptions: one keeps its own local folder, the other a file in the client's project). Each skill's spec settles the details.
 
 | Skill | Who starts it |
 |---|---|
 | `dcb-handoff`, `dcb-decide` | The user by name, or the agent on its own when the moment fits: they only record. |
+| `dcb-creative-web` | The user by name, or the agent on its own when the request is clearly creative work on a website. |
 | `dcb-ship` | The user by name. The agent may suggest it, and the merge always waits for the owner's "approved" in chat. |
 | `dcb-learn`, `dcb-architect` | The user only: they are long conversations. |
 
@@ -40,3 +41,9 @@ See the [specification](../specs/dcb-learn.md) and [implementation plan](p16-dcb
 Implemented. It helps the user design a system at its start, or a change to one that already runs, according to what they actually need. The user makes every choice, one at a time, and the agent helps with options, a suggestion and the reason. It leaves a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF. Before a release it still needs one real design made by the maintainer (spec §7). Known limit: the builder test (A15) has not passed.
 
 See the [specification](../specs/dcb-architect.md) and [implementation plan](p17-dcb-architect.md).
+
+## Creative web skill: `dcb-creative-web`
+
+Implemented. It creates, redesigns, refines, reviews and prototypes websites whose motion comes from the client's own subject, also from only the address of a present site. It works on its own and shares no records in `docs/ai/`. It ships in 1.2.0. The maintainer judged two whole sites at the level ([results](../../tests/scenarios/results/2026-12-26-creative-web-builds.md)). Known limit: four behavior scenarios failed and were not repeated with the final text.
+
+See the [specification](../specs/dcb-creative-web.md) and [implementation plan](p18-dcb-creative-web.md).

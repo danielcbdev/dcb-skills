@@ -1,6 +1,6 @@
 # dcb-skills
 
-Agent skills for setting up Git projects, for saving and resuming work across sessions, for recording decisions, for shipping a finished unit, for understanding a project and for designing a system.
+Agent skills for setting up Git projects, for saving and resuming work across sessions, for recording decisions, for shipping a finished unit, for understanding a project, for designing a system and for building websites.
 
 ## What it is
 
@@ -146,9 +146,35 @@ Your progress, your summary and the diagram stay in `.dcb-learn/`, a folder on y
 
 The result is a short document that another agent can build from, with a diagram in Mermaid and, on request, as a PDF (same browsers as `dcb-learn`). Git tracks the document, and it holds the numbers and costs of the conversation, so think before putting it in a public repository. The skill writes only that document and its ignored `.dcb-architect/` folder: it changes no code and never commits. It does not check prices or limits on the internet without your yes. See the [dcb-architect specification](docs/specs/dcb-architect.md).
 
+## Build a website with `dcb-creative-web`
+
+`dcb-creative-web` helps an agent design and build websites. It looks for an idea that belongs to your business, builds the site with your real material, looks at it in a browser and corrects it. The motion on the page comes from what you do. It works in any project or in an empty folder, with or without Git or `dcb-ai-setup`.
+
+- In Claude Code, run `/dcb-creative-web`, followed by your request.
+- In Codex or Cursor, ask the agent to use the `dcb-creative-web` skill and say what you want.
+- The agent may also start it on its own when you ask for creative work on a website.
+
+It works in five ways. You can name one, or let the agent choose from your request:
+
+| Mode | What it does | Example |
+|---|---|---|
+| `create` | makes a new site or page | "create a site for my bakery from these photos, surprise me" |
+| `redesign` | rethinks a site that exists | "redesign https://company.example" |
+| `elevate` | improves only the part you name | "elevate the gallery, the rest is approved" |
+| `audit` | judges a site and changes nothing | "audit this site as an art director" |
+| `explore` | puts ideas side by side so you can choose | "explore three openings, do not touch the site" |
+
+The address of your present site is enough for a redesign. The agent reads up to 15 of its pages, keeps track of where each fact came from, and asks you about facts that disagree or look old.
+
+Before it builds a new site or a redesign, it sends you one short message with the idea and its questions, and waits for your yes. Say "go straight" to skip that. Even then, it needs a separate yes to spend money or credits, to send your material to an outside service, to install something outside the project, to publish, or to commit, push or change branch.
+
+What you approve is written in `docs/creative-direction.md` in your project, so a later session or another agent keeps it. Anyone who can read the repository can read that file.
+
+The skill has no scripts. It uses the agent's own browser; without one, the agent says what it could not see. See the [dcb-creative-web specification](docs/specs/dcb-creative-web.md).
+
 ## Security model
 
-The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security), [dcb-architect security](docs/specs/dcb-architect.md#8-security).
+The following rules apply to `dcb-ai-setup`. The other skills have their own: [dcb-resume security](docs/specs/dcb-resume.md#8-security), [dcb-handoff security](docs/specs/dcb-handoff.md#8-security), [dcb-decide security](docs/specs/dcb-decide.md#8-security), [dcb-ship security](docs/specs/dcb-ship.md#8-security), [dcb-learn security](docs/specs/dcb-learn.md#8-security), [dcb-architect security](docs/specs/dcb-architect.md#8-security), [dcb-creative-web security](docs/specs/dcb-creative-web.md#8-security).
 
 Some of these rules are enforced by scripts (no network, no writes outside the project root, hooks that fail closed); the rest are rules `SKILL.md` gives the agent, checked by behavior scenarios, and depend on the agent following them: they are not guarantees. The agent running the skill, per [docs/specs/07-security.md](docs/specs/07-security.md):
 
