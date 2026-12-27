@@ -112,13 +112,15 @@ With `--agent all`, it installs only into detected agents and lists the undetect
 
 ### Recommended install (README)
 
+Decided by the maintainer on 2026-12-27: the README teaches one remote command, `npx skills add danielcbdev/dcb-skills -g`. It uses the third-party `skills` installer, which reads `skills/` from the default branch, so it installs the last release. `docs/guide.md` keeps the clone below for whoever wants no Node.js, or wants to read the code before it runs:
+
 ```
 git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
 cd ~/.dcb-skills && git checkout v1.0.0
 sh install.sh
 ```
 
-The README discourages `curl … | sh` and explains why (users should be able to read what they install). Versions are published as tags, signed when possible.
+The guide discourages `curl … | sh` and explains why (users should be able to read what they install). Versions are published as tags, signed when possible.
 
 ## Versioning
 

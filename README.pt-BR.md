@@ -61,17 +61,15 @@ Os scripts garantem parte da segurança: nunca usam a rede e se recusam a gravar
 ## Instalação
 
 ```sh
-git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
-cd ~/.dcb-skills && git checkout v1.2.0
-sh install.sh
+npx skills add danielcbdev/dcb-skills -g
 ```
 
-O instalador encontra os agentes que você tem e liga cada skill às pastas deles. Acrescente `--dry-run` para ver cada ação antes. Depois, abra o seu projeto no agente:
+O comando pergunta quais skills e agentes você quer e instala para todos os seus projetos. Ele precisa do Node.js. Depois, abra o seu projeto no agente:
 
 - **Claude Code:** rode `/dcb-ai-setup`.
 - **Codex e Cursor:** peça ao agente para usar a skill `dcb-ai-setup`.
 
-Funciona no macOS, no Linux e no Windows (Git Bash). Atualização, remoção e todas as opções estão no [guia](docs/guide.md#install), em inglês.
+As skills funcionam no macOS, no Linux e no Windows (Git Bash). Para atualizar, remover ou instalar sem Node.js, veja o [guia](docs/guide.md#install), em inglês.
 
 ## Como foi construído
 

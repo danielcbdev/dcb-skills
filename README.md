@@ -61,17 +61,15 @@ Scripts enforce part of the safety: they never use the network, and they refuse 
 ## Install
 
 ```sh
-git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
-cd ~/.dcb-skills && git checkout v1.2.0
-sh install.sh
+npx skills add danielcbdev/dcb-skills -g
 ```
 
-The installer finds the agents you have and links every skill into their folders. Add `--dry-run` to see each action first. Then open your project in the agent:
+It asks which skills and agents you want, and installs them for all your projects. It needs Node.js. Then open your project in the agent:
 
 - **Claude Code:** run `/dcb-ai-setup`.
 - **Codex and Cursor:** ask the agent to use the `dcb-ai-setup` skill.
 
-It runs on macOS, Linux and Windows (Git Bash). Updating, removing and every option are in the [guide](docs/guide.md#install).
+The skills run on macOS, Linux and Windows (Git Bash). To update, remove or install without Node.js, see the [guide](docs/guide.md#install).
 
 ## How it is built
 

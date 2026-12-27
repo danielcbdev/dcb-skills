@@ -4,7 +4,7 @@ How to install and use each skill, what it writes, and what it never does. The [
 
 ## Supported agents and operating systems
 
-| Agent | Skills folder written by the installer | Detected when |
+| Agent | Skills folder written by `install.sh` | Detected when |
 |---|---|---|
 | Claude Code | `~/.claude/skills/` | `~/.claude` exists |
 | Codex | `$CODEX_HOME/skills/` if set, else `~/.codex/skills/` | `$CODEX_HOME` or `~/.codex` exists |
@@ -16,7 +16,24 @@ What the skill can configure differs per agent; the report it prints at the end 
 
 ## Install
 
-Clone the repository, check out a release tag and run the installer:
+```
+npx skills add danielcbdev/dcb-skills -g
+```
+
+This uses [`skills`](https://github.com/vercel-labs/skills), an open source installer that needs Node.js. It downloads the last release of this repository, asks which skills and agents you want, keeps one copy in `~/.agents/skills/` and links it for the agents that read another folder. Without `-g` it installs in the current project only.
+
+| To | Run |
+|---|---|
+| see the skills without installing | `npx skills add danielcbdev/dcb-skills --list` |
+| install one skill | `npx skills add danielcbdev/dcb-skills -g --skill dcb-learn` |
+| update | `npx skills update -g` |
+| choose which to remove | `npx skills remove -g` |
+
+The installer sends usage data to its makers. Add `--no-telemetry` to turn that off. Use this way or the one below, not both.
+
+## Install from a clone
+
+This way needs only Git and `sh`, and you can read everything before it runs. Clone the repository, check out a release tag and run the installer:
 
 ```
 git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
@@ -194,8 +211,10 @@ To report a vulnerability see [SECURITY.md](../SECURITY.md).
 
 ## Uninstall
 
+If you installed with `npx`, run `npx skills remove -g`. If you installed from a clone:
+
 ```
 cd ~/.dcb-skills && sh install.sh uninstall
 ```
 
-This removes only symlinks that point to this clone (including a dangling link whose target ends in `/skills/<skill>`) and marked copies. Anything else at the same path is reported as `refused` and left alone. Use `status` to see what is installed and `--dry-run` to preview. Files the skill generated in your projects stay; they belong to those projects.
+The second command removes only symlinks that point to this clone (including a dangling link whose target ends in `/skills/<skill>`) and marked copies. Anything else at the same path is reported as `refused` and left alone. Use `status` to see what is installed and `--dry-run` to preview. Files the skill generated in your projects stay; they belong to those projects.
