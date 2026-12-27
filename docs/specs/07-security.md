@@ -119,6 +119,31 @@ Known limits (recorded, not open):
 
 Not verified in this review: Codex and Cursor end-to-end sessions (A2, A3) and a real project under the maintainer's host posture (A4), by the maintainer's decision.
 
+## v1.2.0 review
+
+Date: 2026-12-27 · Reviewer: release review (automated agent) · Version: 1.2.0
+
+This review gathers the reviews of the diffs merged after v1.1.0. Each was done against T1-T17 and the security section of the skill's specification, and is in the merge message named here. The scripts were not reviewed again as a whole.
+
+| Change | Merge | Result |
+|---|---|---|
+| Inherited `core.quotePath`; refused keys named without their value (T2, T8) | `5464513` | no findings |
+| `dcb-resume`: date of the current unit's row (T6) | `17d7166` | no findings |
+| `dcb-handoff`: commits the session's work with its record (T2, T4, T6-T8, T16, T17) | `0e4e0e2`, `28c186c` | no findings. Secret content in an ordinary file is caught only by the project's own hooks |
+| `dcb-decide`: decisions and questions (T4-T8, T15, T17) | `111184a` | no findings |
+| `dcb-ship`: merge after approval (T3, T4, T8, T17) | `9da5f77` | no findings |
+| `dcb-learn`: study and drawing (T2-T8, T10, T15-T17) | `08313d0` | no findings. One early run searched the whole folder before it read the rules; recorded as a FAIL and corrected |
+| `dcb-architect`: design document (T2, T6-T8, T10) | `a344351` | no findings |
+| `dcb-creative-web`: text only, no script (T2, T4, T8, T10, T11, T15, T17) | `71af268` | no findings |
+
+Open items: none.
+
+Known limits (recorded, not open):
+- The Windows CI job has been paused since 2026-12-23, so nothing merged after that was tested on Windows (T13 keeps its unit tests on the other systems).
+- A1 of 1.1.0 was not run again after its cause was fixed.
+
+Not verified in this review: acceptance runs of 1.2.0 with an agent, and the real study and design of `dcb-learn` and `dcb-architect`, by the maintainer's decision.
+
 ### P11 Task 4 triage evidence
 
 The Task 4 merge message summarizes the review; the individual dispositions

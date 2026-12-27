@@ -20,10 +20,6 @@ SHIP_DIR="$DCB_REPO_ROOT/skills/dcb-ship"
   done
 }
 
-@test "ship_version_is_1_2_0_dev" {
-  [ "$(tr -d '\r' < "$SHIP_DIR/VERSION")" = "1.2.0-dev" ]
-}
-
 @test "ship_folder_lists_every_script" {
   [ "$(cd "$SHIP_DIR/scripts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" = \
     "$(printf '%s\n' lib/common.sh lib/policy.sh lib/git-ops.sh lib/secret-paths.sh lib/resume.sh lib/ship.sh \

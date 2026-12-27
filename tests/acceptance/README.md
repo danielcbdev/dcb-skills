@@ -26,3 +26,12 @@ maintainer chose to release without them. They are listed under Known limits in 
 | A4 | Real project under the maintainer's host posture | not run (maintainer's decision) |
 | A5 | Fixture `existing-ai` | PASS ([record](2026-12-22-A5.md)) |
 | A6 | Re-run on A1's result | PASS ([record](2026-12-22-A6.md); S10 item 8 strict, no adjudication) |
+
+## v1.2.0 acceptance
+
+| Run | Result |
+|---|---|
+| A1 to A6 | not run again for this version |
+| `dcb-learn`: one real study by the maintainer | not done (maintainer's decision) |
+| `dcb-architect`: one real design by the maintainer | not done (maintainer's decision) |
+| `dcb-creative-web`: two whole sites judged by the maintainer | at the level ([record](../scenarios/results/2026-12-26-creative-web-builds.md)) |
