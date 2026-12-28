@@ -2,7 +2,7 @@
 name: dcb-ship
 description: Use when the user asks to ship, finish, approve or merge a unit of work in a Git repository that has docs/ai/STATUS.md (a project set up by dcb-ai-setup). Verifies the current unit, sets awaiting-approval, stops for the owner's approval, then merges with --no-ff into the integration branch. The user starts it by name; the agent may suggest it, never start it.
 metadata:
-  version: 1.2.2
+  version: 1.3.0-dev
 ---
 
 # dcb-ship
