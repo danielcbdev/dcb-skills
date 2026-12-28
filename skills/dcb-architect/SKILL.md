@@ -2,7 +2,7 @@
 name: dcb-architect
 description: Use when the user names dcb-architect, in a Git repository, to design a new system, to design a change to a system that exists, to find out how far the present one goes, or to go on with a design that it started. The person makes every choice, and what stays is a short document that another agent can build from. Only the user starts it, by name; the agent may suggest it, never start it.
 metadata:
-  version: 1.3.0-dev
+  version: 1.2.2
 ---
 
 # dcb-architect
