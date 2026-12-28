@@ -169,3 +169,16 @@ and commits are recorded here for traceability.
 Date: 2026-12-27 · Reviewer: release review (automated agent) · Version: 1.2.1
 
 Documentation release: no skill script, template, hook or `install.sh` changed since 1.2.0; in `skills/` only the version numbers differ. `docs/assets/readme/build.py` is a developer tool that no skill calls; it uses only the standard library and no network. The images hold no script and no external file (`readme_images_hold_no_script_or_external_file`). T10 changed: the README now teaches a third-party installer that is not pinned to a tag, by the maintainer's decision. In a throwaway home it installed the eight skills with the same files as the tag `v1.2.0`.
+
+## v1.2.2 review
+
+Date: 2026-12-27 · Reviewer: release review (automated agent) · Version: 1.2.2
+
+Reviewed: `git diff v1.2.1` over `skills/` and `install.sh`. `install.sh`, the templates and the hooks did not change. No findings.
+
+- `apply.sh` (T7; `apply_writes_nothing_when_one_folder_cannot_be_written`): before its first write it tries every destination folder. It makes a folder of its own in each and removes it at once with `rmdir`, which takes only an empty folder. It enters one component at a time and refuses a symlink, as the write itself does. When a folder refuses, nothing is changed.
+- `dcb-ai-setup` text: in Codex the agent asks the user for approval to run `branch.sh`, `apply.sh` and `commit.sh` outside the sandbox. The user decides; without it the setup stops before writing.
+- `draw.sh`: only the way to find the line ending of the document changed.
+- `dcb-creative-web`: text of the delivery only.
+
+The Windows limit of the 1.2.0 review is closed: the tests run there again. Not verified: any skill started in Cursor.
