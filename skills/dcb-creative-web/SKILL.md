@@ -2,7 +2,7 @@
 name: dcb-creative-web
 description: Use when the user names dcb-creative-web, or asks for creative work on a website, that is, to create or redesign a site or a page, also from only the address of the present one, to refine its look, motion or interaction, to compare visual ideas in prototypes, or for a visual review by an art director. Not for a small style fix, a backend change or a bug without a visual side.
 metadata:
-  version: 1.2.1
+  version: 1.2.2
 ---
 
 # dcb-creative-web
@@ -93,7 +93,7 @@ One message with short lines, not a report. The criteria appear in it as plain s
 - the idea in one sentence, the fact it comes from, why it is only theirs, and what to try first;
 - the high point and what is calm around it, what carries over from scene to scene, what is different on the phone and why;
 - what you looked at in the last pass, in one line with the sizes and the path of the captures: the first screen, the sections side by side, hurry and keyboard, the frames of the passages. A check older than the last change to a file that it depends on is given as "before the last change to <what>". Then what you did not check. A phone size in a desktop browser is not a phone: if no phone was used, say so;
-- which facts came from which page or file, what you chose between versions, and the texts that you wrote, for the client to approve;
+- one short line for each page or file, with the facts that you took from it ("Prices: the list, the smallest order, the sample box"); "from your pages" does not say it. Then what you chose between versions, and the texts that you wrote, for the client to approve;
 - before publishing: what to confirm, the rights to the images included, what to reconnect, and the old addresses without a new one. After "go straight", the whole map of addresses, unless the project holds it as redirects;
 - the ambitious version, when there is one, and its whole prompt, if it needs one, here or in a file that you name;
 - after a redesign, the paths of the captures of before and after, with the same framing;

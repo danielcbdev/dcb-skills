@@ -230,7 +230,7 @@ Captures go to a temporary folder, never to the project, unless they are part of
 - the idea in one sentence, the fact it comes from, why it is only theirs, and what to try first;
 - the high point and what is calm around it, what carries over between scenes, and what is different on the phone;
 - what was checked in the last pass, how, with the path of the captures, and what was not;
-- which facts came from which page or file, what the agent chose between versions, and the texts it wrote, for the client to approve;
+- one short line for each page or file, with the facts taken from it; what the agent chose between versions; and the texts it wrote, for the client to approve;
 - the ambitious version, when there is one;
 - what to confirm or reconnect before publishing, the rights to the images and the old addresses without a new one included;
 - after a redesign, captures of before and after with the same framing, for the user to show the client;

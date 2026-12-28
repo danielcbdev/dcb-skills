@@ -2,7 +2,7 @@
 name: dcb-handoff
 description: Use when a work session is ending in a Git repository that has docs/ai/STATUS.md (a project set up by dcb-ai-setup) - the user says they are stopping, leaving or done for today, will continue later, in another session or with another agent, asks to save, commit everything, wrap up, close the session or hand off, or the context is about to run out. Not after each commit, and not to finish, approve or merge a unit of work.
 metadata:
-  version: 1.2.1
+  version: 1.2.2
 ---
 
 # dcb-handoff

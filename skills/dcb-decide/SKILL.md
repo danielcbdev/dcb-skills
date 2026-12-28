@@ -2,7 +2,7 @@
 name: dcb-decide
 description: Use when a person in the chat settles a lasting choice, changes an earlier decision, answers a recorded question, grants an exception to an invariant, or when a question must wait for an answer, in a Git repository that has docs/ai/decisions (a project set up by dcb-ai-setup). Also use when the user asks to record a decision or a question. Not for small coding choices.
 metadata:
-  version: 1.2.1
+  version: 1.2.2
 ---
 
 # dcb-decide

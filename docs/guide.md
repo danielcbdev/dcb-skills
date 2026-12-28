@@ -10,7 +10,7 @@ How to install and use each skill, what it writes, and what it never does. The [
 | Codex | `$CODEX_HOME/skills/` if set, else `~/.codex/skills/` | `$CODEX_HOME` or `~/.codex` exists |
 | Cursor | `~/.cursor/skills/` | `~/.cursor` exists |
 
-Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`) and Alpine (busybox). The Windows (Git Bash) CI job last passed on 2026-12-23 and is paused, so later changes are not tested on Windows. The Windows install has not been tried by hand (see [CHANGELOG.md](../CHANGELOG.md), Known limits).
+Operating systems: macOS, Linux, and Windows through Git Bash. CI runs the tests on Ubuntu (dash and bash), macOS (`sh`), Windows (Git Bash) and Alpine (busybox).
 
 What the skill can configure differs per agent; the report it prints at the end lists the gaps for each one (see [skills/dcb-ai-setup/references/agents.md](../skills/dcb-ai-setup/references/agents.md)).
 
@@ -37,11 +37,11 @@ This way needs only Git and `sh`, and you can read everything before it runs. Cl
 
 ```
 git clone https://github.com/danielcbdev/dcb-skills ~/.dcb-skills
-cd ~/.dcb-skills && git checkout v1.2.1
+cd ~/.dcb-skills && git checkout v1.2.2
 sh install.sh
 ```
 
-`v1.2.1` is the current release. `v1.0.0` was the first. Read `install.sh` before you run it; it is a single shell script.
+`v1.2.2` is the current release. `v1.0.0` was the first. Read `install.sh` before you run it; it is a single shell script.
 
 Why not `curl ... | sh`: you would run code you have not read, and a later change on the server would run the same way. A clone pinned to a tag lets you read exactly what you install and update it on your terms.
 
@@ -54,7 +54,7 @@ sh install.sh [install|uninstall|status] [--agent claude|codex|cursor|all] [--dr
 The default is `install --agent all`. With `all`, the installer installs every `dcb-*` skill for each detected agent and lists the other agents as `skipped`. `--dry-run` prints every action without doing it.
 
 - **macOS and Linux:** the installer creates a symlink in each detected agent's skills folder for each skill in the clone. A later `git pull` updates the installed skills; no reinstall is needed.
-- **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first. The new copy is staged beside the old one and swapped in by rename, so a failure (for example a file held open by the agent) normally leaves your previous copy in place and reports `refused`; if even moving it back fails, a warning names the folder that holds it; on Linux, macOS and Alpine the tests show the swap holds back Ctrl-C and termination, but under Git Bash on Windows the simulated signal tests do not pass (cause not established) and are skipped, so the Windows behaviour under Ctrl-C is unknown; if only the final cleanup of the old copy fails, a warning names the leftover folder to delete by hand.
+- **Windows (Git Bash):** symlinks need developer mode, so the installer copies the skill and writes a marker file `.dcb-skills-install` inside the copy. Running `install` again replaces the copy; if the copy differs from the source (local edits or an older version) a warning says so first. The new copy is staged beside the old one and swapped in by rename, so a failure (for example a file held open by the agent) normally leaves your previous copy in place and reports `refused`; if even moving it back fails, a warning names the folder that holds it; the swap holds back Ctrl-C and termination, which the tests check on every system; if only the final cleanup of the old copy fails, a warning names the leftover folder to delete by hand.
 
 One line per agent and skill is printed, with one of these states:
 
@@ -76,7 +76,9 @@ To move to another clone, run `sh install.sh uninstall` from the old clone first
 ## Use
 
 - **Claude Code:** in the project you want to set up, run `/dcb-ai-setup`.
-- **Codex and Cursor:** the installer puts the skill in their skills folder. To use it, ask the agent to run the `dcb-ai-setup` skill in your project. This invocation is not yet verified on Codex and Cursor; the compatibility probes covered file formats, not skill invocation.
+- **Codex and Cursor:** the installer puts the skill in their skills folder. To use it, ask the agent to run the `dcb-ai-setup` skill in your project. In Codex, approve the request to run its scripts outside the sandbox, which holds `.git` and `.codex` read-only.
+
+All eight skills were started in Codex 0.167.0, and a whole setup was done there ([record](../tests/acceptance/2026-12-27-codex-start.md)). Name the skill you want: `dcb-resume` and `dcb-ship` did not start from a loose request. Cursor lists the installed skills (checked in 3.34.14); a whole run in it is not recorded yet.
 
 The skill talks to you in your language, shows what it found, asks for confirmation, then shows the full proposal and waits for "apply" before changing anything.
 

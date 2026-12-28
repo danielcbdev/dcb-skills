@@ -57,7 +57,8 @@ learn_tree() {
 }
 
 # learn_tool_path: set LEARN_TOOLS to a private directory that links only the shell under test and
-# the utilities of spec 02, so that no real browser of the machine is on PATH.
+# the utilities of spec 02, so that no real browser of the machine is on PATH. On Windows a program
+# looks for its DLLs in the folder it is started from, so a small script calls it where it is.
 learn_tool_path() {
   local t p
   LEARN_TOOLS="$BATS_TEST_TMPDIR/tools"
@@ -66,7 +67,15 @@ learn_tool_path() {
     rmdir cp mv rm chmod mktemp date uname git cmp diff od sleep; do
     p="$(command -v "$t")" || continue
     case "$p" in
-      /*) ln -sf "$p" "$LEARN_TOOLS/${t##*/}" || return 1 ;;
+      /*)
+        case "$(uname -s)" in
+          MINGW* | MSYS* | CYGWIN*)
+            printf '#!/bin/sh\nexec "%s" "$@"\n' "$p" > "$LEARN_TOOLS/${t##*/}" || return 1
+            chmod +x "$LEARN_TOOLS/${t##*/}" || return 1
+            ;;
+          *) ln -sf "$p" "$LEARN_TOOLS/${t##*/}" || return 1 ;;
+        esac
+        ;;
     esac
   done
   export LEARN_TOOLS
