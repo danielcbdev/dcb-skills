@@ -36,10 +36,11 @@ maintainer chose to release without them. They are listed under Known limits in 
 | `dcb-architect`: one real design by the maintainer | not done (maintainer's decision) |
 | `dcb-creative-web`: two whole sites judged by the maintainer | at the level ([record](../scenarios/results/2026-12-26-creative-web-builds.md)) |
 
-## After v1.2.1
+## v1.2.2 acceptance
 
 | ID | Run | Result |
 |---|---|---|
 | A2 | Codex 0.167.0, fixture `python-fly`, user in English | PASS ([record](2026-12-27-A2.md)) |
 | | The eight skills started in Codex | all started ([record](2026-12-27-codex-start.md)) |
 | A3 | Cursor, fixture `flutter-firebase` | not run |
+| A1, A4, A5, A6 | | not run again for this version |
